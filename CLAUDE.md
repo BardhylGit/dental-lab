@@ -1,0 +1,128 @@
+# CLAUDE.md — DentalLab
+
+## Purpose
+DentalLab is a management system for **one dental laboratory**. Several employees use it at the same time from browsers on the lab LAN. It runs on one local Windows/IIS server and works fully **without internet** as long as the server and the LAN are up.
+
+It covers customers and dentists, a product catalog with ALL/EUR and customer prices, orders, quotations, individual, consolidated and direct invoices, payments, materials and inventory, roles and permissions, audit, and backups. Quotation and invoice PDFs are **non-fiscal**.
+
+## Sources of truth (read before every task)
+1. `docs/DentalLab_MVP_Backlog.md`: tasks T01–T35, dependencies and acceptance criteria (in Albanian).
+2. `docs/decisions/T01-business-rules.md`: decisions D001–D032. **It wins over the backlog if they conflict.**
+3. `docs/adr/`:
+   - 0001: Windows/IIS LAN deployment
+   - 0002: stack and module layout
+   - 0003: security
+   - 0004: money, numbering and documents
+   - 0005: deployment, backup and recovery
+4. The existing code.
+
+Never change an approved decision, the backlog or an ADR without explicit approval from the user.
+
+## Architecture
+- **Modular monolith** in four projects in `DentalLab.slnx`: `DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`, plus `tests/`. The React SPA lives in `web/`.
+- Dependencies run Api → Application/Infrastructure, Infrastructure → Application → Domain. **Domain has no dependency on EF Core or HTTP.** Architecture tests enforce this.
+- Every project uses the same module folders and namespaces: Identity, Settings, Audit, Customers, Catalog, Orders, Documents, Quotations, Billing, Inventory, Reporting.
+  - Modules talk to each other through application services, never through each other's internals.
+  - **One shared DbContext.**
+- Application services with explicit mapping.
+- **Not allowed:** MediatR, AutoMapper, generic repositories, an event bus, message brokers, microservices, a project per module, distributed infrastructure.
+
+## Stack
+- **Backend:** .NET 10 LTS, ASP.NET Core Web API (controllers), EF Core 10 + Npgsql, PostgreSQL, ASP.NET Core Identity, Serilog.
+- **Frontend:** React + TypeScript + Vite, Ant Design, TanStack Query, React Hook Form + Zod, react-i18next.
+- **PDF library:** **undecided until T19** (QuestPDF if licence-eligible, otherwise PDFsharp + MigraDoc). Don't install one before T19. PDF rendering sits behind `IPdfRenderer`.
+- Use stable, compatible versions. For every new dependency, state its purpose and licence.
+
+## Conventions
+- REST under `/api`, OpenAPI, ProblemDetails with stable error codes.
+  - Standard 400/401/403/404/409.
+  - Never expose stack traces.
+- Server-side validation, pagination and filtering. Use cancellation tokens.
+- Timestamps are UTC (`timestamptz`). Business dates use **Europe/Tirane** (`date`).
+- **Language:** code, database identifiers, API contracts, technical docs and ADRs are in English. The UI (through react-i18next) and the PDFs are in Albanian. The backlog stays in Albanian.
+- No hard-coded paths or drive letters. Every persistent path comes from configuration.
+- Never log secrets, passwords, cookies, tokens or patient references.
+
+## Financial integrity (non-negotiable)
+- **Money and currency:**
+  - Use `decimal` in code and `numeric(18,2)` in the database. **Never `float`/`double`.**
+  - Currency is `ALL` (0 decimals) or `EUR` (2 decimals). Never convert, and never total across currencies.
+- **Rounding:** `LineTotal = Round(Qty × UnitPrice, scale, MidpointRounding.AwayFromZero)` and `Total = Σ LineTotal`. **The backend is the authority for every amount**; the UI and PDF only show backend values.
+- **Quantities:** product quantities are positive integers. Material quantities are `numeric(18,3)`.
+- **Price snapshots:** lines store standard/suggested/final price and its source. Catalog changes never alter existing snapshots or issued documents.
+- **Issued documents:**
+  - They are immutable and **never deleted**.
+  - Cancelling needs a permission plus a reason, and is audited.
+  - An invoice with active payments can't be cancelled.
+- **Numbering:** `ORD-` / `QUO-` / `INV-YYYY-NNNNN`, allocated by a row-locked sequence inside the transaction, with a unique index. Drafts consume no numbers.
+- **Duplicate invoicing:**
+  - An order may be on at most one active issued invoice. Enforce it with a partial unique index plus a lock at issue.
+  - At issue, re-validate eligibility and billing-relevant data. Return 409 only when billing data changed.
+- **Actively invoiced orders:** the only allowed status transition is `Ready → Delivered`. Rework, reopening, cancellation and financial edits are blocked until the invoice is cancelled.
+- **Transactions and concurrency:** critical operations run in transactions with database constraints. Use optimistic concurrency (`xmin`), and explicit locks only where needed.
+- **Targeted idempotency** applies only to order creation, quotation issue, quotation→order conversion, invoice issue, payment recording and inventory movements.
+- **PDFs:**
+  - Generate them after commit, from the stored snapshot and template version.
+  - Coordinate through a persistent claim/lease, and never hold locks while rendering.
+  - Write files atomically and store their checksum.
+  - A PDF failure never invalidates or changes a financial document.
+- **Files:** write-once, written fully before the database reference is committed. Never overwrite one, and never delete one during a backup.
+
+## Authorization
+- Exactly one role per user. Permissions come from the application's catalog. **Deny by default**, enforced in the API on every endpoint. **Never authorize by role name.**
+- Resolve the user's active status, login status, role and permissions **from the database on each request**. No permission cache.
+- Protect the last administrator.
+- Hide prices, costs and balances from users without permission. Patient references follow the permissions of the order or document that contains them.
+- The UI only mirrors permissions. It is never the security boundary.
+
+## Production constraints (Windows/IIS)
+- One IIS site with in-process hosting, a dedicated app pool (ApplicationPoolIdentity, one worker), the SPA served by ASP.NET Core static files, the API at `/api`, same-origin cookie auth and antiforgery.
+- PostgreSQL runs as a Windows Service, listening on localhost only. There are three database roles: `dentallab_migrator`, `dentallab_runtime`, `dentallab_backup`.
+- HTTPS through an IIS binding with a private-CA certificate. Windows Firewall allows 443 from the LAN only.
+- **Configuration:** `appsettings*.json` hold no secrets. Development secrets use `dotnet user-secrets`. Production secrets sit in an external NTFS-protected file outside Git and the webroot.
+- **Data Protection:** keys persist outside the app directory, and the application name is `DentalLab`. Use standard behavior otherwise (no DPAPI, no custom encryption or rotation).
+- **Migrations run only in the explicit deployment step, never at startup.** Deployment stops on error. **There is no automatic rollback**; rollback and recovery are manual runbooks.
+- **No production dependency on Docker, Linux or Nginx.** Docker and Testcontainers are fine in dev and tests.
+- **Offline:** no CDN, remote fonts or assets, and no online licence checks at runtime.
+
+## Testing
+- Unit tests for domain rules. Integration tests against **real PostgreSQL** (Testcontainers, or a native instance through configuration). **Never EF Core InMemory** for constraints or transactions.
+- Every API task needs negative authorization tests (403) and tests that prices and costs are hidden from unauthorized users. Financial tasks also need concurrency and retry tests.
+- Frontend: Vitest + Testing Library. E2E: Playwright for the critical flows.
+- **Never claim tests passed unless they were actually run.** Report the real commands and output.
+- Never run destructive migrations against a real database.
+
+## Build and test commands
+None yet. The projects are created in T02 (backend) and T05 (frontend). Add the verified commands here then.
+
+## Task workflow
+1. Read this file, the task in the backlog, the decision log, the relevant ADRs and the existing code.
+2. Give a short plan: files involved, open questions, assumptions. If a change touches financial rules or contracts, or an approved decision, **ask first**.
+3. Implement **only the current task's scope**. Don't do future tasks early, and don't refactor outside the scope.
+4. Write the tests as part of the task.
+5. Finish with a report: summary, files, migrations, the commands run with their real results, limitations, deviations, blockers, and the acceptance-criteria checklist.
+6. **Don't continue to the next task, and don't commit or push, without explicit approval.**
+
+## Definition of Done (per task)
+- The acceptance criteria are met, or each unmet item is reported explicitly.
+- Build and tests of the affected modules were run, with the real results reported.
+- Documentation and contracts are updated. No out-of-scope changes. No secrets in the repo.
+
+## Explicitly out of MVP
+- Fiscalization, VAT calculation
+- Dentist portal, multi-tenancy, cloud sync, native apps, microservices
+- Customer percentage price adjustments (phase 2)
+- Partial invoicing, FX and cross-currency payments, prepayments, overpayments and credit, credit notes, due dates, discounts
+- BOM, automatic consumption, stock valuation, purchase orders
+- Production workflow, time tracking, advanced reports, CAD/3D viewer
+- Additional UI languages
+- Automatic deployment rollback
+
+## Deferred decisions (don't invent answers)
+| Decision | Resolved in |
+|---|---|
+| PDF library and QuestPDF licence eligibility | T19 |
+| Windows edition and server hardware | T33 |
+| Backup destination and off-site availability | T34 |
+| Docker Desktop licence | Before adopting Docker Desktop |
+| Accounting and non-fiscal document compliance | Before production use |

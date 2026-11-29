@@ -1,0 +1,1283 @@
+# DentalLab — MVP Development Backlog
+
+Versioni 1.1 \| GitHub Issues / Claude Code \| Zhvillim nga zero
+
+> Vendimet përfundimtare të T01 ndodhen në `docs/decisions/T01-business-rules.md` (D001–D032) dhe në ADR-të `docs/adr/0001`–`0005`. Në rast mospërputhjeje, vendimi i dokumentuar në decision log ka përparësi derisa backlog-u të korrigjohet. Ndryshimet e v1.1 janë në §8.
+
+## 1. Scope dhe vendimet
+
+**Të konfirmuara:** një laborator, disa punonjës, server lokal, funksionim pa internet në LAN, një rol për user me permissions të konfigurueshme, ALL/EUR, produkte, materiale, porosi, preventiv dhe faturim PDF individual ose i përmbledhur, editim çmimi në preventiv, pa fiskalizim në MVP, workflow minimalist. Prodhimi: **Windows + IIS**.
+
+**Vendimet e miratuara në T01:**
+
+- **Stack:** .NET 10 LTS, ASP.NET Core Web API, EF Core 10, PostgreSQL/Npgsql, ASP.NET Core Identity, Serilog; React/TypeScript/Vite, Ant Design, TanStack Query, React Hook Form/Zod, react-i18next. Modular monolith me katër projekte (`DentalLab.Domain/Application/Infrastructure/Api`) në `DentalLab.slnx`, me një DbContext. Libraria PDF vendoset në T19 (QuestPDF nëse licenca lejon, përndryshe PDFsharp/MigraDoc).
+- **Prodhimi:** Windows, IIS me ASP.NET Core Hosting Bundle (in-process, app pool i dedikuar), PostgreSQL si Windows Service vetëm në localhost, një website IIS që shërben React SPA dhe API (`/api`) nga e njëjta origjinë, HTTPS me CA private në LAN. Pa Docker, Docker Compose, Linux ose Nginx në prodhim; Docker/Testcontainers lejohen vetëm në zhvillim dhe teste.
+- **Biznesi:**
+  - **Klientët dhe pacientët:** klienti i vetëm i faturimit (klinikë ose dentist i pavarur) me dentistë opsionalë; `PatientReference` opsional pa regjistër pacientësh.
+  - **Porositë:** FDI dhëmbë të përhershëm + nofull opsionale (informative); pesë statuse porosie me rikthim Ready → InProgress dhe rihapje e audituar Delivered → Ready; sasi produkti integer, sasi materiali deri 3 shifra.
+  - **Çmimet dhe monedha:** ALL me 0 shifra dhe EUR me 2 shifra, `MidpointRounding.AwayFromZero`; pa TVSH, pa zbritje.
+  - **Preventivët:** direkt ose nga porosi.
+  - **Faturimi:** individual, i përmbledhur dhe direkt i porosive Ready/Delivered të plota.
+  - **Pagesat:** në monedhën e faturës, pa parapagime/mbipagesa/kredi.
+  - **Inventari dhe bashkëngjitjet:** inventar manual; bashkëngjitje foto/PDF/skanime dentare.
+- **Të shtyra (nuk bllokojnë T02):** libraria PDF dhe licenca QuestPDF (T19), edicioni i Windows dhe hardware (T33), destinacioni fizik i backup dhe kopja off-site (T34), verifikimi i licencës Docker Desktop (para përdorimit), konformiteti kontabël i dokumenteve jofiskale (para prodhimit).
+
+Përqindja e rritjes/uljes së çmimit sipas klientit shtyhet në fazën 2.
+
+PDF-të e faturimit janë dokumente jofiskale, jo zëvendësim për faturën fiskale të kërkuar ligjërisht. Detyrimet tatimore dhe fiskale verifikohen me kontabilistin e laboratorit para përdorimit në prodhim. Funksionimi pa internet nuk nënkupton funksionim kur serveri ose LAN është jashtë shërbimit.
+
+``` mermaid
+flowchart LR
+  A[Browser në LAN] --> B[IIS HTTPS]
+  B --> C["ASP.NET Core: API /api + React SPA"]
+  C --> E[(PostgreSQL Windows Service)]
+  C --> F[PDF dhe skedarë lokalë]
+  E --> G[Backup i enkriptuar]
+  F --> G
+```
+
+## 2. Udhëzime të përbashkëta për Claude Code
+
+- **Para çdo tasku:**
+  - Lexo këtë backlog, CLAUDE.md, decision log-un e T01, ADR-të dhe kodin ekzistues.
+  - Implemento vetëm scope-in e issue-s; mos implemento task-e të ardhshme paraprakisht.
+- **Plani dhe vendimet:** në fillim jep plan të shkurtër, identifiko skedarët dhe paqartësitë. Nëse një vendim ndryshon kontratat ose rregullat financiare, kërko konfirmim. Mos ndrysho vendime të miratuara në heshtje.
+- **Arkitektura:**
+  - Modular monolith me katër projekte dhe module si folder/namespace, një DbContext i përbashkët, application services dhe mapping eksplicit.
+  - Pa MediatR, AutoMapper, generic repository, microservices, broker, event bus ose abstraksione të panevojshme.
+  - Domain nuk varet nga EF ose HTTP.
+- **API:** REST, OpenAPI, ProblemDetails me kode të qëndrueshme; validim server-side, pagination/filtering server-side, cancellation tokens, UTC për timestamps dhe Europe/Tirane për datat e biznesit.
+- **Paratë:**
+  - Përdor decimal/numeric(18,2) për para; currency ISO ALL (0 shifra) dhe EUR (2 shifra).
+  - Rounding `AwayFromZero` për çdo rresht para shumës, i njëjtë në backend/PDF/UI.
+  - Backend është autoriteti për totalet. Mos përdor float/double për para; mos mblidh kurrë ALL me EUR.
+- **Autorizimi dhe të dhënat sensitive:**
+  - Autorizim në API për çdo operacion, default deny. Permissions lexohen nga DB në çdo kërkesë, pa cache. UI vetëm pasqyron permissions.
+  - Mos ekspozo çmime, kosto ose të dhëna pacienti pa autorizim. Mos log-o sekrete apo të dhëna sensitive.
+- **Integriteti i të dhënave:**
+  - Çdo ndryshim financiar kritik në transaksion; constraints në DB, optimistic concurrency dhe locking vetëm aty ku duhet.
+  - Idempotency e synuar vetëm për: krijim porosie, lëshim preventivi, konvertim preventiv → porosi, lëshim fature, regjistrim pagese, lëvizje inventari.
+  - Mos fshi dokumente të finalizuara; mos ndrysho historikun kur ndryshon katalogu.
+- **Konfigurimi dhe migrimet:**
+  - Pa path-e të koduara; çdo path persistent është i konfigurueshëm.
+  - Migrimet ekzekutohen vetëm në hapin eksplicit të deployment-it, kurrë në startup. Pa rollback automatik.
+- **Testet:** unit, integration me PostgreSQL real të izoluar, UI sipas rastit. Mos përdor EF InMemory për të provuar constraints/transaksione. Mos ekzekuto migrime destruktive në DB reale.
+- **Mbyllja e taskut:**
+  - Në fund të çdo tasku jep: përmbledhje, skedarët, migrimet, komandat dhe rezultatet reale të testeve, kufizimet, checklist e acceptance criteria.
+  - Mos deklaro teste të kaluara pa i ekzekutuar.
+  - Një PR për task, pa refactoring jashtë scope-it.
+
+## 3. Rrjedha e biznesit
+
+``` mermaid
+flowchart LR
+  Q[Preventiv direkt] -->|konvertim një herë| O[Porosi]
+  O -->|preventiv nga porosia, pa konvertim| Q2[Preventiv nga porosi]
+  O --> R[Ready ose Delivered]
+  R --> I[Faturë individuale ose e përmbledhur]
+  X[Faturim direkt] --> I
+  I --> P[Pagesë]
+  Q --> PDF[PDF lokal jofiskal]
+  Q2 --> PDF
+  I --> PDF
+```
+
+## 4. Backlog
+
+Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backend ndahen aty ku ka kuptim; testet janë pjesë e çdo tasku, jo vetëm e fazës finale.
+
+------------------------------------------------------------------------
+
+### Indeksi i issue-ve
+
+| ID  | Titulli                                            | Varësitë                |
+|-----|----------------------------------------------------|-------------------------|
+| T01 | Finalizo scope, ADR dhe rregullat e biznesit       | —                       |
+| T02 | Inicializo repository dhe solution backend         | T01                     |
+| T03 | PostgreSQL, EF Core dhe infrastruktura lokale dev  | T02                     |
+| T04 | REST API conventions dhe error handling            | T02,T03                 |
+| T05 | Inicializo React frontend dhe design system        | T02,T04                 |
+| T06 | Identity dhe autentikimi lokal                     | T03,T04                 |
+| T07 | Role dhe permissions në backend                    | T06                     |
+| T08 | UI login, punonjës dhe role                        | T05,T07                 |
+| T09 | Konfigurimet e laboratorit dhe audit log           | T07                     |
+| T10 | Klientët dhe dentistët API                         | T07,T09                 |
+| T11 | UI klientët                                        | T08,T10                 |
+| T12 | Katalogu i produkteve dhe çmimet standarde API     | T07,T09                 |
+| T13 | Çmime individuale dhe resolver                     | T10,T12                 |
+| T14 | UI katalogu dhe çmimet individuale                 | T11,T12,T13             |
+| T15 | Domain i porosive, numerimi dhe API bazë           | T10,T13                 |
+| T16 | Statuset dhe rregullat e porosive                  | T15                     |
+| T17 | UI porositë dhe përzgjedhja FDI                    | T08,T14,T15,T16         |
+| T18 | Bashkëngjitjet e porosive                          | T15,T17                 |
+| T19 | Infrastrukturë dokumentesh dhe PDF                 | T03,T09,T15             |
+| T20 | Preventivët API dhe domain                         | T13,T15,T19             |
+| T21 | Preventiv PDF dhe konvertim në porosi              | T20,T16                 |
+| T22 | UI preventivët                                     | T17,T20,T21             |
+| T23 | Faturimi API: individual, i përmbledhur dhe direkt | T16,T19                 |
+| T24 | Fatura PDF dhe anulimet                            | T23,T19                 |
+| T25 | UI faturimi                                        | T22,T23,T24             |
+| T26 | Pagesat dhe detyrimet API                          | T24                     |
+| T27 | UI pagesat dhe kartela financiare                  | T25,T26,T11             |
+| T28 | Materialet dhe furnitorët API                      | T07,T09                 |
+| T29 | Inventari dhe lëvizjet API                         | T28,T15                 |
+| T30 | UI materialet dhe inventari                        | T28,T29,T08             |
+| T31 | Dashboard dhe raporte bazë                         | T17,T27,T30             |
+| T32 | Hardening i sigurisë dhe auditimit                 | T18,T22,T25,T27,T30,T31 |
+| T33 | Deployment lokal në Windows/IIS dhe HTTPS          | T32                     |
+| T34 | Backup, restore dhe operim                         | T33                     |
+| T35 | Testim end-to-end dhe release MVP                  | T34                     |
+
+------------------------------------------------------------------------
+
+## T01 — Finalizo scope, ADR dhe rregullat e biznesit
+
+**Varësitë:** —
+
+### Objektivi dhe implementimi
+
+- Dokumento vendimet e konfirmuara dhe të miratuara (D001–D032) në `docs/decisions/T01-business-rules.md`.
+- Konfirmo klientët, FDI, statuset, faturimin direkt, pagesat, inventarin, monedhat; shëno libraria PDF si vendim të shtyrë në T19.
+- Përcakto rounding (ALL 0 shifra, EUR 2 shifra, midpoint away from zero), numërimin dhe anulimet.
+- Krijo CLAUDE.md dhe ADR për LAN/Windows/IIS, stack, siguri, para/numerim/dokumente, deployment/backup.
+
+### Acceptance criteria dhe testet
+
+- [x] Vendimet e hapura kanë përgjigje ose shënohen si të shtyra/blocker për task-un përkatës.
+
+- [x] Asnjë funksionalitet i fazës 2 nuk hyn në MVP.
+
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (N/A: T01 nuk ka kod).
+
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T02 — Inicializo repository dhe solution backend
+
+**Varësitë:** T01
+
+### Objektivi dhe implementimi
+
+- Krijo `DentalLab.slnx`, projektet Domain/Application/Infrastructure/Api me folder-a modulesh, dhe projektet e testeve (Domain, Application, Integration, Architecture).
+- Konfigurim nullable, analyzers, central package management, .gitignore, editorconfig, README.
+- Health endpoint pa të dhëna sensitive.
+- **Konfigurimi:**
+  - Standard ASP.NET Core: `appsettings.json` dhe `appsettings.Production.json` pa sekrete.
+  - `dotnet user-secrets` në zhvillim.
+  - Skedar i jashtëm sekretesh në prodhim nën data root të konfigurueshëm, jashtë Git dhe webroot.
+  - Çdo path persistent i konfigurueshëm; mos supozo asnjë shkronjë disku.
+- Publish profile framework-dependent `win-x64` me `web.config` in-process.
+
+### Acceptance criteria dhe testet
+
+- [ ] Build dhe test nga clone i pastër.
+
+- [ ] Dependency direction verifikohet me architecture tests.
+
+- [ ] Health endpoint përgjigjet.
+
+- [ ] Asnjë secret në repo; publish prodhon output me `web.config` in-process.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T03 — PostgreSQL, EF Core dhe infrastruktura lokale dev
+
+**Varësitë:** T02
+
+### Objektivi dhe implementimi
+
+- DbContext, migrations, Docker Compose **vetëm për DB dev**, konfigurim connection string jashtë Git, timestamps dhe concurrency token (`xmin`).
+- Tre role PostgreSQL: `dentallab_migrator` (pronar i skemës), `dentallab_runtime` (pa DDL), `dentallab_backup` (lexim për `pg_dump`), me grants në SQL të thjeshtë.
+- **Migrimet:**
+  - Strategji e kontrolluar me EF Core migration bundle, e ekzekutuar në mënyrë eksplicite nga deployment-i, kurrë në startup.
+  - Prefero migrime backward-compatible kur është praktike.
+- **Integration tests:**
+  - Fixture me PostgreSQL real të izoluar: Testcontainers si default.
+  - Alternativë e dokumentuar me instancë PostgreSQL native përmes connection string të konfigurueshëm.
+
+### Acceptance criteria dhe testet
+
+- [ ] Migrimi nga DB bosh funksionon përmes bundle.
+
+- [ ] Constraints dhe rollback i transaksionit testohen.
+
+- [ ] Roli runtime nuk ekzekuton DDL; aplikacioni nuk migron në startup.
+
+- [ ] Asnjë secret në repo.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T04 — REST API conventions dhe error handling
+
+**Varësitë:** T02,T03
+
+### Objektivi dhe implementimi
+
+- ProblemDetails, validation, exception mapping, OpenAPI, pagination, correlation ID, Serilog me redaction (password, cookie, token, connection string, referencë pacienti).
+- Standardizo 400/401/403/404/409.
+- Endpoint health readiness.
+- Rrugët e panjohura `/api/*` kthejnë 404 ProblemDetails.
+
+### Acceptance criteria dhe testet
+
+- [ ] Teste për gabime dhe pagination.
+
+- [ ] Stack trace nuk ekspozohet.
+
+- [ ] Kontrata dokumentohet.
+
+- [ ] Test për konvertimin Europe/Tirane në Windows.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T05 — Inicializo React frontend dhe design system
+
+**Varësitë:** T02,T04
+
+### Objektivi dhe implementimi
+
+- Vite/TS, routing, Ant Design, TanStack Query, forms/Zod, API client me antiforgery header, layout responsive.
+- react-i18next me shqip si gjuhë e vetme fillestare; stringjet e centralizuara.
+- Assets/fonts lokalë.
+- Build-i i SPA kopjohet në `wwwroot` të API.
+- ASP.NET Core shërben static files me cache headers dhe `MapFallbackToFile("index.html")` vetëm për rrugë jo-`/api`.
+- Vite dev proxy për `/api`.
+- Loading, empty, error states.
+- Test runner dhe lint.
+
+### Acceptance criteria dhe testet
+
+- [ ] Build offline në runtime pa CDN.
+
+- [ ] Rifreskimi i një deep link funksionon kur SPA shërbehet nga ASP.NET Core.
+
+- [ ] Navigimi dhe error handling testohen.
+
+- [ ] Menu placeholder pa funksione të rreme.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T06 — Identity dhe autentikimi lokal
+
+**Varësitë:** T03,T04
+
+### Objektivi dhe implementimi
+
+- ASP.NET Core Identity, login/logout/me, cookie HttpOnly Secure SameSite dhe CSRF për mutations (same origin).
+- Password hashing, lockout, session expiry.
+- Bootstrap admin me secret dhe ndryshim password.
+- User aktiv/joaktiv dhe `CanLogin` (punonjës pa akses në aplikacion).
+- **Data Protection:**
+  - Keys persistente në direktori të konfigurueshme jashtë direktorisë së deployment-it.
+  - Application name fiks `DentalLab`; sjellje standarde për lifetime/rotation.
+  - Pa DPAPI të detyrueshëm ose enkriptim custom.
+- **Smoke test i hershëm në IIS:**
+  - Publikim manual në IIS lokal ose VM test me HTTPS binding.
+  - Verifikim i login-it, cookie Secure, dhe vazhdimësisë së sesionit pas recycle dhe redeploy.
+  - Nuk zëvendëson T33.
+
+### Acceptance criteria dhe testet
+
+- [ ] Login pa internet.
+
+- [ ] Password i gabuar, user i çaktivizuar dhe user me `CanLogin=false` refuzohen.
+
+- [ ] CSRF dhe session expiry testohen.
+
+- [ ] Smoke test IIS: sesioni mbijeton recycle të app pool dhe redeploy; rezultati real raportohet.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T07 — Role dhe permissions në backend
+
+**Varësitë:** T06
+
+### Objektivi dhe implementimi
+
+- User ka saktësisht një RoleId.
+- RolePermission many-to-many.
+- Katalog permissions i seed-uar (§5) dhe role të konfigurueshme.
+- Policy handlers.
+- **Resolvimi i permissions:**
+  - Statusi aktiv, `CanLogin`, roli dhe permissions lexohen nga DB në çdo kërkesë të autentikuar.
+  - Pa cache permissions; mos u mbështet vetëm te SecurityStamp periodik.
+- Mbrojtje nga heqja e administratorit të fundit.
+- Default deny.
+
+### Acceptance criteria dhe testet
+
+- [ ] API 403 pa permission.
+- [ ] Ndryshimi i permissions, i rolit ose çaktivizimi zbatohet në kërkesën pasuese, edhe për sesione aktive.
+- [ ] Role name nuk përdoret për business authorization.
+- [ ] Endpoint pa policy dështon në test.
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+### Diagram
+
+``` mermaid
+erDiagram
+ USER }o--|| ROLE : has
+ ROLE ||--o{ ROLE_PERMISSION : grants
+ PERMISSION ||--o{ ROLE_PERMISSION : defines
+```
+
+------------------------------------------------------------------------
+
+## T08 — UI login, punonjës dhe role
+
+**Varësitë:** T05,T07
+
+### Objektivi dhe implementimi
+
+- Login/logout, session handling, lista user, krijim/çaktivizim/reset password, aktivizim/çaktivizim i `CanLogin`, role editor me permissions të grupuara.
+- Menu sipas aksesit.
+- Mos ruaj token në localStorage.
+
+### Acceptance criteria dhe testet
+
+- [ ] User pa akses nuk sheh menunë dhe nuk kalon API.
+
+- [ ] Admin cakton një rol.
+
+- [ ] Punonjësi pa login mund të krijohet dhe të jetë i caktueshëm.
+
+- [ ] Gabimet paraqiten qartë.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T09 — Konfigurimet e laboratorit dhe audit log
+
+**Varësitë:** T07
+
+### Objektivi dhe implementimi
+
+- **LaboratorySettings singleton:**
+  - Emër, adresë, kontakte, logo, identifikues biznesi opsional.
+  - Të dhëna bankare opsionale për ALL dhe EUR.
+  - Dy cilësime të pavarura për printimin e referencës së pacientit në preventivë dhe në fatura.
+- **Audit:**
+  - Audit për ndryshime kritike me actor/time/entity/action dhe vlera të nevojshme.
+  - Audit i mbrojtur nga editimi normal: roli runtime vetëm INSERT/SELECT.
+- Logo me validim tipi/madhësie, ruajtur write-once nën data root të konfigurueshëm.
+
+### Acceptance criteria dhe testet
+
+- [ ] Konfigurimi dhe logo ruhen lokalisht.
+
+- [ ] Audit nuk përmban password.
+
+- [ ] Roli runtime nuk mund të bëjë UPDATE/DELETE/TRUNCATE në audit.
+
+- [ ] Akses i kufizuar.
+
+- [ ] Test i ndryshimeve.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T10 — Klientët dhe dentistët API
+
+**Varësitë:** T07,T09
+
+### Objektivi dhe implementimi
+
+- Customer (klinikë ose dentist i pavarur) me emër, kontakte, adresë, NIPT opsional, DefaultCurrency ALL/EUR, aktiv/joaktiv.
+- Disa Dentist kontaktues opsionalë për klient; dentistët nuk janë palë faturimi.
+- Search/pagination.
+- Mos fshi klient me histori.
+
+### Acceptance criteria dhe testet
+
+- [ ] CRUD me permissions.
+
+- [ ] Klient joaktiv nuk përdoret në dokument të ri.
+
+- [ ] Historiku ruhet.
+
+- [ ] Validim currency.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T11 — UI klientët
+
+**Varësitë:** T08,T10
+
+### Objektivi dhe implementimi
+
+- Listë, kërkim, formë, detaje dhe dentistë sipas modelit të miratuar (D001).
+- Placeholder vetëm për seksionet financiare që vijnë më pas.
+
+### Acceptance criteria dhe testet
+
+- [ ] CRUD funksional.
+
+- [ ] Validim dhe error states.
+
+- [ ] Klientët joaktivë dallohen.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T12 — Katalogu i produkteve dhe çmimet standarde API
+
+**Varësitë:** T07,T09
+
+### Objektivi dhe implementimi
+
+- ProductCategory, Product me code unik, emër, njësi, aktiv.
+- ProductPrice unik për ProductId/Currency.
+- Çmime ALL/EUR të pavarura, pa konvertim; validim sipas shkallës së monedhës (ALL 0, EUR 2 shifra).
+- Çmim i munguar nuk trajtohet si zero.
+- Ndarje permissions Products/Prices.
+
+### Acceptance criteria dhe testet
+
+- [ ] Constraints për çmime jo negative dhe unikësi.
+
+- [ ] Çmimet nuk dalin te user pa akses.
+
+- [ ] Historiku i dokumenteve nuk preket.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T13 — Çmime individuale dhe resolver
+
+**Varësitë:** T10,T12
+
+### Objektivi dhe implementimi
+
+- CustomerProductPrice unik Customer/Product/Currency.
+- Override i përhershëm opsional.
+- Resolver individual pastaj standard.
+- Manual override vetëm me Prices.Override.
+- Snapshot standard/suggested/final/source (Standard/Customer/Manual).
+- Pa përqindje dhe pa zbritje në MVP.
+
+### Acceptance criteria dhe testet
+
+- [ ] Teste për fallback, monedhë të munguar, zero të qëllimshme, override të paautorizuar.
+- [ ] Ndryshimi i çmimit nuk prek snapshot.
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+### Diagram
+
+``` mermaid
+flowchart TD
+ A[Çmim manual i autorizuar?] -->|Po| B[Manual]
+ A -->|Jo| C[Çmim individual ekziston?]
+ C -->|Po| D[Individual]
+ C -->|Jo| E[Standard]
+ E --> F[Gabim nëse mungon]
+```
+
+------------------------------------------------------------------------
+
+## T14 — UI katalogu dhe çmimet individuale
+
+**Varësitë:** T11,T12,T13
+
+### Objektivi dhe implementimi
+
+- Lista/kategori/produkt, çmime ALL/EUR.
+- Seksion çmimesh në kartelën e klientit vetëm për produktet e personalizuara.
+- Heqja e override rikthen standardin.
+- Permission për editim.
+
+### Acceptance criteria dhe testet
+
+- [ ] CRUD dhe fallback të dukshme.
+
+- [ ] Përdorues pa Prices.View nuk merr vlera nga API.
+
+- [ ] Pa konvertim automatik.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T15 — Domain i porosive, numerimi dhe API bazë
+
+**Varësitë:** T10,T13
+
+### Objektivi dhe implementimi
+
+- **Order/OrderItem:**
+  - Klient, dentist opsional i klientit, `PatientReference` opsional, datë marrjeje/dorëzimi, shënime, monedhë.
+  - Produkte me sasi integer dhe çmime snapshot.
+  - FDI (dhëmbë të përhershëm 11–48) dhe nofull opsionale Upper/Lower/Both, informative; shade opsional.
+- Një ose disa punonjës me OrderAssignment (users aktivë, edhe pa login).
+- **DocumentSequence gjenerik:**
+  - Për tip/vit biznesi (Europe/Tirane), numër atomik me row lock brenda transaksionit, unique index.
+  - Porosia merr `ORD-YYYY-NNNNN` në krijim.
+  - Mekanizmi ripërdoret nga T19/T20/T23 dhe është i pavarur nga PDF.
+- Idempotency për krijimin e porosisë.
+- Concurrency për editim.
+
+### Acceptance criteria dhe testet
+
+- [ ] Krijim dhe editim me permissions.
+
+- [ ] Sasi pozitive.
+
+- [ ] Monedhë unike.
+
+- [ ] Çmime të verifikuara server-side.
+
+- [ ] Klient/produkt joaktiv refuzohet për shtesa të reja.
+
+- [ ] Teste concurrent për numra unikë; retry me të njëjtin idempotency key nuk krijon porosi të dyfishtë.
+
+- [ ] Referenca e pacientit nuk shfaqet në log ose error response.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T16 — Statuset dhe rregullat e porosive
+
+**Varësitë:** T15
+
+### Objektivi dhe implementimi
+
+- **Statuset dhe tranzicionet:**
+  - Pending/InProgress/Ready/Delivered/Cancelled (D005).
+  - Transitions eksplicite, timestamps dhe audit.
+  - Ready → InProgress për ripunim.
+  - Delivered → Ready (rihapje) vetëm me Orders.Reopen dhe arsye të detyrueshme.
+- **Vlerat financiare:** editim financiar vetëm kur porosia nuk është Delivered, Cancelled ose e lidhur me faturë aktive të lëshuar.
+- **Lidhja me faturat:**
+  - T16 implementon rregullat e tranzicioneve të disponueshme në këtë fazë.
+  - Kufizimet për porositë me faturë aktive të lëshuar plotësohen në T23.
+  - Pa entitete placeholder faturash, tabela të përkohshme ose abstraksione të panevojshme.
+  - Faturimi nuk ndryshon statusin automatikisht.
+- Pa production tasks.
+
+### Acceptance criteria dhe testet
+
+- [ ] Teste për transitions të lejuara/refuzuara, rihapje me/pa permission dhe arsye, konkurrencë, anulim dhe histori.
+- [ ] Statusi financiar nuk ndryshohet manualisht.
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+### Diagram
+
+``` mermaid
+stateDiagram-v2
+ [*] --> Pending
+ Pending --> InProgress
+ InProgress --> Ready
+ Ready --> InProgress : ripunim
+ Ready --> Delivered
+ Delivered --> Ready : rihapje (Orders.Reopen + arsye)
+ Pending --> Cancelled
+ InProgress --> Cancelled
+ Ready --> Cancelled
+```
+
+------------------------------------------------------------------------
+
+## T17 — UI porositë dhe përzgjedhja FDI
+
+**Varësitë:** T08,T14,T15,T16
+
+### Objektivi dhe implementimi
+
+- Listë me filtra status/klient/afat/punonjës.
+- **Forma:**
+  - Rreshta produktesh.
+  - FDI e thjeshtë (dhëmbë të përhershëm) me nofull opsionale.
+  - Shade, sasi e editueshme në mënyrë të pavarur.
+  - Çmim i sugjeruar dhe manual vetëm me permission.
+- Veprime statusi (përfshirë rihapjen me arsye), assignment.
+- Pamje detajesh.
+
+### Acceptance criteria dhe testet
+
+- [ ] Krijim me pak klikime.
+
+- [ ] Totalet verifikohen nga API.
+
+- [ ] 409 trajtohet pa humbur input.
+
+- [ ] Çmimet e fshehura sipas permission.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T18 — Bashkëngjitjet e porosive
+
+**Varësitë:** T15,T17
+
+### Objektivi dhe implementimi
+
+- Foto (JPG/PNG), dokumente PDF dhe skanime dentare (STL/PLY/OBJ), të miratuara në T01.
+- **Ruajtja:**
+  - File storage nën data root të konfigurueshëm jashtë webroot, emra të gjeneruar.
+  - Write-once: temp + rename para commit të referencës në DB.
+- **Validimi:**
+  - Limit madhësie i konfigurueshëm si në IIS (`maxAllowedContentLength`) ashtu edhe në aplikacion.
+  - Allowlist, kontroll tipi.
+- Upload/download i autorizuar me Attachments.Manage/Attachments.View, metadata.
+- Fshirje fizike e shtyrë jashtë dritares së backup-it.
+
+### Acceptance criteria dhe testet
+
+- [ ] Path traversal dhe akses pa permission refuzohen.
+
+- [ ] Upload mbi limitin refuzohet qartë; skedari nuk arrihet nga URL statike.
+
+- [ ] Backup përfshin skedarët (verifikohet në T34).
+
+- [ ] Upload/download testohen.
+
+- [ ] Pa preview 3D në MVP.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T19 — Infrastrukturë dokumentesh dhe PDF
+
+**Varësitë:** T03,T09,T15
+
+### Objektivi dhe implementimi
+
+- Ripërdor DocumentSequence nga T15 për `QUO-YYYY-NNNNN` dhe `INV-YYYY-NNNNN` (numër në lëshim, draft pa numër).
+- UUID/idempotency për issue.
+- **Libraria PDF:**
+  - Vendos libraria PDF: kontrollo licencën QuestPDF; alternativa PDFsharp/MigraDoc (MIT).
+  - Implemento pas `IPdfRenderer`.
+- **Template PDF:**
+  - Font lokal që mbështet ë/ç, logo nga snapshot, pagination.
+  - "Dokument jofiskal" dhe version i template-it i ruajtur.
+- Storage write-once me checksum.
+- **Rikuperimi i PDF-ve:**
+  - Claim/lease persistent.
+  - Shërbim në background në startup dhe periodik, plus gjenerim on-demand me të njëjtin claim.
+  - Pa transaksion ose lock gjatë renderimit; rimarrje e claim-it të skaduar.
+  - Publikim atomik.
+
+### Acceptance criteria dhe testet
+
+- [ ] PDF pa internet dhe pa remote assets.
+
+- [ ] Dokumentet e lëshuara nuk ndryshojnë kur ndryshon logoja.
+
+- [ ] Ndërprerja e procesit ose recycle gjatë gjenerimit jep saktësisht një PDF të vlefshëm pas rinisjes.
+
+- [ ] Përpjekje konkurruese nuk publikojnë skedarë konfliktues; dështimi i PDF nuk ndryshon të dhënat financiare.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T20 — Preventivët API dhe domain
+
+**Varësitë:** T13,T15,T19
+
+### Objektivi dhe implementimi
+
+- Quotation/Items, Draft/Issued/Cancelled.
+- **Krijimi:**
+  - Krijim direkt, ose nga porosi ekzistuese me kopjim rreshtash dhe snapshot.
+  - Editimi i preventivit nuk ndryshon porosinë burim.
+- Çmime snapshot dhe manual override.
+- **Lëshimi:**
+  - Finalizim atomik me Quotations.Issue, numerim, audit, idempotency.
+  - Draft editueshëm, issued immutable.
+- Anulim i kontrolluar me Quotations.Cancel dhe arsye.
+- `ValidUntil` informative.
+
+### Acceptance criteria dhe testet
+
+- [ ] Teste për totals/rounding, permissions, retry, status, klient dhe currency.
+
+- [ ] Ndryshimi i katalogut nuk prek issued.
+
+- [ ] Preventivi nga porosi nuk modifikon porosinë.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T21 — Preventiv PDF dhe konvertim në porosi
+
+**Varësitë:** T20,T16
+
+### Objektivi dhe implementimi
+
+- PDF me të dhëna laborator/klient (snapshot), numër, datë, rreshta, total, monedhë, referencë pacienti sipas cilësimit dhe vlefshmëri opsionale.
+- Ruaj snapshot dhe PDF origjinal.
+- **Konvertimi:**
+  - Vetëm preventivi direkt i lëshuar konvertohet, një herë në porosi me çmime të trashëguara, idempotent.
+  - Preventivi nga porosi nuk konvertohet.
+  - Preventivi i konvertuar nuk anulohet.
+- Recovery sipas mekanizmit të T19 nëse gjenerimi PDF dështon pas commit.
+
+### Acceptance criteria dhe testet
+
+- [ ] PDF shumëfaqësh dhe ë/ç.
+
+- [ ] Retry nuk krijon porosi/dokument të dyfishtë.
+
+- [ ] Konvertimi i dytë dhe konvertimi i preventivit nga porosi refuzohen.
+
+- [ ] PDF download i autorizuar.
+
+- [ ] Test pa internet.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T22 — UI preventivët
+
+**Varësitë:** T17,T20,T21
+
+### Objektivi dhe implementimi
+
+- **Lista dhe format:**
+  - Listë, formë direkte dhe "krijo nga porosi".
+  - Klient/monedhë/produkte, editim çmimi me permission, total.
+- **Veprimet:**
+  - Draft/finalizo/anulo, shkarko PDF.
+  - Konverto në porosi vetëm për preventiv direkt të lëshuar dhe të pakonvertuar.
+- Pa workflow aprovimi.
+
+### Acceptance criteria dhe testet
+
+- [ ] E2E preventiv me çmim individual dhe manual.
+
+- [ ] PDF i njëjtë me snapshot.
+
+- [ ] Gabimi i gjenerimit nuk nxit finalizim të dyfishtë.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T23 — Faturimi API: individual, i përmbledhur dhe direkt
+
+**Varësitë:** T16,T19
+
+### Objektivi dhe implementimi
+
+- Invoice/InvoiceItem dhe lidhje me Order/OrderItem.
+- Draft/Issued/Cancelled.
+- **Porositë dhe rreshtat:**
+  - Porosi Ready ose Delivered të të njëjtit klient/currency; faturim i plotë i porosisë.
+  - Faturim direkt me resolver dhe override të autorizuar.
+  - Trashëgo çmimet; rreshtat nga porosia nuk editohen.
+- **Lëshimi:**
+  - Unique constraint për lidhjet aktive të faturimit dhe transaksion.
+  - Lock i porosive dhe rivalidim në lëshim i të dhënave të faturimit dhe eligibility: klient, currency, produkte dhe sasi, snapshot dhe totale, status eligible, lidhje aktive ekzistuese.
+  - 409 vetëm nëse ndryshojnë të dhënat e faturimit; ndryshimet jofinanciare (përfshirë Ready → Delivered) nuk e invalidojnë draft-in.
+  - Pa infrastrukturë shtesë concurrency; detajet finalizohen këtu.
+  - Draft nuk rezervon punimin.
+  - Datë lëshimi Europe/Tirane, pa due date.
+  - Idempotency.
+- **Lidhja me rregullat e porosisë:**
+  - Faturimi nuk ndryshon statusin e porosisë.
+  - Plotëso rregullat e T16 për porositë me faturë aktive të lëshuar: i vetmi tranzicion i lejuar është Ready → Delivered; Ready → InProgress, Delivered → Ready, anulimi dhe editimi financiar ndalohen.
+  - Pas anulimit të faturës zbatohen sërish rregullat normale të porosisë.
+
+### Acceptance criteria dhe testet
+
+- [ ] Dy kërkesa konkurruese nuk faturojnë dy herë.
+- [ ] Klient/currency të përzier dhe porosi Pending/InProgress/Cancelled refuzohen.
+- [ ] Retry idempotent.
+- [ ] Faturë e lëshuar immutable.
+- [ ] Integration tests: porosia me faturë aktive lejon vetëm Ready → Delivered dhe refuzon Ready → InProgress, rihapjen, anulimin dhe editimin financiar; pas anulimit të faturës rregullat normale rikthehen.
+- [ ] Ndryshim i të dhënave të faturimit pas draft-it jep 409; Ready → Delivered ose ndryshim jofinanciar nuk e bllokon lëshimin.
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+### Diagram
+
+``` mermaid
+flowchart LR
+ A[Porosi A] --> D[Faturë]
+ B[Porosi B] --> D
+ C[Porosi C] --> D
+ D --> E[PDF jofiskal]
+```
+
+------------------------------------------------------------------------
+
+## T24 — Fatura PDF dhe anulimet
+
+**Varësitë:** T23,T19
+
+### Objektivi dhe implementimi
+
+- **PDF:**
+  - PDF me snapshot, numër, rreshta, referenca porosish, referencë pacienti sipas cilësimit dhe të dhëna bankare opsionale.
+  - Shënim i qartë Dokument jofiskal.
+- **Anulimi:**
+  - Anulim me Invoices.Cancel, arsye dhe audit.
+  - Ndalo anulim me pagesa aktive derisa të kthehen me reversal.
+  - Liro lidhjet e faturimit atomikisht pas anulimit.
+  - Korrigjimi bëhet me faturë të re me numër të ri; pa credit note.
+- Ruaj PDF origjinal.
+
+### Acceptance criteria dhe testet
+
+- [ ] Teste për PDF, anulim, rifaturim të kontrolluar, retry dhe konkurrencë.
+
+- [ ] Dokumenti i anuluar mbetet në histori.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T25 — UI faturimi
+
+**Varësitë:** T22,T23,T24
+
+### Objektivi dhe implementimi
+
+- Listë faturash, formë direkte, nga një porosi ose përzgjedhje shumë porosish.
+- Filtro vetëm eligible (Ready/Delivered, të pafaturuara), klient/currency.
+- Preview total, finalizim, PDF dhe anulim.
+- Trajto konfliktin 409.
+
+### Acceptance criteria dhe testet
+
+- [ ] E2E faturë individuale, e përmbledhur dhe direkte.
+
+- [ ] Dokument jofiskal.
+
+- [ ] Double click nuk dyfishon.
+
+- [ ] Pa përzierje monedhash.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T26 — Pagesat dhe detyrimet API
+
+**Varësitë:** T24
+
+### Objektivi dhe implementimi
+
+- Payment/PaymentAllocation.
+- **Rregullat e pagesës:**
+  - Pagesa e pjesshme ose e plotë, për një ose disa fatura të të njëjtit klient dhe monedhë.
+  - Metodat Cash/BankTransfer/Other; datë pagese që mund të jetë në të kaluarën.
+  - Amount pozitiv, alokimi nuk tejkalon detyrimin.
+- Korrigjim me reversal (Payments.Reverse, arsye, audit), jo delete.
+- Transaksion, concurrency dhe idempotency për regjistrimin.
+- Status pagese i derivuar.
+- Pa FX, parapagime, mbipagesa ose kredi klienti.
+
+### Acceptance criteria dhe testet
+
+- [ ] Teste për pagesë të pjesshme, shumë fatura, overpayment, anulim, retry, konkurrencë dhe ndarje ALL/EUR.
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+### Diagram
+
+``` mermaid
+erDiagram
+ PAYMENT ||--o{ PAYMENT_ALLOCATION : distributes
+ INVOICE ||--o{ PAYMENT_ALLOCATION : receives
+```
+
+------------------------------------------------------------------------
+
+## T27 — UI pagesat dhe kartela financiare
+
+**Varësitë:** T25,T26,T11
+
+### Objektivi dhe implementimi
+
+- Regjistro pagesë, alokim, histori dhe reversal me permission.
+- Kartelë klienti me faturuar/paguar/detyrim veçmas ALL/EUR.
+- Lista faturash të papaguara.
+- Status i derivuar.
+
+### Acceptance criteria dhe testet
+
+- [ ] E2E pagesë e pjesshme dhe e plotë.
+
+- [ ] Totalet përputhen me API.
+
+- [ ] Asnjë total i përzier ALL/EUR.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T28 — Materialet dhe furnitorët API
+
+**Varësitë:** T07,T09
+
+### Objektivi dhe implementimi
+
+- Material/MaterialCategory/Supplier, code unik, njësi, minimum, aktiv, kosto opsionale me currency (e mbrojtur me Materials.ViewCost).
+- MaterialBatch me lot/skadencë kur materiali ka gjurmim batch-i.
+- Mos fshi me histori.
+
+### Acceptance criteria dhe testet
+
+- [ ] CRUD dhe validim.
+
+- [ ] Kosto e mbrojtur.
+
+- [ ] Lot/skadencë të ruajtura.
+
+- [ ] Pa BOM.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T29 — Inventari dhe lëvizjet API
+
+**Varësitë:** T28,T15
+
+### Objektivi dhe implementimi
+
+- StockIn/StockOut/Adjustment, sasi decimal deri 3 shifra sipas njësisë, lot kur kërkohet, lidhje opsionale porosie.
+- Ledger i pandryshueshëm, korrigjim me lëvizje të re.
+- Mos lejo stok negativ, as total as për batch.
+- Transaksion/concurrency/idempotency.
+- Minimum stock.
+- Lexim me Inventory.View, veprime me Inventory.Manage.
+- Pa konsum automatik dhe pa vlerësim stoku.
+
+### Acceptance criteria dhe testet
+
+- [ ] Teste për hyrje/dalje/korrigjim, stok negativ, dy dalje konkurruese, lot, retry dhe audit.
+- [ ] Gjendja përputhet me ledger.
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+### Diagram
+
+``` mermaid
+flowchart LR
+ A[StockIn] --> D[Ledger]
+ B[StockOut] --> D
+ C[Adjustment] --> D
+ D --> E[Gjendja aktuale]
+```
+
+------------------------------------------------------------------------
+
+## T30 — UI materialet dhe inventari
+
+**Varësitë:** T28,T29,T08
+
+### Objektivi dhe implementimi
+
+- Lista materiale, furnitorë, gjendje, minimum, lot/skadencë.
+- Formë hyrje/dalje/korrigjim me arsye.
+- Histori dhe filtra.
+- Pa urdhra blerjeje apo konsum automatik.
+
+### Acceptance criteria dhe testet
+
+- [ ] E2E lëvizje dhe stok i pamjaftueshëm.
+
+- [ ] Permissions respektohen.
+
+- [ ] Gjendja rifreskohet pas veprimit.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T31 — Dashboard dhe raporte bazë
+
+**Varësitë:** T17,T27,T30
+
+### Objektivi dhe implementimi
+
+- API dhe UI për porosi aktive, dorëzime sot, vonesa, gati, faturuar/arkëtuar/detyrime sipas currency.
+- Listë afatesh dhe quick actions.
+- Përjashto të anuluarat.
+- Data Europe/Tirane.
+- Permission për financat.
+
+### Acceptance criteria dhe testet
+
+- [ ] Teste me data kufitare, pagesa dhe anulime.
+
+- [ ] User pa financa nuk merr KPI financiare.
+
+- [ ] Pa grafikë të panevojshëm.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T32 — Hardening i sigurisë dhe auditimit
+
+**Varësitë:** T18,T22,T25,T27,T30,T31
+
+### Objektivi dhe implementimi
+
+- **Rishikimi i aplikacionit:**
+  - Permission matrix, IDOR, CSRF, XSS, rate limits, upload, session revocation, resolvim permissions për kërkesë, log redaction.
+  - Audit për role, çmime, dokumente, rihapje porosish, pagesa/reversale dhe stok.
+- **Hardening i IIS dhe serverit:**
+  - Hardening IIS: heq header-at Server/X-Powered-By, request filtering, TLS 1.2+.
+  - Rishikim i NTFS ACL, firewall-it, aksesit të DB vetëm në localhost dhe ACL të skedarit të sekreteve.
+- **Të dhënat e pacientit:** minimizim të dhënash pacienti dhe procedurë manuale anonimizimi/retention sipas D002.
+
+### Acceptance criteria dhe testet
+
+- [ ] Teste negative për çdo grup API.
+
+- [ ] Asnjë endpoint financiar i pambrojtur.
+
+- [ ] Audit i plotë.
+
+- [ ] Dokumento rreziqet e mbetura.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T33 — Deployment lokal në Windows/IIS dhe HTTPS
+
+**Varësitë:** T32
+
+### Objektivi dhe implementimi
+
+- Vendos edicionin e Windows dhe hardware-in e serverit.
+- **`Install-DentalLab.ps1`:**
+  - IIS features (përfshirë Application Initialization), kontroll i ASP.NET Core Hosting Bundle.
+  - App pool i dedikuar: in-process, No Managed Code, ApplicationPoolIdentity, një worker, AlwaysRunning/preload, pa recycle periodik.
+  - Website me HTTPS binding.
+  - Direktori aplikacioni dhe data root të ndara me NTFS least privilege.
+  - Firewall: 443 vetëm nga LAN.
+  - PostgreSQL Windows Service vetëm në localhost me tre rolet.
+- **HTTPS:** procedurë CA private (root key offline), instalim i root te klientët, rinovim i certifikatës, verifikim në pajisjet e laboratorit.
+- **`Deploy-DentalLab.ps1`:**
+  - Hapat:
+    1. Ndalo app pool dhe konfirmo ndalimin e shkrimeve.
+    2. `pg_dump` para deployment-it dhe validim paraprak me `pg_restore --list`.
+    3. Migrim eksplicit me bundle.
+    4. Kopjim i paketës në direktorinë e aplikacionit.
+    5. Start.
+    6. Kontroll `/health/ready`.
+  - Ndalo dhe raporto në çdo gabim.
+  - Pa rollback automatik, pa reverse migrimesh, pa restore automatik të DB.
+  - Nëse përdoret `robocopy /MIR`: vetëm në direktorinë e aplikacionit, validim i path-eve, kurrë mbi data persistente, exit code ≥ 8 = gabim.
+- Ruaj paketën aktuale dhe të mëparshme dhe backup-in para deployment-it.
+- Release notes tregojnë nëse lejohet rollback vetëm i aplikacionit.
+- Dokumento instalimin, procedurën manuale të rollback-ut të aplikacionit dhe procedurën manuale të rikuperimit të DB.
+- Pa Docker, Compose, Linux ose Nginx.
+
+### Acceptance criteria dhe testet
+
+- [ ] Instalim nga zero në makinë/VM test Windows.
+
+- [ ] Restart/reboot ruan të dhënat dhe aplikacioni niset automatikisht.
+
+- [ ] Pajisje të ndryshme në LAN lidhen pa paralajmërime certifikate.
+
+- [ ] Pa internet runtime funksionon; porti 5432 nuk arrihet nga LAN.
+
+- [ ] Deploy me hap të dështuar ndalon dhe raporton pa ndryshime të tjera automatike.
+
+- [ ] Rollback manual i aplikacionit dhe rikuperimi manual i DB provohen një herë në VM test.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T34 — Backup, restore dhe operim
+
+**Varësitë:** T33
+
+### Objektivi dhe implementimi
+
+- Vendos destinacionin fizik të backup-it dhe disponueshmërinë e kopjes off-site.
+- **Backup automatik (Windows Task Scheduler + PowerShell):**
+  - Llogari e dedikuar me privilegje minimale.
+  - `pg_dump` i DB, pastaj PDF + attachments + konfigurim + Data Protection keys + backup-et para deployment-it.
+  - Kopje e enkriptuar me restic jashtë disk/serverit; retention i miratuar.
+  - Backup-i konsiderohet i suksesshëm vetëm nëse të dyja pjesët (DB dhe skedarët) kalojnë.
+- **Konsistenca DB/skedarë:**
+  - Skedarët shkruhen plotësisht para referencës në DB.
+  - Nuk mbishkruhen.
+  - Nuk fshihen fizikisht gjatë backup-it.
+- **Mirëmbajtje e planifikuar:** `restic check`, pastrim log-esh, kontroll hapësire disku dhe skadence certifikate.
+- **Njoftimet:** log në Windows Event Log dhe alert lokal i dukshëm për administratorët.
+- Restore në ambient të izoluar Windows.
+- Dokumento UPS, RPO/RTO të propozuara (24 h / 4 h).
+
+### Acceptance criteria dhe testet
+
+- [ ] Restore real i provuar me dokumente dhe skedarë.
+
+- [ ] Checksum dhe counts përputhen; çdo skedar i referencuar ekziston.
+
+- [ ] Failure i backup evidentohet.
+
+- [ ] Procedurë e dokumentuar, përfshirë rilogimin e mundshëm pas restore në makinë tjetër.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## T35 — Testim end-to-end dhe release MVP
+
+**Varësitë:** T34
+
+### Objektivi dhe implementimi
+
+- CI build/lint/test (runner Windows, ose build/test i ndarë me publish në Windows), E2E për rrjedhat kryesore.
+- **Testet në instancë IIS të deploy-uar në makinë/VM test:**
+  - WAN i shkëputur por LAN aktiv.
+  - Dy punonjës njëkohësisht.
+  - ALL/EUR, permissions.
+  - Backup restore, deploy dhe rollback manual.
+- **Release:**
+  - UAT me laboratorin, seed vetëm dev, release notes dhe manual i shkurtër.
+  - Konfirmim nga kontabilisti i dokumenteve jofiskale para prodhimit.
+
+### Acceptance criteria dhe testet
+
+- [ ] Të gjitha testet kritike kalojnë realisht.
+
+- [ ] Nuk ka blocker financiar/sigurie.
+
+- [ ] UAT dhe vendimet e hapura dokumentohen.
+
+- [ ] Release i riprodhueshëm.
+
+- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+------------------------------------------------------------------------
+
+## 5. Permission catalog fillestar
+
+`Dashboard.View`, `Customers.View`, `Customers.Manage`, `Products.View`, `Products.Manage`, `Prices.View`, `Prices.Manage`, `Prices.ManageCustomerPrices`, `Prices.Override`, `Orders.View`, `Orders.Create`, `Orders.Edit`, `Orders.UpdateStatus`, `Orders.Assign`, `Orders.Cancel`, `Orders.Reopen`, `Attachments.View`, `Attachments.Manage`, `Quotations.View`, `Quotations.Manage`, `Quotations.Issue`, `Quotations.Cancel`, `Invoices.View`, `Invoices.Create`, `Invoices.Cancel`, `Payments.View`, `Payments.Manage`, `Payments.Reverse`, `Materials.View`, `Materials.Manage`, `Materials.ViewCost`, `Inventory.View`, `Inventory.Manage`, `Reports.View`, `Users.Manage`, `Roles.Manage`, `Settings.Manage`, `Audit.View`.
+
+T07 finalizon katalogun dhe dokumenton kombinimet e nevojshme (p.sh. krijimi ose lëshimi i dokumentit financiar kërkon edhe `Prices.View`). Permissions për lexim nuk nënkuptojnë editim. Permissions lexohen nga DB në çdo kërkesë, pa cache.
+
+## 6. Jashtë MVP
+
+- Fiskalizimi, llogaritja e TVSH-së, portal dentistësh, multi-tenancy, cloud sync, aplikacione native, microservices.
+- Përqindje çmimi sipas klientit: `PriceAdjustmentPercentage` në fazën 2; prioritet manual \> individual \> standard i rregulluar \> standard; jo aplikim i dyfishtë.
+- Faturim i pjesshëm i porosisë, FX dhe pagesa me monedhë tjetër, parapagime, mbipagesa, kredi klienti, credit notes, due dates, zbritje rreshti/dokumenti.
+- BOM, konsum automatik, vlerësim stoku, urdhra blerjeje, workflow prodhimi, gjurmim kohe, raporte të avancuara, CAD/STL viewer.
+- Gjuhë të tjera të UI-së.
+- Rollback automatik i deployment-it.
+
+## 7. Definition of Done për release
+
+- Laboratori kryen rrjedhën preventiv → porosi → dorëzim → faturë → pagesë, faturimin e përmbledhur dhe faturimin direkt.
+- Dokumentet PDF jofiskale prodhohen pa internet; LAN dhe serveri janë funksionalë.
+- Çmimet historike, numerimi, pagesat dhe stoku mbeten konsistentë nën konkurrencë.
+- ALL/EUR të ndara; role/permissions të verifikuara në backend.
+- Instalim në Windows/IIS, deployment dhe rollback/rikuperim manual të dokumentuar dhe të provuar.
+- Backup dhe restore të testuara; dokumentim instalimi dhe përdorimi; UAT i miratuar.
+
+## 8. Changelog
+
+### v1.1 — 2026-11-29 (T01)
+
+- **Vendimet dhe prodhimi:**
+  - Baseline-i i propozuar u zëvendësua me vendimet e miratuara të T01 (D001–D032); u shtua referenca te decision log dhe ADR-të.
+  - Prodhimi: Linux/Docker Compose/Nginx u zëvendësuan me Windows + IIS + ASP.NET Core Hosting Bundle + PostgreSQL Windows Service; diagrami i §1 u përditësua.
+- **Ndryshimet e taskeve:**
+  - **T15:** DocumentSequence gjenerik (numerimi) u zhvendos në T15 dhe titulli u përditësua. Numerimi është i pavarur nga PDF, dhe vendimi i shtyrë i librarisë PDF (T19) nuk bllokon T15–T18.
+  - **T19:** u shtua varësia T15; titulli u bë "Infrastrukturë dokumentesh dhe PDF"; u shtua rikuperimi i PDF me claim/lease.
+  - **T23:** u hoq varësia e panevojshme nga T20.
+  - **T06:** u shtua smoke test i hershëm në IIS.
+  - **T09:** u shtuan të dhënat bankare ALL/EUR dhe cilësimet e printimit të referencës së pacientit.
+  - **T33:** u rishkrua për Windows/IIS me deployment linear dhe rollback vetëm manual.
+  - **T34:** Task Scheduler, restic, konsistenca DB/skedarë dhe restore test.
+  - **T35:** E2E në IIS.
+- **Rregullat e biznesit:** u përfshinë workflow-t përfundimtarë të preventivëve (direkt dhe nga porosi), faturimi (Ready/Delivered), kufizimet e pagesave, rihapja e porosive, FDI + nofull, react-i18next, konfigurimi i thjeshtuar dhe Data Protection, rolet PostgreSQL dhe idempotency e synuar.
+- **Permissions:** u shtuan `Orders.Reopen`, `Attachments.View`, `Attachments.Manage`, `Materials.ViewCost`, `Inventory.View`, `Quotations.Issue`, `Quotations.Cancel`, `Payments.Reverse`.
+- **Sqarime përfundimtare të T01:**
+  - Porosia me faturë aktive të lëshuar lejon vetëm Ready → Delivered.
+  - Lëshimi i faturës rivalidon vetëm të dhënat e faturimit (409 vetëm kur ato ndryshojnë).
+  - T16 implementon rregullat e disponueshme dhe T23 plotëson kufizimet e faturimit, pa placeholder.
+- **Rendi dhe vlerësimet:** renditja e ekzekutimit nuk ndryshon (T15 vjen ende para T19). Backlog-u nuk përmban vlerësime kohore, ndaj nuk u ndryshua asnjë vlerësim.

@@ -1,0 +1,565 @@
+# T01 — Business Rules and Decision Log
+
+- **Task:** T01 — Finalize scope, ADRs and business rules
+- **Backlog version:** v1.1 (`docs/DentalLab_MVP_Backlog.md`)
+- **Date approved:** 2026-11-29
+- **Related ADRs:** [0001](../adr/0001-local-lan-windows-iis-deployment.md), [0002](../adr/0002-technology-stack-and-module-layout.md), [0003](../adr/0003-security-authentication-authorization.md), [0004](../adr/0004-money-rounding-numbering-documents.md), [0005](../adr/0005-deployment-backup-and-recovery.md)
+
+This log is the authoritative record of the T01 decisions. If this log and the backlog disagree, this log wins until the backlog is corrected. Changing an approved decision requires explicit approval from the product owner.
+
+## Status legend
+
+| Status | Meaning |
+|---|---|
+| **Approved** | Final. Implement as written. |
+| **Approved (partially deferred)** | The decision is final, but one named detail is resolved later in a named task. That detail does not block other tasks. |
+| **Deferred** | No decision yet. It is resolved in the named task and must not be invented earlier. |
+
+## Summary
+
+| ID | Title | Status | Affected tasks |
+|---|---|---|---|
+| D001 | Customers and dentists | Approved | T10, T11, T15, T23, T27 |
+| D002 | Patient reference | Approved | T09, T15, T17, T21, T24, T32 |
+| D003 | Employees and users | Approved | T06, T08, T15, T17 |
+| D004 | Tooth selection (FDI) | Approved | T15, T17, T21, T24 |
+| D005 | Order statuses and reopening | Approved | T16, T17, T23, T24 |
+| D006 | Quantities | Approved | T15, T20, T23, T28, T29 |
+| D007 | Currency and rounding | Approved | T12, T13, T15, T20, T23, T26, T27, T31 |
+| D008 | VAT | Approved (partially deferred) | T12, T20, T21, T23, T24, T35 |
+| D009 | Discounts | Approved | T13, T20, T23 |
+| D010 | Invoice price editing | Approved | T23, T25 |
+| D011 | Quotations | Approved | T20, T21, T22 |
+| D012 | Invoicing | Approved | T23, T24, T25 |
+| D013 | Cancellations and corrections | Approved | T20, T24, T26 |
+| D014 | Document numbering | Approved | T15, T19, T20, T23 |
+| D015 | PDF content | Approved | T09, T19, T21, T24 |
+| D016 | Payments | Approved | T26, T27, T31 |
+| D017 | Inventory | Approved | T28, T29, T30 |
+| D018 | Attachments | Approved | T18, T34 |
+| D019 | Technology stack | Approved | all |
+| D020 | PDF library | **Deferred → T19** | T19, T21, T24 |
+| D021 | Solution architecture | Approved | T02, T03, all |
+| D022 | Production deployment | Approved (partially deferred) | T02, T05, T06, T33 |
+| D023 | LAN HTTPS | Approved | T06, T33, T34 |
+| D024 | Backup and recovery | Approved (partially deferred) | T18, T19, T34 |
+| D025 | Language | Approved | T05, T19, all docs |
+| D026 | Permissions | Approved | T07, T08, all API tasks |
+| D027 | IIS application pool | Approved | T02, T19, T33 |
+| D028 | Configuration and Data Protection | Approved | T02, T06, T33, T34 |
+| D029 | PostgreSQL roles | Approved | T03, T09, T33, T34 |
+| D030 | Deployment and manual rollback | Approved | T02, T03, T33, T34, T35 |
+| D031 | Scheduled maintenance | Approved | T34 |
+| D032 | Development and testing | Approved (partially deferred) | T02, T03, T05, T35 |
+
+---
+
+## A. Customers, patients, staff
+
+### D001 — Customers and dentists
+- **Status:** Approved
+- **Decision:** The Customer is the billing party. A Customer may be a clinic or an independent dentist.
+- **Rules:**
+  - A clinic Customer may have several associated Dentist contacts.
+  - An order may optionally reference one Dentist, who must belong to the order's Customer.
+  - Invoices, payments and financial statements always belong to the Customer, never to a Dentist.
+  - Dentists are not billable parties and have no prices or balances of their own.
+- **Affected tasks:** T10, T11, T15, T23, T27
+
+### D002 — Patient reference
+- **Status:** Approved
+- **Decision:** An optional free-text `PatientReference` on the order. There is no patient registry.
+- **Rules:**
+  - The UI recommends patient initials or a code supplied by the customer.
+  - Two independent laboratory settings control printing: one for quotations and one for invoices.
+  - Seeing a patient reference requires the permission for the order or financial document that contains it. There is no separate patient permission.
+  - Patient references are never written to logs, audit "value" fields beyond what is necessary, or error responses (ProblemDetails).
+  - Retention: kept for as long as the order exists. No automated purge in the MVP. T32 documents a manual minimization or anonymization procedure.
+- **Affected tasks:** T09, T15, T17, T21, T24, T32
+
+### D003 — Employees and users
+- **Status:** Approved
+- **Decision:** Employees are Users. Each User has exactly one Role.
+- **Rules:**
+  - A user can have login disabled (`CanLogin = false`). Such users can't authenticate but can still be assigned to orders.
+  - Login-disabled is independent of deactivation. An inactive user can't log in and can't receive new assignments, but historical assignments are kept.
+- **Affected tasks:** T06, T08, T15, T17
+
+## B. Orders
+
+### D004 — Tooth selection (FDI)
+- **Status:** Approved
+- **Decision:** Per order item, a multi-select of FDI permanent teeth (11–18, 21–28, 31–38, 41–48) plus an optional arch value `Upper | Lower | Both`.
+- **Rules:**
+  - Tooth and arch selection are informational only. They never drive pricing or quantity.
+  - Quantity is edited independently. The UI may suggest the number of selected teeth as a default.
+  - No deciduous teeth, surfaces, shade maps or other dental modelling in the MVP.
+- **Affected tasks:** T15, T17, T21, T24
+
+### D005 — Order statuses and reopening
+- **Status:** Approved
+- **Decision:** The statuses are `Pending`, `InProgress`, `Ready`, `Delivered` and `Cancelled`. No other workflow statuses exist.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> InProgress
+    InProgress --> Ready
+    Ready --> InProgress : rework
+    Ready --> Delivered
+    Delivered --> Ready : reopen (Orders.Reopen + reason)
+    Pending --> Cancelled
+    InProgress --> Cancelled
+    Ready --> Cancelled
+    Cancelled --> [*]
+```
+
+- **Rules:**
+  - Every transition is explicit and validated by the backend, timestamped and audited.
+  - Reopening goes from `Delivered` to `Ready`. It requires `Orders.Reopen` and a mandatory reason.
+  - Financial values (lines, quantities, prices, currency, customer) are editable only while the order is not `Delivered`, not `Cancelled`, and not linked to an active issued invoice.
+  - Invoicing never changes the order status automatically.
+  - `Cancelled` is terminal.
+- **Orders linked to an active issued invoice:**
+
+  | Change | Allowed? |
+  |---|---|
+  | `Ready → Delivered` | **Yes**, the only permitted status transition |
+  | `Ready → InProgress` | No |
+  | `Delivered → Ready` (reopen) | No |
+  | Cancellation | No |
+  | Any financial modification | No |
+
+  Once the invoice is cancelled (D013), the normal order rules above apply again.
+- **Responsibilities:**
+  - **T16** defines and implements the transition rules that can be enforced at that stage.
+  - **T23** adds the restrictions for actively invoiced orders, with their integration tests.
+  - T16 must not introduce placeholder invoice entities, temporary tables or abstractions just to anticipate T23.
+- **Affected tasks:** T16, T17, T23, T24
+
+### D006 — Quantities
+- **Status:** Approved
+- **Decision:** Product quantities on order, quotation and invoice lines are positive **integers**. Material and inventory quantities are `numeric(18,3)` (up to three decimals).
+- **Affected tasks:** T15, T20, T23, T28, T29
+
+## C. Money and pricing
+
+### D007 — Currency and rounding
+- **Status:** Approved
+- **Decision:** Currencies are `ALL` and `EUR` only. Money is stored as `numeric(18,2)` and calculated with .NET `decimal`.
+- **Rules:**
+  - Currency scale: **ALL = 0 decimals** (entry, rounding, display) and **EUR = 2 decimals**.
+  - Unit prices are validated to the currency scale.
+  - `LineTotal = Round(Quantity × UnitPrice, scale(currency), MidpointRounding.AwayFromZero)`.
+  - `DocumentTotal = Σ LineTotal`. Each line is rounded before summing; the sum isn't rounded again.
+  - The backend is authoritative for every financial value. The UI and PDF display backend-computed values only.
+  - There is never a monetary total that mixes currencies, and there is no automatic conversion or FX.
+  - `float` and `double` are never used for money.
+- **Affected tasks:** T12, T13, T15, T20, T23, T26, T27, T31 (see ADR 0004)
+
+### D008 — VAT
+- **Status:** Approved (partially deferred)
+- **Decision:** No VAT calculation engine in the MVP. Prices are final agreed amounts. Quotations and invoices are explicitly **non-fiscal** documents. Fiscalization is out of scope.
+- **Deferred:** before production use, the laboratory's accountant must confirm the tax and fiscal obligations and that the non-fiscal documents are acceptable (see §Deferred). This does not block development.
+- **Affected tasks:** T12, T20, T21, T23, T24, T35
+
+### D009 — Discounts
+- **Status:** Approved
+- **Decision:** There is no line or document discount mechanism. Prices can be adjusted only through authorized manual unit-price overrides (`Prices.Override`) and customer-specific product prices.
+- **Rules:** Customer percentage price adjustments (`PriceAdjustmentPercentage`) remain phase 2.
+- **Affected tasks:** T13, T20, T23
+
+### D010 — Invoice price editing
+- **Status:** Approved
+- **Decision:** Invoice lines that come from orders inherit the orders' financial snapshots and can't be edited on the invoice. Direct-invoice lines are priced by the resolver, and authorized users may override them manually (`Prices.Override`).
+- **Rules:** Catalog or customer price changes never modify an issued financial document, or an order's existing line snapshots.
+- **Affected tasks:** T23, T25
+
+## D. Documents
+
+### D011 — Quotations
+- **Status:** Approved
+- **Decision:** Quotations can be created **directly** or **from an existing order**. Statuses are `Draft`, `Issued` and `Cancelled`.
+
+```mermaid
+flowchart TD
+    subgraph Direct["Direct quotation"]
+        D1[Draft] -->|issue| D2[Issued]
+        D2 -->|convert once| D3[New order<br/>inherits price snapshots]
+        D1 -->|cancel| DX[Cancelled]
+        D2 -->|cancel, only if not converted| DX
+    end
+    subgraph FromOrder["Quotation from existing order"]
+        O0[Existing order] -->|copy lines + snapshots| O1[Draft]
+        O1 -->|issue| O2[Issued]
+        O1 -->|cancel| OX[Cancelled]
+        O2 -->|cancel| OX
+        O2 -.->|never converted| NO((no conversion))
+    end
+```
+
+- **Rules:**
+  - An issued **direct** quotation can be converted into an order **once only**, enforced by a unique link between the quotation and the order. Conversion copies the agreed price snapshots unchanged.
+  - A quotation **created from an order** can't be converted into another order.
+  - Editing a quotation never modifies its source order, and changing the source order never modifies the quotation.
+  - `ValidUntil` is optional and informational. It doesn't block issue or conversion.
+  - A converted quotation can't be cancelled.
+  - Issued quotations are immutable.
+  - Issue and conversion are idempotent (see Engineering requirements).
+- **Affected tasks:** T20, T21, T22
+
+### D012 — Invoicing
+- **Status:** Approved
+- **Decision:** Three ways to invoice: an individual order, a consolidated invoice of several orders, or a direct invoice with no order. Statuses are `Draft`, `Issued` and `Cancelled`.
+
+```mermaid
+flowchart LR
+    R[Orders in Ready or Delivered<br/>same Customer + Currency<br/>not on an active issued invoice] --> DR[Draft invoice<br/>no reservation]
+    DX[Direct lines<br/>no order] --> DR
+    DR -->|issue: revalidate eligibility,<br/>lock orders, allocate number| IS[Issued invoice]
+    IS -->|cancel: no active payments| CA[Cancelled<br/>order links released]
+```
+
+- **Rules:**
+  - Eligible orders are in `Ready` or `Delivered`. `Pending`, `InProgress` and `Cancelled` orders are not eligible.
+  - A consolidated invoice requires the same Customer and Currency for every order.
+  - Only complete orders can be invoiced. Partial order invoicing is phase 2.
+  - An order can belong to **at most one** active issued invoice, enforced by a database constraint plus locking at issue.
+  - Drafts don't reserve orders.
+  - **During issuance**, the current *billing-relevant* data and eligibility are validated again: customer, currency, products and quantities, financial snapshots and totals, an eligible status (`Ready`/`Delivered`), and existing active invoice links.
+  - If any billing-relevant value differs from the draft, issuance returns **409 Conflict**. Unrelated non-financial changes (notes, assignments, attachments, the Ready → Delivered status change) don't invalidate the draft. No extra concurrency infrastructure is added; the details are finalized in T23.
+  - Invoicing doesn't change the order status. Once an order is on an active issued invoice, its financial values are immutable.
+  - The issue date is the Europe/Tirane business date at the moment of issuance and isn't editable.
+  - There are no due dates in the MVP.
+- **Affected tasks:** T23, T24, T25
+
+### D013 — Cancellations and corrections
+- **Status:** Approved
+- **Decision:** Issued financial documents are never deleted.
+- **Rules:**
+  - Cancelling requires the matching permission (`Quotations.Cancel`, `Invoices.Cancel`) and a mandatory reason, and it is audited.
+  - A cancelled document keeps its number, its original PDF and its audit history.
+  - An invoice can't be cancelled while it has active payment allocations. Those payments must be reversed first (`Payments.Reverse`).
+  - Cancelling an invoice releases its order links in the same transaction, so the orders become eligible again.
+  - A corrected invoice is a new invoice with a new number. Credit notes are out of the MVP.
+- **Affected tasks:** T20, T24, T26
+
+### D014 — Document numbering
+- **Status:** Approved
+- **Decision:** Formats are `ORD-YYYY-NNNNN` (orders), `QUO-YYYY-NNNNN` (quotations) and `INV-YYYY-NNNNN` (invoices).
+- **Rules:**
+  - There is one sequence per document type and business year (Europe/Tirane).
+  - Orders get their number at creation. Quotations and invoices get theirs at issuance, so drafts consume no numbers.
+  - A cancelled number is never reused.
+  - Numbers are allocated by a row-locked `DocumentSequence` update **inside the business transaction**, which makes them concurrency-safe and gap-free on rollback. Uniqueness is enforced by a unique index.
+  - Drafts are shown in the UI as "Draft" with customer, date and total, never as an internal UUID.
+  - Numbering is independent of PDF generation.
+- **Dependency resolution:** the generic `DocumentSequence` mechanism is implemented in **T15**, which needs order numbers first. T19 reuses it for quotations and invoices and keeps the PDF and storage infrastructure. T19 now depends on T15, and T15 doesn't depend on T19. That way numbering isn't blocked by the deferred PDF-library decision (D020). Execution order is unchanged (T15 already comes before T19).
+- **Affected tasks:** T15, T19, T20, T23
+
+### D015 — PDF content
+- **Status:** Approved
+- **Decision:** Quotation and invoice PDFs contain:
+  - laboratory information, including optional ALL and EUR bank account details;
+  - customer information (with NIPT when present);
+  - document number and date;
+  - product descriptions, quantities, unit prices and line totals;
+  - the document total and currency;
+  - order references where applicable;
+  - patient references according to the D002 settings;
+  - the mandatory label **"Dokument jofiskal"**.
+- **Rules:** PDFs are rendered only from the document's stored immutable snapshot (laboratory, customer, lines, logo), never from live data. The PDF language is Albanian (D025).
+- **Affected tasks:** T09 (bank details and print settings), T19, T21, T24
+
+## E. Payments
+
+### D016 — Payments
+- **Status:** Approved
+- **Decision:** A payment is in the currency of the invoices it pays. It can be allocated to one or more invoices of the **same Customer and Currency**.
+- **Rules:**
+  - Partial and full payments are supported.
+  - An allocation can't exceed the invoice's remaining balance, and the sum of a payment's allocations equals the payment amount.
+  - **Not supported:** overpayments, prepayments, customer credit balances, cross-currency payments.
+  - Methods are `Cash`, `BankTransfer` and `Other`.
+  - The payment date is a business date and may be in the past.
+  - Corrections are made by reversal (`Payments.Reverse`, with reason and audit), never by deletion.
+  - Invoice payment status (Unpaid / PartiallyPaid / Paid) is derived from active allocations and never set manually.
+  - Recording a payment is idempotent.
+- **Affected tasks:** T26, T27, T31
+
+## F. Inventory and attachments
+
+### D017 — Inventory
+- **Status:** Approved
+- **Decision:** Manual `StockIn`, `StockOut` and `Adjustment` movements in an immutable ledger.
+- **Rules:**
+  - Quantities are decimal (D006).
+  - Batch and expiry tracking is optional per material. When a material tracks batches, movements require a batch, and expiry is optional.
+  - Negative stock is prohibited, both overall and per batch.
+  - A `StockOut` may optionally reference an order.
+  - Corrections are new movements.
+  - Movements are idempotent.
+  - Material cost is optional, informational and protected by `Materials.ViewCost`.
+  - **Not included:** automatic consumption, BOM, stock valuation, purchase orders.
+- **Affected tasks:** T28, T29, T30
+
+### D018 — Attachments
+- **Status:** Approved
+- **Decision:** Order attachments may be photos (JPG/PNG), PDF documents and common dental scan formats (STL, PLY, OBJ).
+- **Rules:**
+  - An extension and content allowlist, and configurable size limits (both the IIS request limit and the application limit).
+  - Files are stored locally outside the webroot with server-generated names, and they are write-once.
+  - Uploads and downloads require `Attachments.Manage` / `Attachments.View`.
+  - No CAD or 3D viewer.
+- **Affected tasks:** T18, T34
+
+## G. Technical
+
+### D019 — Technology stack
+- **Status:** Approved
+- **Decision:**
+  - Backend: .NET 10 LTS, ASP.NET Core Web API, EF Core 10, PostgreSQL with Npgsql, ASP.NET Core Identity, Serilog.
+  - Frontend: React, TypeScript, Vite, Ant Design, TanStack Query, React Hook Form, Zod, react-i18next.
+- **Rules:**
+  - Use stable, compatible versions, pinned when each project is created (T02, T03, T05).
+  - Before adding any dependency, state its purpose and licence.
+  - **Prohibited:** MediatR, AutoMapper, generic repositories, message brokers, unnecessary frameworks.
+- **Affected tasks:** all (see ADR 0002)
+
+### D020 — PDF library
+- **Status:** **Deferred → T19**
+- **Decision:** Not decided. During T19:
+  - Check whether the laboratory is eligible for the QuestPDF Community licence. If it is, QuestPDF may be selected.
+  - Otherwise, evaluate PDFsharp + MigraDoc (MIT).
+- **Rules:**
+  - No PDF library is installed before T19.
+  - PDF rendering sits behind a simple `IPdfRenderer` abstraction.
+  - Fonts are embedded locally and must support ë and ç.
+  - The decision doesn't block T02–T18.
+- **Affected tasks:** T19, T21, T24
+
+### D021 — Solution architecture
+- **Status:** Approved
+- **Decision:** A modular monolith in four projects (`DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`), with module folders and namespaces inside each. The solution file is `DentalLab.slnx`.
+- **Rules:**
+  - One shared DbContext.
+  - Dependencies point one way: Api → Application/Infrastructure, Infrastructure → Application → Domain. Domain has no dependency on EF Core or HTTP.
+  - Application services and explicit mapping. Transactions wherever atomicity is required.
+  - **Not allowed:** a project per module, microservices, an event bus, distributed infrastructure.
+  - Architecture tests enforce the important boundaries.
+- **Affected tasks:** T02, T03, all (see ADR 0002)
+
+### D022 — Production deployment
+- **Status:** Approved (partially deferred)
+- **Decision:** Native Windows with Microsoft IIS and the ASP.NET Core Hosting Bundle. PostgreSQL runs as a Windows Service.
+- **Rules:**
+  - One IIS website serves the React SPA (from ASP.NET Core static files) and the API under `/api`, on the same origin.
+  - Access is over the local LAN only, and everything works without internet.
+  - Production has no dependency on Docker, Docker Compose, Linux or Nginx.
+- **Deferred → T33:** the exact Windows edition and the server hardware. These don't block T02–T32.
+- **Affected tasks:** T02, T05, T06, T33 (see ADR 0001)
+
+### D023 — LAN HTTPS
+- **Status:** Approved
+- **Decision:** HTTPS with a certificate issued by a trusted private CA and bound to the site in IIS.
+- **Rules:**
+  - The root CA is created with built-in Windows PowerShell tools. Its private key is kept offline, not on the server.
+  - The leaf certificate has SANs for the hostname and IP and is renewed according to a documented procedure.
+  - The root certificate is installed on each client device, following a documented procedure.
+  - Compatibility is verified on the client devices the lab actually uses.
+  - TLS 1.2+ only. Access is restricted to the LAN by Windows Firewall.
+  - Normal operation never depends on the internet.
+- **Affected tasks:** T06, T33, T34
+
+### D024 — Backup and recovery
+- **Status:** Approved (partially deferred)
+- **Decision:**
+  - Task Scheduler runs PowerShell scripts nightly: a `pg_dump` of the database, then a copy of the file store, all encrypted into a **restic** repository.
+  - The backup contains the documents, attachments, configuration, persistent Data Protection keys and the relevant pre-deployment dumps.
+- **Consistency rules** (database first, files second):
+  - A file is completely written (temp file + atomic rename) **before** the database row that references it is committed.
+  - Existing persistent files are never overwritten.
+  - Files are never physically deleted while a backup is running. Deletion runs only in a maintenance job outside the backup window, after a grace period.
+  - A backup succeeds only if **both** the database step and the file step succeed.
+  - A restore test checks that every referenced file exists and that its checksum matches.
+- **Visibility:** a backup failure is recorded in the Windows Event Log and shown to administrators.
+- **Deferred → T34:** the physical backup destination and whether an off-site copy is available.
+- **Affected tasks:** T18, T19, T34 (see ADR 0005)
+
+### D025 — Language
+- **Status:** Approved
+- **Decision:** Albanian is the default and, for now, the only UI language. Frontend strings are centralized through **react-i18next**. No other languages are implemented in the MVP.
+- **Rules:**
+  - PDFs are in Albanian.
+  - Source code, database identifiers, API contracts, technical documentation, ADRs and CLAUDE.md are in English.
+  - The backlog stays in Albanian.
+- **Affected tasks:** T05, T19, all docs
+
+### D026 — Permissions
+- **Status:** Approved
+- **Decision:** Exactly one role per user. Roles have configurable permissions drawn from a permission catalog defined by the application.
+- **Final catalog:** the backlog §5 permissions plus `Orders.Reopen`, `Attachments.View`, `Attachments.Manage`, `Materials.ViewCost`, `Inventory.View`, `Quotations.Issue`, `Quotations.Cancel`, `Payments.Reverse`.
+- **Rules:**
+  - Authorization is enforced by the backend, with deny by default. It is never based on role names.
+  - The last active administrator is protected.
+  - Sensitive financial data (prices, costs, totals, balances) is hidden from users without permission.
+  - On each authenticated request, the current user's active status, login status, role and permissions are **resolved from the database**. Changes to permissions, roles or the user's active status apply on the next request.
+  - There is **no permission caching** in the MVP unless measurements show it's needed. Periodic SecurityStamp validation alone is not relied on.
+- **Affected tasks:** T07, T08, all API tasks (see ADR 0003)
+
+### D027 — IIS application pool
+- **Status:** Approved
+- **Decision:** In-process hosting with a dedicated application pool running as ApplicationPoolIdentity.
+- **Rules:**
+  - "No Managed Code", a single worker process, `AlwaysRunning` plus preload where supported, and no unnecessary periodic recycling.
+  - The application must still tolerate recycles and process restarts without losing or corrupting data.
+- **Affected tasks:** T02, T19, T33
+
+### D028 — Configuration and Data Protection
+- **Status:** Approved
+- **Decision:** Standard ASP.NET Core configuration: `appsettings.json` and `appsettings.Production.json`, with no secrets in either.
+  - Development secrets use `dotnet user-secrets`.
+  - Production secrets live in an **external, NTFS-protected configuration file** under the configurable data root, outside Git and the webroot. It is loaded through the standard JSON configuration provider.
+- **Rules:**
+  - Every persistent storage path is configurable. No drive letter (such as `D:`) is assumed.
+  - Data Protection keys persist to a configurable directory outside the deployment directory, protected by NTFS. The application name is fixed as `DentalLab`.
+  - Data Protection keeps its standard lifetime and rotation behavior.
+  - **Not used:** mandatory DPAPI, custom key encryption, custom rotation, external secret managers, extra key-management infrastructure.
+  - Sessions survive IIS recycles and deployments.
+  - **Accepted limitations:**
+    - Keys are stored unencrypted at rest and are protected only by NTFS permissions. ASP.NET Core logs a warning about this at startup; the warning is expected.
+    - Anyone with administrator access, or access to a backup, can read the keys and the secrets file. Backups are therefore encrypted (D024).
+    - After a restore onto another machine, users may need to log in again. This is acceptable.
+- **Affected tasks:** T02, T06, T33, T34 (see ADR 0003, ADR 0005)
+
+### D029 — PostgreSQL roles
+- **Status:** Approved
+- **Decision:** Three roles:
+
+| Role | Purpose |
+|---|---|
+| `dentallab_migrator` | Owns and modifies the schema; used only to run migrations |
+| `dentallab_runtime` | Data access for the application (DML); can't run DDL. May only INSERT and SELECT audit records; can't UPDATE, DELETE or TRUNCATE them |
+| `dentallab_backup` | Read access needed for `pg_dump` |
+
+- **Rules:**
+  - PostgreSQL listens on localhost only. The superuser is used only for installation.
+  - Keep the implementation proportional: grants are written as plain SQL in a migration or setup script.
+- **Affected tasks:** T03, T09, T33, T34
+
+### D030 — Deployment and manual rollback
+- **Status:** Approved
+- **Decision:** One fixed IIS application directory. At least the current and previous deployment packages are retained.
+
+```mermaid
+flowchart TD
+    S1["1. Stop IIS app pool<br/>confirm writes stopped"] --> S2["2. pg_dump pre-deploy backup<br/>preliminary check: pg_restore --list"]
+    S2 --> S3["3. Run migrations explicitly<br/>migration bundle, migrator role"]
+    S3 --> S4["4. Deploy package into app directory"]
+    S4 --> S5["5. Start IIS app pool"]
+    S5 --> S6["6. Verify /health/ready"]
+    S1 & S2 & S3 & S4 & S5 & S6 -. any failure .-> F["STOP and report<br/>no automatic action"]
+```
+
+- **Rules:**
+  - Stop and report on any failure.
+  - **Never** automatically roll back the application, reverse migrations, or restore the database.
+  - Never run migrations at application startup.
+  - Keep the previous package and the pre-deployment backup.
+  - The manual application rollback procedure and the manual database recovery procedure are documented.
+  - Every release note states whether **app-only rollback** is supported.
+  - Prefer backward-compatible migrations where practical. There is no additive-only restriction.
+  - **Not used:** blue-green deployment, automated release switching, release-management infrastructure.
+  - **If `robocopy /MIR` is used:**
+    - it targets only the application directory;
+    - the source and destination paths are validated first (they must exist, must not be equal, must not be a drive root, and must not be or contain a persistent data directory);
+    - persistent data directories are never mirrored;
+    - exit codes **0–7 mean success and ≥ 8 means failure**.
+  - `pg_restore --list` is only a **preliminary** validation. Real recoverability is proven by restore tests in T34.
+- **Affected tasks:** T02, T03, T33, T34, T35 (see ADR 0005)
+
+### D031 — Scheduled maintenance
+- **Status:** Approved
+- **Decision:** Windows Task Scheduler runs simple PowerShell scripts under a dedicated least-privilege local account for:
+  - backups;
+  - backup verification (`restic check`) and retention (`forget --prune`);
+  - log cleanup;
+  - disk-space checks;
+  - certificate-expiry checks.
+- **Rules:** Results go to the Windows Event Log and to a status file the application can surface to administrators. No external job scheduler or monitoring stack.
+- **Affected tasks:** T34
+
+### D032 — Development and testing
+- **Status:** Approved (partially deferred)
+- **Decision:** Docker and Testcontainers are allowed in development and integration testing. Integration tests use real PostgreSQL. EF Core InMemory is never a substitute for database integration tests. A documented alternative uses a native PostgreSQL instance through a configurable connection string.
+- **Rules:** Production never requires Docker.
+- **Deferred → before adopting Docker Desktop:** verify that the Docker Desktop licence terms apply to the developer or organization.
+- **Affected tasks:** T02, T03, T05, T35
+
+---
+
+## Engineering requirements (approved with T01)
+
+### Financial integrity
+- Database constraints and transactions enforce critical invariants (uniqueness, non-negative amounts, currency checks, one active issued invoice per order).
+- Duplicate invoicing is prevented under concurrent requests by a partial unique index plus a lock at issuance. Duplicate payment recording is prevented by idempotency.
+- Historical financial snapshots are preserved.
+- Optimistic concurrency (PostgreSQL `xmin`) is used where appropriate. Explicit locking is used only in critical operations (numbering, invoice issuance, payment allocation, stock-out).
+
+### Targeted idempotency
+Applies **only** to these operations:
+- order creation;
+- quotation issuance;
+- quotation-to-order conversion;
+- invoice issuance;
+- payment recording;
+- inventory movements.
+
+The client sends an idempotency key, which is stored with the result. A repeat returns the original result. There is no universal idempotency framework for ordinary CRUD.
+
+### PDF generation and recovery
+- A PDF is generated **after** the financial transaction commits, from a complete immutable document snapshot. The template version is stored with the document.
+- An original PDF that was generated successfully is preserved and never regenerated.
+- Coordination uses a simple persistent claim or lease (`PdfClaimedUntil`, `PdfAttempt`). Background recovery and on-demand generation use the same claim.
+- No database transaction or row lock is held while rendering. An expired claim (for example, after the process was killed or the pool recycled) can be reclaimed.
+- Files are written atomically: render to a unique temp file, then publish only if no final file exists and the claim is still held. That way concurrent attempts can't publish conflicting files.
+- The checksum is stored.
+- A PDF failure never invalidates an issued document, and a retry never modifies financial data.
+- No Hangfire, RabbitMQ or external job infrastructure.
+
+---
+
+## Deferred decisions
+
+| Decision | Resolve during | Blocks | Does not block |
+|---|---|---|---|
+| PDF library and QuestPDF licence eligibility (D020) | T19 | T19, T21, T24 (PDF parts) | T02–T18, numbering |
+| Exact Windows edition (D022) | T33 | T33 | T02–T32 |
+| Physical server hardware (D022) | T33 | T33 | T02–T32 |
+| Physical backup destination (D024) | T34 | T34 | T02–T33 |
+| Off-site backup availability (D024) | T34 | T34 | T02–T33 |
+| Docker Desktop licence verification (D032) | Before adopting Docker Desktop | Use of Docker Desktop; the native PostgreSQL alternative remains available | T02 and onward |
+| Accounting and non-fiscal document compliance (D008) | Before production use | Production go-live (T35 UAT) | All development tasks |
+
+## Explicitly out of MVP (confirmed)
+
+- Fiscalization
+- VAT calculation
+- Dentist portal
+- Multi-tenancy
+- Cloud sync and distributed offline synchronization
+- Native apps
+- Microservices
+- Customer percentage price adjustments (phase 2)
+- Partial order invoicing
+- FX and cross-currency payments
+- Prepayments, overpayments and customer credit
+- Credit notes
+- Due dates
+- Line and document discounts
+- BOM, automatic material consumption, stock valuation, purchase orders
+- Production workflow and time tracking
+- Advanced reports
+- CAD/STL/3D viewer
+- Additional UI languages
+- Automatic deployment rollback

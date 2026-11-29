@@ -1,0 +1,92 @@
+# ADR 0003 — Security, authentication and authorization
+
+- **Status:** Accepted (2026-11-29, T01)
+- **Decisions:** D002, D003, D023, D026, D028, D029
+
+## Context
+Several employees share one local system that holds financial data and patient references. The UI must never be the security boundary. Permission changes have to take effect immediately. The deployment is a single IIS site on a LAN (ADR 0001), and the system must stay simple.
+
+## Decision
+
+### Authentication
+- ASP.NET Core Identity handles password hashing, lockout after failed attempts, and password change.
+- The session is a cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, with sliding expiration and an absolute lifetime. No tokens are kept in `localStorage`.
+- Every state-changing request needs an **antiforgery** token, sent by the SPA in a header. Frontend and backend share one origin.
+- The bootstrap administrator is created from a configured secret and must change the password on first use.
+- A user can be **inactive** (can't log in, can't be assigned new work) or **login-disabled** (`CanLogin = false`). A login-disabled user can't authenticate but can still be assigned to orders (D003).
+
+### Authorization
+```mermaid
+erDiagram
+    USER }o--|| ROLE : "has exactly one"
+    ROLE ||--o{ ROLE_PERMISSION : grants
+    PERMISSION ||--o{ ROLE_PERMISSION : "defined by application"
+```
+- Each user has exactly one `RoleId`. Roles are configurable sets of permissions from an application-defined catalog. Final catalog: backlog §5 plus `Orders.Reopen`, `Attachments.View`, `Attachments.Manage`, `Materials.ViewCost`, `Inventory.View`, `Quotations.Issue`, `Quotations.Cancel` and `Payments.Reverse`.
+- Every endpoint declares a permission policy. **Deny by default**: an endpoint without a policy fails an architecture or integration test.
+- Role names are never used for authorization.
+- **Per-request resolution:** on each authenticated request, the authorization handler loads the user's `IsActive`, `CanLogin`, `RoleId` and the role's permissions **from the database**. Changes to permissions, roles or the user's active status apply on the next request.
+  - There is **no permission cache** in the MVP; one is added only if measurements show it's needed.
+  - Periodic SecurityStamp validation is not relied on alone. The SecurityStamp is still updated on password and role changes.
+- The last active user holding `Roles.Manage` + `Users.Manage` can't be deactivated, demoted or have those permissions removed.
+- **Data shaping:** prices, costs, totals and balances are omitted from responses when the caller lacks `Prices.View`, `Materials.ViewCost` or the relevant financial permission. Creating or issuing a financial document also requires `Prices.View`.
+- **IDOR protection:** every resource access checks the permission and that the resource exists. There is a single laboratory, so no tenant checks are needed.
+
+### Patient references (D002)
+- Visible only through the permissions of the order or document that contains them.
+- Never written to logs or error responses.
+- Printed on PDFs only according to the separate quotation and invoice settings.
+- Retention and manual minimization are documented in T32.
+
+### Configuration and secrets (D028)
+- `appsettings.json` and `appsettings.Production.json` hold non-secret settings only.
+- Development secrets use `dotnet user-secrets`.
+- Production secrets (connection strings, the bootstrap admin secret) live in an external JSON file under the configurable `<DataRoot>\config\`. It is loaded with the standard JSON configuration provider, is outside Git and the webroot, and grants NTFS Read only to the app pool identity plus Administrators.
+- No secrets are ever committed, logged or returned in responses.
+
+### Data Protection (D028)
+- Keys persist to `<DataRoot>\keys\` (configurable, outside the deployment directory) with NTFS Modify for the app pool identity plus Administrators. The application name is fixed as `DentalLab`.
+- Lifetime and rotation stay at the defaults. There is no DPAPI requirement, custom key encryption, custom rotation or external secret manager.
+- **Result:** cookies and antiforgery tokens survive app pool recycles and deployments.
+- **Accepted limitations:**
+  - Keys are unencrypted at rest. ASP.NET Core logs a warning at startup; it is expected and documented.
+  - Local administrators, and anyone holding a backup, can read the keys and the secrets file. Backups are therefore encrypted (ADR 0005).
+  - After a restore onto another machine, users may need to log in again.
+
+### Database (D029)
+- PostgreSQL listens on `localhost` only, with `scram-sha-256` authentication and no firewall rule.
+
+| Role | Rights |
+|---|---|
+| `dentallab_migrator` | Owns the schema; DDL; used only by the explicit migration step |
+| `dentallab_runtime` | DML on application tables; no DDL; `INSERT, SELECT` only on audit tables (no `UPDATE/DELETE/TRUNCATE`) |
+| `dentallab_backup` | Read access required by `pg_dump` |
+
+- The superuser is used only for installation. Grants are plain SQL, proportional to the MVP.
+
+### Audit
+- Critical changes are recorded with actor, UTC time, entity, action and only the necessary values: roles and permissions, prices, document issue and cancellation, order reopening, payments and reversals, stock movements, and settings.
+- Passwords, secrets and tokens are never recorded.
+- The application exposes no edit or delete for audit, and the runtime database role can't modify it.
+
+### Logging
+- Serilog logs structured events with a correlation ID. Redaction covers passwords, cookies, antiforgery tokens, connection strings and patient references.
+- Stack traces never appear in API responses.
+
+## Alternatives considered
+| Alternative | Why rejected |
+|---|---|
+| JWT in browser storage | Exposed to XSS; unnecessary on the same origin |
+| Permissions in claims, refreshed by SecurityStamp interval | Changes wouldn't apply immediately |
+| An in-memory permission cache | Unneeded at this scale; adds invalidation complexity |
+| Multiple roles per user | Contradicts the confirmed requirement |
+| DPAPI / certificate-encrypted Data Protection keys, external secret manager | Extra complexity and harder restores; not justified for one lab |
+| A single all-powerful database role | The runtime could alter the schema or audit rows |
+
+## Consequences
+- Each authenticated request makes one small extra database query. That's acceptable for a handful of concurrent users.
+- Security relies on NTFS permissions on the server and on encrypted backups. Administrator accounts must be protected.
+- Every API task must include negative authorization tests (403) and tests that prices or costs are hidden.
+
+## Related tasks
+T04 (ProblemDetails, no stack traces), T06 (Identity, cookies, CSRF, Data Protection, IIS smoke test), T07 (roles, permissions, per-request resolution), T08 (UI reflects permissions), T09 (audit), T12–T31 (per-endpoint permissions), T32 (hardening review), T33 (NTFS, firewall, DB roles).
