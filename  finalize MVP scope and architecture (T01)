@@ -1,0 +1,9 @@
+ CLAUDE.md                                          |  128 [32m++[m
+ docs/DentalLab_MVP_Backlog.md                      | 1283 [32m++++++++++++++++++++[m
+ docs/adr/0001-local-lan-windows-iis-deployment.md  |  100 [32m++[m
+ .../adr/0002-technology-stack-and-module-layout.md |  114 [32m++[m
+ .../0003-security-authentication-authorization.md  |   92 [32m++[m
+ .../adr/0004-money-rounding-numbering-documents.md |  108 [32m++[m
+ docs/adr/0005-deployment-backup-and-recovery.md    |  105 [32m++[m
+ docs/decisions/T01-business-rules.md               |  565 [32m+++++++++[m
+ 8 files changed, 2495 insertions(+)
