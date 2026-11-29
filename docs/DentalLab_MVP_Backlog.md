@@ -1,8 +1,8 @@
 # DentalLab — MVP Development Backlog
 
-Versioni 1.1 \| GitHub Issues / Claude Code \| Zhvillim nga zero
+Versioni 1.2 \| GitHub Issues / Claude Code \| Zhvillim nga zero
 
-> Vendimet përfundimtare të T01 ndodhen në `docs/decisions/T01-business-rules.md` (D001–D032) dhe në ADR-të `docs/adr/0001`–`0005`. Në rast mospërputhjeje, vendimi i dokumentuar në decision log ka përparësi derisa backlog-u të korrigjohet. Ndryshimet e v1.1 janë në §8.
+> Vendimet përfundimtare të T01 ndodhen në `docs/decisions/T01-business-rules.md` (D001–D032) dhe në ADR-të `docs/adr/0001`–`0005`. Në rast mospërputhjeje, vendimi i dokumentuar në decision log ka përparësi derisa backlog-u të korrigjohet. Ndryshimet e v1.1 dhe v1.2 janë në §8.
 
 ## 1. Scope dhe vendimet
 
@@ -10,8 +10,8 @@ Versioni 1.1 \| GitHub Issues / Claude Code \| Zhvillim nga zero
 
 **Vendimet e miratuara në T01:**
 
-- **Stack:** .NET 10 LTS, ASP.NET Core Web API, EF Core 10, PostgreSQL/Npgsql, ASP.NET Core Identity, Serilog; React/TypeScript/Vite, Ant Design, TanStack Query, React Hook Form/Zod, react-i18next. Modular monolith me katër projekte (`DentalLab.Domain/Application/Infrastructure/Api`) në `DentalLab.slnx`, me një DbContext. Libraria PDF vendoset në T19 (QuestPDF nëse licenca lejon, përndryshe PDFsharp/MigraDoc).
-- **Prodhimi:** Windows, IIS me ASP.NET Core Hosting Bundle (in-process, app pool i dedikuar), PostgreSQL si Windows Service vetëm në localhost, një website IIS që shërben React SPA dhe API (`/api`) nga e njëjta origjinë, HTTPS me CA private në LAN. Pa Docker, Docker Compose, Linux ose Nginx në prodhim; Docker/Testcontainers lejohen vetëm në zhvillim dhe teste.
+- **Stack:** .NET 9 (`net9.0`, STS), ASP.NET Core 9 Web API, EF Core 9, PostgreSQL me Npgsql EF Core provider 9.x, EF Core tools 9.x, ASP.NET Core Identity, Serilog; React/TypeScript/Vite, Ant Design, TanStack Query, React Hook Form/Zod, react-i18next. Modular monolith me katër projekte (`DentalLab.Domain/Application/Infrastructure/Api`) në `DentalLab.sln`, me një DbContext. Ambienti i zhvillimit: Visual Studio Community 2022 17.12.0 me .NET 9 SDK. Libraria PDF vendoset në T19 (QuestPDF nëse licenca lejon, përndryshe PDFsharp/MigraDoc).
+- **Prodhimi:** Windows, IIS me ASP.NET Core .NET 9 Hosting Bundle (in-process, app pool i dedikuar), PostgreSQL si Windows Service vetëm në localhost, një website IIS që shërben React SPA dhe API (`/api`) nga e njëjta origjinë, HTTPS me CA private në LAN. Pa Docker, Docker Compose, Linux ose Nginx në prodhim; Docker/Testcontainers lejohen vetëm në zhvillim dhe teste.
 - **Biznesi:**
   - **Klientët dhe pacientët:** klienti i vetëm i faturimit (klinikë ose dentist i pavarur) me dentistë opsionalë; `PatientReference` opsional pa regjistër pacientësh.
   - **Porositë:** FDI dhëmbë të përhershëm + nofull opsionale (informative); pesë statuse porosie me rikthim Ready → InProgress dhe rihapje e audituar Delivered → Ready; sasi produkti integer, sasi materiali deri 3 shifra.
@@ -21,6 +21,10 @@ Versioni 1.1 \| GitHub Issues / Claude Code \| Zhvillim nga zero
   - **Pagesat:** në monedhën e faturës, pa parapagime/mbipagesa/kredi.
   - **Inventari dhe bashkëngjitjet:** inventar manual; bashkëngjitje foto/PDF/skanime dentare.
 - **Të shtyra (nuk bllokojnë T02):** libraria PDF dhe licenca QuestPDF (T19), edicioni i Windows dhe hardware (T33), destinacioni fizik i backup dhe kopja off-site (T34), verifikimi i licencës Docker Desktop (para përdorimit), konformiteti kontabël i dokumenteve jofiskale (para prodhimit).
+- **Rrezik i pranuar i ciklit të jetës:**
+  - .NET 9 nuk është LTS; mbështetja e Microsoft përfundoi më 2026-11-10, ndaj nuk merr më përditësime sigurie.
+  - Përdoret patch-i i fundit 9.0.x.
+  - Rekomandohet përmirësim në një version LTS të mbështetur (aktualisht .NET 10) sa më shpejt që të jetë praktike, mundësisht para prodhimit, si ndryshim i veçantë i miratuar; nuk bllokon task-et.
 
 Përqindja e rritjes/uljes së çmimit sipas klientit shtyhet në fazën 2.
 
@@ -159,7 +163,7 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Objektivi dhe implementimi
 
-- Krijo `DentalLab.slnx`, projektet Domain/Application/Infrastructure/Api me folder-a modulesh, dhe projektet e testeve (Domain, Application, Integration, Architecture).
+- Krijo `DentalLab.sln` (format tradicional, i përputhshëm me Visual Studio 2022 17.12.0), projektet Domain/Application/Infrastructure/Api me target `net9.0` me folder-a modulesh, dhe projektet e testeve (Domain, Application, Integration, Architecture).
 - Konfigurim nullable, analyzers, central package management, .gitignore, editorconfig, README.
 - Health endpoint pa të dhëna sensitive.
 - **Konfigurimi:**
@@ -171,7 +175,7 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Acceptance criteria dhe testet
 
-- [ ] Build dhe test nga clone i pastër.
+- [ ] Build dhe test nga clone i pastër me .NET 9 SDK, si me `dotnet` CLI ashtu edhe në Visual Studio 2022 17.12.0.
 
 - [ ] Dependency direction verifikohet me architecture tests.
 
@@ -194,7 +198,7 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 - DbContext, migrations, Docker Compose **vetëm për DB dev**, konfigurim connection string jashtë Git, timestamps dhe concurrency token (`xmin`).
 - Tre role PostgreSQL: `dentallab_migrator` (pronar i skemës), `dentallab_runtime` (pa DDL), `dentallab_backup` (lexim për `pg_dump`), me grants në SQL të thjeshtë.
 - **Migrimet:**
-  - Strategji e kontrolluar me EF Core migration bundle, e ekzekutuar në mënyrë eksplicite nga deployment-i, kurrë në startup.
+  - Strategji e kontrolluar me EF Core migration bundle (EF Core tools 9.x), e ekzekutuar në mënyrë eksplicite nga deployment-i, kurrë në startup.
   - Prefero migrime backward-compatible kur është praktike.
 - **Integration tests:**
   - Fixture me PostgreSQL real të izoluar: Testcontainers si default.
@@ -1122,7 +1126,7 @@ flowchart LR
 
 - Vendos edicionin e Windows dhe hardware-in e serverit.
 - **`Install-DentalLab.ps1`:**
-  - IIS features (përfshirë Application Initialization), kontroll i ASP.NET Core Hosting Bundle.
+  - IIS features (përfshirë Application Initialization), kontroll i ASP.NET Core .NET 9 Hosting Bundle (patch-i i fundit 9.0.x).
   - App pool i dedikuar: in-process, No Managed Code, ApplicationPoolIdentity, një worker, AlwaysRunning/preload, pa recycle periodik.
   - Website me HTTPS binding.
   - Direktori aplikacioni dhe data root të ndara me NTFS least privilege.
@@ -1208,7 +1212,7 @@ flowchart LR
 
 ### Objektivi dhe implementimi
 
-- CI build/lint/test (runner Windows, ose build/test i ndarë me publish në Windows), E2E për rrjedhat kryesore.
+- CI build/lint/test me .NET 9 SDK (runner Windows, ose build/test i ndarë me publish në Windows), E2E për rrjedhat kryesore.
 - **Testet në instancë IIS të deploy-uar në makinë/VM test:**
   - WAN i shkëputur por LAN aktiv.
   - Dy punonjës njëkohësisht.
@@ -1281,3 +1285,16 @@ T07 finalizon katalogun dhe dokumenton kombinimet e nevojshme (p.sh. krijimi ose
   - Lëshimi i faturës rivalidon vetëm të dhënat e faturimit (409 vetëm kur ato ndryshojnë).
   - T16 implementon rregullat e disponueshme dhe T23 plotëson kufizimet e faturimit, pa placeholder.
 - **Rendi dhe vlerësimet:** renditja e ekzekutimit nuk ndryshon (T15 vjen ende para T19). Backlog-u nuk përmban vlerësime kohore, ndaj nuk u ndryshua asnjë vlerësim.
+
+### v1.2 — 2026-11-29 (amendament i stack-ut teknologjik)
+
+- **Ndryshimi:**
+  - .NET 10 → .NET 9 (`net9.0`), ASP.NET Core 10 → 9, EF Core 10 → 9, Npgsql EF Core provider dhe EF Core tools → 9.x.
+  - Production Hosting Bundle → .NET 9.
+  - `DentalLab.slnx` → `DentalLab.sln`.
+- **Arsyeja:** përputhshmëri me ambientin e zhvillimit, Visual Studio Community 2022 17.12.0 me .NET 9 SDK, i cili nuk mbështet .NET 10 dhe `.slnx`.
+- **Task-et e prekura:** T02 (`.sln`, `net9.0`, build/test në CLI dhe VS), T03 (EF Core tools 9.x), T33 (Hosting Bundle .NET 9), T35 (CI me .NET 9 SDK); D019, D021, D022, D032; ADR 0001 dhe 0002; CLAUDE.md.
+- **Rrezik i pranuar:**
+  - .NET 9 është STS (jo LTS) dhe mbështetja e tij përfundoi më 2026-11-10.
+  - Përdoret patch-i i fundit 9.0.x; rekomandohet përmirësim në LTS të mbështetur si ndryshim i veçantë.
+- **Pa ndryshime:** arkitektura, vendimet e biznesit, ID-të e 35 task-eve, varësitë dhe renditja.

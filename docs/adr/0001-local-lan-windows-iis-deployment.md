@@ -1,6 +1,6 @@
 # ADR 0001 — Local LAN deployment on Windows and IIS
 
-- **Status:** Accepted (2026-11-29, T01). The exact Windows edition and the hardware are deferred to T33.
+- **Status:** Accepted (2026-11-29, T01). Amended 2026-11-29: the .NET 9 Hosting Bundle (backlog v1.2). The exact Windows edition and the hardware are deferred to T33.
 - **Decisions:** D022, D023, D027, D028 (paths), D031 (firewall/maintenance context)
 
 ## Context
@@ -31,7 +31,7 @@ flowchart LR
 
 ### Prerequisites (installed from offline media)
 1. The IIS role with Static Content, Default Document, Request Filtering and **Application Initialization**, plus the management tools and the `WebAdministration` PowerShell module. Unneeded features stay disabled (WebDAV, ASP.NET 4.x, CGI, directory browsing).
-2. The **ASP.NET Core .NET 10 Hosting Bundle**, installed *after* IIS. If IIS features are added later, repair the bundle. The app is published framework-dependent for `win-x64`.
+2. The **ASP.NET Core .NET 9 Hosting Bundle** (the last released 9.0.x patch), installed *after* IIS. If IIS features are added later, repair the bundle. The app targets `net9.0` and is published framework-dependent for `win-x64`. .NET 9 is out of Microsoft support since 2026-11-10, an accepted risk; see ADR 0002.
 3. PostgreSQL through the native Windows installer, running as a Windows Service with automatic start and listening on `localhost` only (ADR 0003, D029).
 
 ### Application pool (D027)

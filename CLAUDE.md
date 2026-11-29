@@ -19,7 +19,7 @@ It covers customers and dentists, a product catalog with ALL/EUR and customer pr
 Never change an approved decision, the backlog or an ADR without explicit approval from the user.
 
 ## Architecture
-- **Modular monolith** in four projects in `DentalLab.slnx`: `DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`, plus `tests/`. The React SPA lives in `web/`.
+- **Modular monolith** in four projects in `DentalLab.sln`: `DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`, plus `tests/`. The React SPA lives in `web/`.
 - Dependencies run Api → Application/Infrastructure, Infrastructure → Application → Domain. **Domain has no dependency on EF Core or HTTP.** Architecture tests enforce this.
 - Every project uses the same module folders and namespaces: Identity, Settings, Audit, Customers, Catalog, Orders, Documents, Quotations, Billing, Inventory, Reporting.
   - Modules talk to each other through application services, never through each other's internals.
@@ -28,10 +28,12 @@ Never change an approved decision, the backlog or an ADR without explicit approv
 - **Not allowed:** MediatR, AutoMapper, generic repositories, an event bus, message brokers, microservices, a project per module, distributed infrastructure.
 
 ## Stack
-- **Backend:** .NET 10 LTS, ASP.NET Core Web API (controllers), EF Core 10 + Npgsql, PostgreSQL, ASP.NET Core Identity, Serilog.
+- **Backend:** .NET 9 (target `net9.0`), ASP.NET Core 9 Web API (controllers), EF Core 9 + Npgsql EF Core provider 9.x, EF Core tools 9.x, PostgreSQL, ASP.NET Core Identity, Serilog.
+- **Dev environment:** Visual Studio Community 2022 17.12.0 + .NET 9 SDK. Use the traditional `.sln` format (not `.slnx`). Everything must also build and test with the `dotnet` CLI.
+- **Lifecycle risk:** .NET 9 is STS, not LTS, and has been out of Microsoft support since 2026-11-10. This is an accepted risk. Use the last released 9.0.x patch. Upgrading to a supported LTS release is recommended later as a separate, approved change. Avoid version-specific workarounds that would make that upgrade harder.
 - **Frontend:** React + TypeScript + Vite, Ant Design, TanStack Query, React Hook Form + Zod, react-i18next.
 - **PDF library:** **undecided until T19** (QuestPDF if licence-eligible, otherwise PDFsharp + MigraDoc). Don't install one before T19. PDF rendering sits behind `IPdfRenderer`.
-- Use stable, compatible versions. For every new dependency, state its purpose and licence.
+- Use stable versions compatible with .NET 9 (Microsoft packages on 9.0.x). For every new dependency, state its purpose and licence.
 
 ## Conventions
 - REST under `/api`, OpenAPI, ProblemDetails with stable error codes.

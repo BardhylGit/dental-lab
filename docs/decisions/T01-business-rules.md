@@ -1,8 +1,9 @@
 # T01 — Business Rules and Decision Log
 
 - **Task:** T01 — Finalize scope, ADRs and business rules
-- **Backlog version:** v1.1 (`docs/DentalLab_MVP_Backlog.md`)
+- **Backlog version:** v1.2 (`docs/DentalLab_MVP_Backlog.md`)
 - **Date approved:** 2026-11-29
+- **Amendment (2026-11-29, v1.2):** .NET 10 / EF Core 10 / `.slnx` became .NET 9 / EF Core 9 / `.sln` for compatibility with Visual Studio 2022 17.12.0 (D019, D021, D022, D032). No other decision changed.
 - **Related ADRs:** [0001](../adr/0001-local-lan-windows-iis-deployment.md), [0002](../adr/0002-technology-stack-and-module-layout.md), [0003](../adr/0003-security-authentication-authorization.md), [0004](../adr/0004-money-rounding-numbering-documents.md), [0005](../adr/0005-deployment-backup-and-recovery.md)
 
 This log is the authoritative record of the T01 decisions. If this log and the backlog disagree, this log wins until the backlog is corrected. Changing an approved decision requires explicit approval from the product owner.
@@ -37,10 +38,10 @@ This log is the authoritative record of the T01 decisions. If this log and the b
 | D016 | Payments | Approved | T26, T27, T31 |
 | D017 | Inventory | Approved | T28, T29, T30 |
 | D018 | Attachments | Approved | T18, T34 |
-| D019 | Technology stack | Approved | all |
+| D019 | Technology stack | Approved (amended: .NET 9) | all |
 | D020 | PDF library | **Deferred → T19** | T19, T21, T24 |
-| D021 | Solution architecture | Approved | T02, T03, all |
-| D022 | Production deployment | Approved (partially deferred) | T02, T05, T06, T33 |
+| D021 | Solution architecture | Approved (amended: `.sln`) | T02, T03, all |
+| D022 | Production deployment | Approved (amended: .NET 9 Hosting Bundle; partially deferred) | T02, T05, T06, T33 |
 | D023 | LAN HTTPS | Approved | T06, T33, T34 |
 | D024 | Backup and recovery | Approved (partially deferred) | T18, T19, T34 |
 | D025 | Language | Approved | T05, T19, all docs |
@@ -50,7 +51,7 @@ This log is the authoritative record of the T01 decisions. If this log and the b
 | D029 | PostgreSQL roles | Approved | T03, T09, T33, T34 |
 | D030 | Deployment and manual rollback | Approved | T02, T03, T33, T34, T35 |
 | D031 | Scheduled maintenance | Approved | T34 |
-| D032 | Development and testing | Approved (partially deferred) | T02, T03, T05, T35 |
+| D032 | Development and testing | Approved (amended: .NET 9 test packages; partially deferred) | T02, T03, T05, T35 |
 
 ---
 
@@ -316,12 +317,17 @@ flowchart LR
 ## G. Technical
 
 ### D019 — Technology stack
-- **Status:** Approved
+- **Status:** Approved (amended 2026-11-29: .NET 10 → .NET 9)
 - **Decision:**
-  - Backend: .NET 10 LTS, ASP.NET Core Web API, EF Core 10, PostgreSQL with Npgsql, ASP.NET Core Identity, Serilog.
+  - Backend: **.NET 9** (target `net9.0`), ASP.NET Core 9 Web API, **EF Core 9**, PostgreSQL with the Npgsql EF Core provider 9.x, EF Core tools 9.x (migrations and migration bundle), ASP.NET Core Identity, Serilog.
   - Frontend: React, TypeScript, Vite, Ant Design, TanStack Query, React Hook Form, Zod, react-i18next.
+  - Development environment: Visual Studio Community 2022 17.12.0 with the .NET 9 SDK.
 - **Rules:**
-  - Use stable, compatible versions, pinned when each project is created (T02, T03, T05).
+  - Use stable versions compatible with .NET 9, pinned when each project is created (T02, T03, T05). Microsoft packages use the 9.0.x line.
+  - **Lifecycle risk (accepted):**
+    - .NET 9 is an STS release, not LTS. Its support ended on 2026-11-10, so it no longer receives security fixes.
+    - Use the last released 9.0.x patch of the SDK, runtime and Hosting Bundle.
+    - Upgrading to a supported LTS release (currently .NET 10) is recommended as soon as practical, ideally before production use. That upgrade is a separate, approved change.
   - Before adding any dependency, state its purpose and licence.
   - **Prohibited:** MediatR, AutoMapper, generic repositories, message brokers, unnecessary frameworks.
 - **Affected tasks:** all (see ADR 0002)
@@ -340,7 +346,7 @@ flowchart LR
 
 ### D021 — Solution architecture
 - **Status:** Approved
-- **Decision:** A modular monolith in four projects (`DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`), with module folders and namespaces inside each. The solution file is `DentalLab.slnx`.
+- **Decision:** A modular monolith in four projects (`DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`), with module folders and namespaces inside each. The solution file is **`DentalLab.sln`** (traditional format, compatible with Visual Studio 2022 17.12.0; amended from `.slnx` on 2026-11-29).
 - **Rules:**
   - One shared DbContext.
   - Dependencies point one way: Api → Application/Infrastructure, Infrastructure → Application → Domain. Domain has no dependency on EF Core or HTTP.
@@ -351,7 +357,7 @@ flowchart LR
 
 ### D022 — Production deployment
 - **Status:** Approved (partially deferred)
-- **Decision:** Native Windows with Microsoft IIS and the ASP.NET Core Hosting Bundle. PostgreSQL runs as a Windows Service.
+- **Decision:** Native Windows with Microsoft IIS and the **ASP.NET Core .NET 9 Hosting Bundle** (the last released 9.0.x patch). PostgreSQL runs as a Windows Service.
 - **Rules:**
   - One IIS website serves the React SPA (from ASP.NET Core static files) and the API under `/api`, on the same origin.
   - Access is over the local LAN only, and everything works without internet.
@@ -492,7 +498,10 @@ flowchart TD
 ### D032 — Development and testing
 - **Status:** Approved (partially deferred)
 - **Decision:** Docker and Testcontainers are allowed in development and integration testing. Integration tests use real PostgreSQL. EF Core InMemory is never a substitute for database integration tests. A documented alternative uses a native PostgreSQL instance through a configurable connection string.
-- **Rules:** Production never requires Docker.
+- **Rules:**
+  - Production never requires Docker.
+  - Test packages (test host, Testcontainers and the architecture-test library) must be stable versions compatible with `net9.0`.
+  - Tests must run both from Visual Studio 2022 17.12.0 and from the `dotnet` CLI.
 - **Deferred → before adopting Docker Desktop:** verify that the Docker Desktop licence terms apply to the developer or organization.
 - **Affected tasks:** T02, T03, T05, T35
 
@@ -540,6 +549,7 @@ The client sends an idempotency key, which is stored with the result. A repeat r
 | Off-site backup availability (D024) | T34 | T34 | T02–T33 |
 | Docker Desktop licence verification (D032) | Before adopting Docker Desktop | Use of Docker Desktop; the native PostgreSQL alternative remains available | T02 and onward |
 | Accounting and non-fiscal document compliance (D008) | Before production use | Production go-live (T35 UAT) | All development tasks |
+| Upgrade from .NET 9 (out of support since 2026-11-10) to a supported LTS release (D019) | Recommended as soon as practical, ideally before production; a separate approved change | Nothing (accepted risk) | All tasks |
 
 ## Explicitly out of MVP (confirmed)
 
