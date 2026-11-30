@@ -1,6 +1,6 @@
 # ADR 0002 — Technology stack and module layout
 
-- **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-29: .NET 10 → .NET 9** (backlog v1.2). The PDF library is deferred to T19 (D020).
+- **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-29: .NET 10 → .NET 9** (backlog v1.2). **Amended 2026-11-30: independent `backend/` and `frontend/` applications in one repository** (backlog v1.3). The PDF library is deferred to T19 (D020).
 - **Decisions:** D019, D020, D021, D025, D032
 
 ## Context
@@ -17,7 +17,7 @@ A small team builds a minimalist, maintainable system for one laboratory. The de
 | Database | PostgreSQL (native Windows Service in production) | PostgreSQL |
 | Identity | ASP.NET Core Identity (cookie authentication) | MIT |
 | Logging | Serilog (with redaction) | Apache-2.0 |
-| Frontend | React, TypeScript, Vite | MIT |
+| Frontend | React, TypeScript, Vite: an independent application with its own `package.json`; Node.js is needed only to develop and build it (version pinned in T05), never on the server | MIT |
 | UI kit | Ant Design | MIT |
 | Server state | TanStack Query | MIT |
 | Forms and validation | React Hook Form + Zod | MIT |
@@ -38,24 +38,29 @@ A small team builds a minimalist, maintainable system for one laboratory. The de
 - **Prohibited:** MediatR, AutoMapper, generic repository / unit-of-work wrappers over EF Core, message brokers, event buses, and frameworks with no concrete requirement.
 - PDF rendering sits behind a simple `IPdfRenderer` interface. No PDF library is installed before T19.
 
-### Solution layout (`DentalLab.sln`)
-The solution uses the traditional `.sln` format. Visual Studio 2022 17.12.0 and the 9.0.100 SDK can't open or build `.slnx` reliably.
+### Repository and solution layout
+**One Git repository holds two independent applications.** The backend uses the traditional `.sln` format, because Visual Studio 2022 17.12.0 can't open or build `.slnx` reliably.
 ```
-DentalLab.sln
-src/
-  DentalLab.Domain/          entities, value objects (Money, Currency), domain rules — no EF/HTTP
-  DentalLab.Application/     use-case services, DTOs, explicit mapping, ports (IClock, IFileStore, IPdfRenderer)
-  DentalLab.Infrastructure/  DbContext, EF configurations, migrations, Identity, file store, PDF
-  DentalLab.Api/             controllers, authorization policies, ProblemDetails, OpenAPI, static SPA hosting
-tests/
-  DentalLab.Domain.Tests/
-  DentalLab.Application.Tests/
-  DentalLab.Integration.Tests/   real PostgreSQL
-  DentalLab.Architecture.Tests/
-web/                         React SPA (built into DentalLab.Api/wwwroot on publish)
-deploy/                      PowerShell install/deploy/backup scripts (T33/T34)
-docs/                        backlog, ADRs, decisions
+CLAUDE.md                        project instructions (root)
+docs/                            backlog, ADRs, decisions (shared)
+backend/
+  DentalLab.sln
+  src/
+    DentalLab.Domain/            entities, value objects (Money, Currency), domain rules — no EF/HTTP
+    DentalLab.Application/       use-case services, DTOs, explicit mapping, ports (IClock, IFileStore, IPdfRenderer)
+    DentalLab.Infrastructure/    DbContext, EF configurations, migrations, Identity, file store, PDF
+    DentalLab.Api/               controllers, authorization policies, ProblemDetails, OpenAPI, CORS — REST API only
+  tests/
+    DentalLab.Domain.Tests/
+    DentalLab.Application.Tests/
+    DentalLab.Integration.Tests/ real PostgreSQL
+    DentalLab.Architecture.Tests/
+frontend/                        React + TypeScript + Vite SPA (own package.json, build, dev server)
+deploy/                          PowerShell install/deploy/backup scripts (T33/T34)
 ```
+- **Backend:** builds, tests, publishes and deploys **without Node.js or the frontend**. It serves no frontend files, keeps no SPA build output in `wwwroot`, and has no SPA fallback routing.
+- **Frontend:** builds without building the backend, using its own scripts. It reaches the backend only through the REST API, at a base URL read from runtime configuration (`config.json`, ADR 0001). It has no database access. Its production build has no internet dependency (no CDN, remote fonts or assets).
+- No code or build artifacts are shared between the two. API contracts are documented with OpenAPI (T04).
 
 Each project uses the same module folders and namespaces: `Identity`, `Settings`, `Audit`, `Customers`, `Catalog` (products and pricing), `Orders` (including attachments), `Documents` (numbering, PDF, storage), `Quotations`, `Billing` (invoices and payments), `Inventory`, and `Reporting`.
 
@@ -102,7 +107,11 @@ flowchart LR
   - The default is Testcontainers (Docker) in development and CI.
   - A documented alternative points the tests at a native PostgreSQL instance through configuration.
   - **EF Core InMemory is never used** to prove constraints or transactions.
-- **Frontend tests** use Vitest + Testing Library. **E2E tests** use Playwright for the critical flows, against an IIS-deployed instance before release (T35).
+- **Frontend tests** use Vitest + Testing Library, with the API mocked (MSW), so they run without the backend. **E2E tests** use Playwright for the critical flows, against both IIS-deployed sites before release (T35).
+- **Local development** mirrors production's cross-origin, same-site setup:
+  - The API runs on `https://localhost:<port>` with the ASP.NET Core development certificate.
+  - The Vite dev server runs on `https://localhost:5173` with the same certificate, exported.
+  - CORS allows the dev origin. The details are finalized in T05 and T06.
 - Docker Desktop's licence must be verified before it is adopted (D032). Production never requires Docker.
 
 ## Alternatives considered
@@ -115,14 +124,18 @@ flowchart LR
 | Node/NestJS or Django | Weaker decimal ergonomics, or a mismatch with the chosen .NET baseline |
 | .NET 10 LTS (the original T01 decision) | Superseded by the product owner on 2026-11-29: it isn't supported by the chosen IDE (Visual Studio 2022 17.12.0). It remains the recommended upgrade target |
 | .NET 8 LTS | Its support also ended on 2026-11-10, so it offers no lifecycle advantage over .NET 9 |
-| `.slnx` solution format | Not supported by Visual Studio 2022 17.12.0 / SDK 9.0.100 |
+| `.slnx` solution format | Not supported by Visual Studio 2022 17.12.0 |
+| Frontend built into the API's `wwwroot` (the original T01 layout) | Superseded on 2026-11-30: the applications must be independently buildable and deployable |
+| Two Git repositories | Unnecessary; one repository keeps docs, contracts and both apps in step |
 | EF Core InMemory for tests | Can't prove constraints or transactions |
 
 ## Consequences
 - **Positive:** low ceremony; easy cross-module transactions; a clear dependency direction; libraries that are licence-clean.
 - **Negative:** module boundaries inside a project are enforced by convention and tests, not by the compiler.
 - Integration tests need either Docker or a native PostgreSQL instance on the developer machine.
+- Two toolchains: the .NET 9 SDK for `backend/`, and Node.js for `frontend/`, the latter only on developer and build machines.
+- Because API contracts cross an application boundary, contract changes must stay backward-compatible where practical (ADR 0005).
 - **Lifecycle:** the runtime is past Microsoft's end of support (see above). Security patches for .NET itself are no longer available, and an LTS upgrade is a known future task.
 
 ## Related tasks
-T02 (solution, analyzers, architecture tests), T03 (DbContext, test fixture), T04 (API conventions), T05 (frontend, i18n), T19 (PDF library decision), T35 (CI, E2E).
+T02 (backend solution under `backend/`, analyzers, architecture tests), T03 (DbContext, test fixture), T04 (API conventions, CORS), T05 (independent frontend under `frontend/`, i18n, runtime config), T19 (PDF library decision), T35 (CI, E2E).

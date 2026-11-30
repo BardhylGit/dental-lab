@@ -1,17 +1,51 @@
 # ADR 0003 — Security, authentication and authorization
 
-- **Status:** Accepted (2026-11-29, T01)
+- **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-30:** cross-origin (same-site) cookie authentication, CORS and antiforgery for independent frontend and backend sites (backlog v1.3).
 - **Decisions:** D002, D003, D023, D026, D028, D029
 
 ## Context
-Several employees share one local system that holds financial data and patient references. The UI must never be the security boundary. Permission changes have to take effect immediately. The deployment is a single IIS site on a LAN (ADR 0001), and the system must stay simple.
+Several employees share one local system that holds financial data and patient references. The UI must never be the security boundary. Permission changes have to take effect immediately. The frontend and the API are separate applications on separate origins (two IIS sites with subdomains of one private domain; ADR 0001), and the system must stay simple.
 
 ## Decision
 
 ### Authentication
 - ASP.NET Core Identity handles password hashing, lockout after failed attempts, and password change.
-- The session is a cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, with sliding expiration and an absolute lifetime. No tokens are kept in `localStorage`.
-- Every state-changing request needs an **antiforgery** token, sent by the SPA in a header. Frontend and backend share one origin.
+- The session is an ASP.NET Core Identity **cookie**: `HttpOnly`, `Secure`, `SameSite=Strict`, **host-scoped to the API host** (no `Domain` attribute), with sliding expiration and an absolute lifetime.
+  - The cookie is never readable by the frontend. No tokens are kept in `localStorage` or `sessionStorage`.
+  - JWT is not used.
+- Every state-changing request needs an **antiforgery** token, sent by the SPA in a header (see below).
+
+### Cross-origin, same-site communication
+```mermaid
+sequenceDiagram
+    participant B as Browser (SPA from https://dentallab.lan)
+    participant A as API (https://api.dentallab.lan)
+    B->>A: GET /api/antiforgery/token (credentials: include)
+    A-->>B: token in JSON body + antiforgery cookie (HttpOnly, host-only)
+    B->>A: POST /api/auth/login + X-XSRF-TOKEN (preflight checked by CORS)
+    A-->>B: auth cookie (HttpOnly, Secure, SameSite=Strict, host-only)
+    B->>A: GET /api/antiforgery/token (new token bound to the user)
+    B->>A: POST/PUT/DELETE + X-XSRF-TOKEN, cookies sent automatically
+```
+- **Same-site requirement:**
+  - The frontend and API hostnames must be subdomains of one private domain (for example `dentallab.lan` and `api.dentallab.lan`), and both must use HTTPS.
+  - The requests are then *cross-origin but same-site*, so browsers send `SameSite=Strict` cookies on the SPA's `fetch` calls.
+  - Access by IP address is unsupported, because it makes the two origins cross-site.
+- **CORS (API only):**
+  - A single named policy with an **explicit allow-list of origins** from configuration (`Cors:AllowedOrigins`: exact scheme + host + port), plus `AllowCredentials`.
+  - Only the needed methods and request headers are allowed: `Content-Type`, `X-XSRF-TOKEN`, `Idempotency-Key`, `X-Correlation-ID`.
+  - Exposed headers are only what the SPA reads, for example `X-Correlation-ID` and `Content-Disposition`.
+  - A wildcard origin (`*`) is **never** used, and origins are never reflected dynamically.
+  - Startup fails in Production if the allow-list is empty or contains `*`.
+  - CORS is a browser-side relaxation, **not** an authorization mechanism. Every endpoint still enforces authentication, permissions and antiforgery.
+- **Frontend requests:**
+  - Every API call uses `credentials: 'include'`.
+  - The SPA fetches an antiforgery request token from a dedicated API endpoint, which returns it in the JSON body, because the SPA can't read the API host's cookies.
+  - The SPA sends that token in the `X-XSRF-TOKEN` header on POST, PUT, PATCH and DELETE.
+  - It refreshes the token after login and logout, because antiforgery tokens are bound to the user identity.
+- **Antiforgery cookie:** `HttpOnly`, `Secure`, `SameSite=Strict`, and host-scoped to the API.
+- **Logout:** the auth cookie is removed and the antiforgery token is re-fetched.
+- **Verification (T06):** login, logout, session persistence, rejection of a missing or invalid antiforgery token, and rejection of an origin that isn't allowed. All of these are tested across the two real HTTPS origins on IIS.
 - The bootstrap administrator is created from a configured secret and must change the password on first use.
 - A user can be **inactive** (can't log in, can't be assigned new work) or **login-disabled** (`CanLogin = false`). A login-disabled user can't authenticate but can still be assigned to orders (D003).
 
@@ -76,7 +110,10 @@ erDiagram
 ## Alternatives considered
 | Alternative | Why rejected |
 |---|---|
-| JWT in browser storage | Exposed to XSS; unnecessary on the same origin |
+| JWT in browser storage | Exposed to XSS; separate applications don't require it, because same-site cookies plus CORS work |
+| Wildcard or reflected CORS origins with credentials | Unsafe; any site could make credentialed calls |
+| A shared parent-domain cookie (`Domain=dentallab.lan`) | Not needed; a host-only API cookie is narrower |
+| A reverse proxy or BFF to keep one origin | Additional infrastructure only to connect the apps; excluded |
 | Permissions in claims, refreshed by SecurityStamp interval | Changes wouldn't apply immediately |
 | An in-memory permission cache | Unneeded at this scale; adds invalidation complexity |
 | Multiple roles per user | Contradicts the confirmed requirement |
@@ -85,8 +122,10 @@ erDiagram
 
 ## Consequences
 - Each authenticated request makes one small extra database query. That's acceptable for a handful of concurrent users.
+- Correct CORS and hostname configuration is a deployment prerequisite. A wrong origin or an IP-based URL shows up as login or 403 failures, and the runbook (T33) has to explain this.
+- Non-simple requests (JSON bodies, custom headers) cause CORS preflight requests. That's acceptable on a LAN, and a modest preflight max-age reduces them.
 - Security relies on NTFS permissions on the server and on encrypted backups. Administrator accounts must be protected.
 - Every API task must include negative authorization tests (403) and tests that prices or costs are hidden.
 
 ## Related tasks
-T04 (ProblemDetails, no stack traces), T06 (Identity, cookies, CSRF, Data Protection, IIS smoke test), T07 (roles, permissions, per-request resolution), T08 (UI reflects permissions), T09 (audit), T12–T31 (per-endpoint permissions), T32 (hardening review), T33 (NTFS, firewall, DB roles).
+T04 (ProblemDetails, no stack traces, CORS policy), T05 (credentials and antiforgery header in the API client), T06 (Identity, cross-origin cookies, CSRF, Data Protection, two-site IIS smoke test), T07 (roles, permissions, per-request resolution), T08 (UI reflects permissions), T09 (audit), T12–T31 (per-endpoint permissions), T32 (hardening review including CORS and CSP), T33 (NTFS, firewall, DB roles, hostnames and certificate).

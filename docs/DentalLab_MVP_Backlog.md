@@ -1,8 +1,8 @@
 # DentalLab — MVP Development Backlog
 
-Versioni 1.2 \| GitHub Issues / Claude Code \| Zhvillim nga zero
+Versioni 1.3 \| GitHub Issues / Claude Code \| Zhvillim nga zero
 
-> Vendimet përfundimtare të T01 ndodhen në `docs/decisions/T01-business-rules.md` (D001–D032) dhe në ADR-të `docs/adr/0001`–`0005`. Në rast mospërputhjeje, vendimi i dokumentuar në decision log ka përparësi derisa backlog-u të korrigjohet. Ndryshimet e v1.1 dhe v1.2 janë në §8.
+> Vendimet përfundimtare të T01 ndodhen në `docs/decisions/T01-business-rules.md` (D001–D032) dhe në ADR-të `docs/adr/0001`–`0005`. Në rast mospërputhjeje, vendimi i dokumentuar në decision log ka përparësi derisa backlog-u të korrigjohet. Ndryshimet e v1.1, v1.2 dhe v1.3 janë në §8.
 
 ## 1. Scope dhe vendimet
 
@@ -10,8 +10,16 @@ Versioni 1.2 \| GitHub Issues / Claude Code \| Zhvillim nga zero
 
 **Vendimet e miratuara në T01:**
 
-- **Stack:** .NET 9 (`net9.0`, STS), ASP.NET Core 9 Web API, EF Core 9, PostgreSQL me Npgsql EF Core provider 9.x, EF Core tools 9.x, ASP.NET Core Identity, Serilog; React/TypeScript/Vite, Ant Design, TanStack Query, React Hook Form/Zod, react-i18next. Modular monolith me katër projekte (`DentalLab.Domain/Application/Infrastructure/Api`) në `DentalLab.sln`, me një DbContext. Ambienti i zhvillimit: Visual Studio Community 2022 17.12.0 me .NET 9 SDK. Libraria PDF vendoset në T19 (QuestPDF nëse licenca lejon, përndryshe PDFsharp/MigraDoc).
-- **Prodhimi:** Windows, IIS me ASP.NET Core .NET 9 Hosting Bundle (in-process, app pool i dedikuar), PostgreSQL si Windows Service vetëm në localhost, një website IIS që shërben React SPA dhe API (`/api`) nga e njëjta origjinë, HTTPS me CA private në LAN. Pa Docker, Docker Compose, Linux ose Nginx në prodhim; Docker/Testcontainers lejohen vetëm në zhvillim dhe teste.
+- **Stack:** .NET 9 (`net9.0`, STS), ASP.NET Core 9 Web API, EF Core 9, PostgreSQL me Npgsql EF Core provider 9.x, EF Core tools 9.x, ASP.NET Core Identity, Serilog; React/TypeScript/Vite, Ant Design, TanStack Query, React Hook Form/Zod, react-i18next. Një repository me dy aplikacione të pavarura: `backend/` (modular monolith me katër projekte `DentalLab.Domain/Application/Infrastructure/Api` në `backend/DentalLab.sln`, me një DbContext, vetëm REST API) dhe `frontend/` (React SPA me `package.json`, dev server dhe build të vetin; Node.js vetëm për zhvillim/build). Ambienti i zhvillimit: Visual Studio Community 2022 17.12.0 me .NET 9 SDK. Libraria PDF vendoset në T19 (QuestPDF nëse licenca lejon, përndryshe PDFsharp/MigraDoc).
+- **Prodhimi:**
+  - Windows me dy site IIS të pavarura në të njëjtin server:
+    - frontend si static files me SPA fallback përmes IIS URL Rewrite (p.sh. `https://dentallab.lan`);
+    - backend ASP.NET Core me .NET 9 Hosting Bundle, in-process (p.sh. `https://api.dentallab.lan`, endpoint-et nën `/api`).
+  - App pools të veçanta, deployment dhe rollback manual të pavarur.
+  - Hostname-t janë të konfigurueshme por duhet të jenë subdomain-e të një domain-i privat (same-site).
+  - Autentikim me cookie të ASP.NET Core Identity dhe CORS me origjina eksplicite.
+  - PostgreSQL si Windows Service vetëm në localhost, HTTPS me CA private në LAN për të dy site-t.
+  - Pa reverse proxy, API gateway ose BFF. Pa Docker, Docker Compose, Linux ose Nginx në prodhim; Docker/Testcontainers lejohen vetëm në zhvillim dhe teste.
 - **Biznesi:**
   - **Klientët dhe pacientët:** klienti i vetëm i faturimit (klinikë ose dentist i pavarur) me dentistë opsionalë; `PatientReference` opsional pa regjistër pacientësh.
   - **Porositë:** FDI dhëmbë të përhershëm + nofull opsionale (informative); pesë statuse porosie me rikthim Ready → InProgress dhe rihapje e audituar Delivered → Ready; sasi produkti integer, sasi materiali deri 3 shifra.
@@ -32,8 +40,8 @@ PDF-të e faturimit janë dokumente jofiskale, jo zëvendësim për faturën fis
 
 ``` mermaid
 flowchart LR
-  A[Browser në LAN] --> B[IIS HTTPS]
-  B --> C["ASP.NET Core: API /api + React SPA"]
+  A[Browser në LAN] -->|HTTPS| W["IIS site frontend: React SPA static files"]
+  A -->|"HTTPS + cookie + CORS"| C["IIS site backend: ASP.NET Core REST API /api"]
   C --> E[(PostgreSQL Windows Service)]
   C --> F[PDF dhe skedarë lokalë]
   E --> G[Backup i enkriptuar]
@@ -163,7 +171,8 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Objektivi dhe implementimi
 
-- Krijo `DentalLab.sln` (format tradicional, i përputhshëm me Visual Studio 2022 17.12.0), projektet Domain/Application/Infrastructure/Api me target `net9.0` me folder-a modulesh, dhe projektet e testeve (Domain, Application, Integration, Architecture).
+- Krijo `backend/DentalLab.sln` (format tradicional, i përputhshëm me Visual Studio 2022 17.12.0), projektet `backend/src/` Domain/Application/Infrastructure/Api me target `net9.0` me folder-a modulesh, dhe projektet e testeve në `backend/tests/` (Domain, Application, Integration, Architecture).
+- Backend-i është vetëm REST API: pa static files të frontend-it në `wwwroot`, pa SPA fallback; build/test/publish pa Node.js dhe pa frontend.
 - Konfigurim nullable, analyzers, central package management, .gitignore, editorconfig, README.
 - Health endpoint pa të dhëna sensitive.
 - **Konfigurimi:**
@@ -181,7 +190,7 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 - [ ] Health endpoint përgjigjet.
 
-- [ ] Asnjë secret në repo; publish prodhon output me `web.config` in-process.
+- [ ] Asnjë secret në repo; publish prodhon output me `web.config` in-process, pa skedarë frontend-i.
 
 - [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
 
@@ -229,7 +238,10 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 - ProblemDetails, validation, exception mapping, OpenAPI, pagination, correlation ID, Serilog me redaction (password, cookie, token, connection string, referencë pacienti).
 - Standardizo 400/401/403/404/409.
 - Endpoint health readiness.
-- Rrugët e panjohura `/api/*` kthejnë 404 ProblemDetails.
+- Rrugët e panjohura kthejnë 404 ProblemDetails (backend-i nuk ka SPA fallback).
+- **CORS:**
+  - Policy me origjina eksplicite nga konfigurimi (`Cors:AllowedOrigins`), `AllowCredentials`, metoda dhe header-a të nevojshëm (`Content-Type`, `X-XSRF-TOKEN`, `Idempotency-Key`, `X-Correlation-ID`).
+  - Kurrë wildcard me credentials; startup dështon në Production nëse lista është bosh ose përmban `*`.
 
 ### Acceptance criteria dhe testet
 
@@ -240,6 +252,8 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 - [ ] Kontrata dokumentohet.
 
 - [ ] Test për konvertimin Europe/Tirane në Windows.
+
+- [ ] Teste CORS: origjina e lejuar merr header-at me credentials; origjina e palejuar refuzohet; preflight funksionon.
 
 - [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
 
@@ -253,12 +267,17 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Objektivi dhe implementimi
 
-- Vite/TS, routing, Ant Design, TanStack Query, forms/Zod, API client me antiforgery header, layout responsive.
+- Aplikacion i pavarur në `frontend/`: Vite/TS me `package.json`, dev server dhe production build të vetin; versioni i Node.js fiksohet këtu (vetëm zhvillim/build).
+- Routing, Ant Design, TanStack Query, forms/Zod, layout responsive.
+- **API client:**
+  - Base URL i API-së nga `config.json` në runtime, i njëjti build për çdo hostname.
+  - `credentials: 'include'` për çdo kërkesë.
+  - Token antiforgery i marrë nga API dhe i dërguar në `X-XSRF-TOKEN` për mutations.
 - react-i18next me shqip si gjuhë e vetme fillestare; stringjet e centralizuara.
 - Assets/fonts lokalë.
-- Build-i i SPA kopjohet në `wwwroot` të API.
-- ASP.NET Core shërben static files me cache headers dhe `MapFallbackToFile("index.html")` vetëm për rrugë jo-`/api`.
-- Vite dev proxy për `/api`.
+- `web.config` për IIS (në `public/`): URL Rewrite për SPA fallback te `index.html`, cache headers (`index.html` dhe `config.json` me `no-cache`, assets me hash të pandryshueshëm).
+- Dev server me HTTPS në `https://localhost:5173` (certifikata dev e ASP.NET Core), pa dev proxy, që pasqyron sjelljen cross-origin të prodhimit.
+- Frontend-i nuk kërkon build të backend-it; testet mock-ojnë API-në.
 - Loading, empty, error states.
 - Test runner dhe lint.
 
@@ -266,7 +285,9 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 - [ ] Build offline në runtime pa CDN.
 
-- [ ] Rifreskimi i një deep link funksionon kur SPA shërbehet nga ASP.NET Core.
+- [ ] Build-i i frontend-it dhe testet kalojnë pa backend; output-i përmban `web.config` me rregullin URL Rewrite dhe nuk ka `config.json` me vlera prodhimi.
+
+- [ ] Base URL i API-së lexohet nga `config.json` në runtime.
 
 - [ ] Navigimi dhe error handling testohen.
 
@@ -284,7 +305,11 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Objektivi dhe implementimi
 
-- ASP.NET Core Identity, login/logout/me, cookie HttpOnly Secure SameSite dhe CSRF për mutations (same origin).
+- ASP.NET Core Identity, login/logout/me (pa JWT).
+- **Cookie dhe CSRF cross-origin:**
+  - Cookie HttpOnly, Secure, `SameSite=Strict`, host-only te API.
+  - Antiforgery për mutations: endpoint që kthen token-in në body; header `X-XSRF-TOKEN`; rifreskim pas login/logout.
+  - Komunikim cross-origin, same-site me CORS dhe credentials.
 - Password hashing, lockout, session expiry.
 - Bootstrap admin me secret dhe ndryshim password.
 - User aktiv/joaktiv dhe `CanLogin` (punonjës pa akses në aplikacion).
@@ -292,9 +317,10 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
   - Keys persistente në direktori të konfigurueshme jashtë direktorisë së deployment-it.
   - Application name fiks `DentalLab`; sjellje standarde për lifetime/rotation.
   - Pa DPAPI të detyrueshëm ose enkriptim custom.
-- **Smoke test i hershëm në IIS:**
-  - Publikim manual në IIS lokal ose VM test me HTTPS binding.
-  - Verifikim i login-it, cookie Secure, dhe vazhdimësisë së sesionit pas recycle dhe redeploy.
+- **Smoke test i hershëm në IIS me dy site:**
+  - Publikim manual në IIS lokal ose VM test: backend-i dhe një frontend minimal (nga T05), secili në site të vet me HTTPS dhe hostname të veçantë same-site.
+  - Verifikim i login-it, logout-it, cookie Secure, antiforgery dhe vazhdimësisë së sesionit pas recycle dhe redeploy.
+  - Verifikim i deep link përmes URL Rewrite.
   - Nuk zëvendëson T33.
 
 ### Acceptance criteria dhe testet
@@ -303,9 +329,9 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 - [ ] Password i gabuar, user i çaktivizuar dhe user me `CanLogin=false` refuzohen.
 
-- [ ] CSRF dhe session expiry testohen.
+- [ ] CSRF dhe session expiry testohen; kërkesë pa token ose me token të pavlefshëm refuzohet; origjinë e palejuar refuzohet.
 
-- [ ] Smoke test IIS: sesioni mbijeton recycle të app pool dhe redeploy; rezultati real raportohet.
+- [ ] Smoke test IIS me dy origjina: login, logout, antiforgery dhe sesioni (edhe pas recycle dhe redeploy të backend-it) funksionojnë; deep link i frontend-it funksionon; rezultati real raportohet.
 
 - [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
 
@@ -1096,9 +1122,11 @@ flowchart LR
 
 - **Rishikimi i aplikacionit:**
   - Permission matrix, IDOR, CSRF, XSS, rate limits, upload, session revocation, resolvim permissions për kërkesë, log redaction.
+  - Rishikim CORS (vetëm origjina eksplicite, pa wildcard me credentials) dhe atributeve të cookie-ve.
   - Audit për role, çmime, dokumente, rihapje porosish, pagesa/reversale dhe stok.
 - **Hardening i IIS dhe serverit:**
-  - Hardening IIS: heq header-at Server/X-Powered-By, request filtering, TLS 1.2+.
+  - Hardening IIS për të dy site-t: heq header-at Server/X-Powered-By, request filtering, TLS 1.2+, HSTS.
+  - Content-Security-Policy në frontend me `connect-src` vetëm për origjinën e API-së.
   - Rishikim i NTFS ACL, firewall-it, aksesit të DB vetëm në localhost dhe ACL të skedarit të sekreteve.
 - **Të dhënat e pacientit:** minimizim të dhënash pacienti dhe procedurë manuale anonimizimi/retention sipas D002.
 
@@ -1126,42 +1154,50 @@ flowchart LR
 
 - Vendos edicionin e Windows dhe hardware-in e serverit.
 - **`Install-DentalLab.ps1`:**
-  - IIS features (përfshirë Application Initialization), kontroll i ASP.NET Core .NET 9 Hosting Bundle (patch-i i fundit 9.0.x).
-  - App pool i dedikuar: in-process, No Managed Code, ApplicationPoolIdentity, një worker, AlwaysRunning/preload, pa recycle periodik.
-  - Website me HTTPS binding.
-  - Direktori aplikacioni dhe data root të ndara me NTFS least privilege.
+  - IIS features (përfshirë Application Initialization), IIS URL Rewrite Module, kontroll i ASP.NET Core .NET 9 Hosting Bundle (patch-i i fundit 9.0.x).
+  - **Dy site IIS dhe dy app pools:**
+    - backend `DentalLabApi`: in-process, No Managed Code, ApplicationPoolIdentity, një worker, AlwaysRunning/preload, pa recycle periodik;
+    - frontend `DentalLabWeb`: static files, No Managed Code, pa akses në data root.
+  - HTTPS bindings me host header dhe SNI për të dy hostname-t; DNS ose hosts për të dy.
+  - CORS i konfiguruar me origjinën e frontend-it; `config.json` i frontend-it me URL-në e API-së.
+  - Direktori të ndara për backend, frontend dhe data root, me NTFS least privilege.
   - Firewall: 443 vetëm nga LAN.
   - PostgreSQL Windows Service vetëm në localhost me tre rolet.
-- **HTTPS:** procedurë CA private (root key offline), instalim i root te klientët, rinovim i certifikatës, verifikim në pajisjet e laboratorit.
-- **`Deploy-DentalLab.ps1`:**
+- **HTTPS:** procedurë CA private (root key offline), një certifikatë me SAN për të dy hostname-t, instalim i root te klientët, rinovim i certifikatës, verifikim në pajisjet e laboratorit.
+- **`Deploy-DentalLabApi.ps1` (backend):**
   - Hapat:
     1. Ndalo app pool dhe konfirmo ndalimin e shkrimeve.
     2. `pg_dump` para deployment-it dhe validim paraprak me `pg_restore --list`.
     3. Migrim eksplicit me bundle.
-    4. Kopjim i paketës në direktorinë e aplikacionit.
+    4. Kopjim i paketës së backend-it në direktorinë e API-së.
     5. Start.
     6. Kontroll `/health/ready`.
   - Ndalo dhe raporto në çdo gabim.
   - Pa rollback automatik, pa reverse migrimesh, pa restore automatik të DB.
-  - Nëse përdoret `robocopy /MIR`: vetëm në direktorinë e aplikacionit, validim i path-eve, kurrë mbi data persistente, exit code ≥ 8 = gabim.
-- Ruaj paketën aktuale dhe të mëparshme dhe backup-in para deployment-it.
-- Release notes tregojnë nëse lejohet rollback vetëm i aplikacionit.
-- Dokumento instalimin, procedurën manuale të rollback-ut të aplikacionit dhe procedurën manuale të rikuperimit të DB.
+  - Nëse përdoret `robocopy /MIR`: vetëm në direktorinë përkatëse të aplikacionit, validim i path-eve, kurrë mbi data persistente, exit code ≥ 8 = gabim.
+- **`Deploy-DentalLabWeb.ps1` (frontend):**
+  - Hapat: ndalo site-in, kopjo paketën, kopjo `config.json` nga data root, starto, kontrollo `/`, `/config.json` dhe një deep link.
+  - Pa backup DB dhe pa migrime.
+  - Ndalo dhe raporto në çdo gabim; pa rollback automatik.
+- Ruaj paketën aktuale dhe të mëparshme për secilin aplikacion dhe backup-in para deployment-it të backend-it.
+- **Release notes:** tregojnë nëse lejohet rollback vetëm i aplikacionit dhe versionin e përputhshëm të aplikacionit tjetër.
+- **Ndryshimet e API-së:** backward-compatible kur është praktike; ndryshimet thyese deploy-ohen backend → frontend dhe kthehen frontend → backend.
+- **Dokumentimi:** instalimi, rollback-u manual i frontend-it, rollback-u manual i backend-it dhe rikuperimi manual i DB.
 - Pa Docker, Compose, Linux ose Nginx.
 
 ### Acceptance criteria dhe testet
 
 - [ ] Instalim nga zero në makinë/VM test Windows.
 
-- [ ] Restart/reboot ruan të dhënat dhe aplikacioni niset automatikisht.
+- [ ] Restart/reboot ruan të dhënat dhe të dy site-t nisen automatikisht.
 
-- [ ] Pajisje të ndryshme në LAN lidhen pa paralajmërime certifikate.
+- [ ] Pajisje të ndryshme në LAN lidhen me të dy hostname-t pa paralajmërime certifikate dhe hyjnë me sukses.
 
 - [ ] Pa internet runtime funksionon; porti 5432 nuk arrihet nga LAN.
 
 - [ ] Deploy me hap të dështuar ndalon dhe raporton pa ndryshime të tjera automatike.
 
-- [ ] Rollback manual i aplikacionit dhe rikuperimi manual i DB provohen një herë në VM test.
+- [ ] Deployment i pavarur i frontend-it dhe i backend-it; rollback manual i frontend-it, rollback manual i backend-it dhe rikuperimi manual i DB provohen një herë në VM test.
 
 - [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
 
@@ -1212,12 +1248,14 @@ flowchart LR
 
 ### Objektivi dhe implementimi
 
-- CI build/lint/test me .NET 9 SDK (runner Windows, ose build/test i ndarë me publish në Windows), E2E për rrjedhat kryesore.
-- **Testet në instancë IIS të deploy-uar në makinë/VM test:**
+- **CI:**
+  - Job-e të ndara për backend (build/test/publish me .NET 9 SDK, pa Node.js; runner Windows ose publish në Windows) dhe për frontend (lint/test/build me Node.js, pa backend).
+  - E2E për rrjedhat kryesore.
+- **Testet në të dy site-t IIS të deploy-uara në makinë/VM test:**
   - WAN i shkëputur por LAN aktiv.
   - Dy punonjës njëkohësisht.
   - ALL/EUR, permissions.
-  - Backup restore, deploy dhe rollback manual.
+  - Backup restore, deploy dhe rollback manual i pavarur i frontend-it dhe i backend-it.
 - **Release:**
   - UAT me laboratorin, seed vetëm dev, release notes dhe manual i shkurtër.
   - Konfirmim nga kontabilisti i dokumenteve jofiskale para prodhimit.
@@ -1230,7 +1268,7 @@ flowchart LR
 
 - [ ] UAT dhe vendimet e hapura dokumentohen.
 
-- [ ] Release i riprodhueshëm.
+- [ ] Release i riprodhueshëm për secilin aplikacion, me versionet e përputhshme të dokumentuara.
 
 - [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
 
@@ -1259,7 +1297,7 @@ T07 finalizon katalogun dhe dokumenton kombinimet e nevojshme (p.sh. krijimi ose
 - Dokumentet PDF jofiskale prodhohen pa internet; LAN dhe serveri janë funksionalë.
 - Çmimet historike, numerimi, pagesat dhe stoku mbeten konsistentë nën konkurrencë.
 - ALL/EUR të ndara; role/permissions të verifikuara në backend.
-- Instalim në Windows/IIS, deployment dhe rollback/rikuperim manual të dokumentuar dhe të provuar.
+- Instalim në Windows/IIS me dy site të pavarura; deployment dhe rollback/rikuperim manual i secilit aplikacion të dokumentuar dhe të provuar.
 - Backup dhe restore të testuara; dokumentim instalimi dhe përdorimi; UAT i miratuar.
 
 ## 8. Changelog
@@ -1298,3 +1336,22 @@ T07 finalizon katalogun dhe dokumenton kombinimet e nevojshme (p.sh. krijimi ose
   - .NET 9 është STS (jo LTS) dhe mbështetja e tij përfundoi më 2026-11-10.
   - Përdoret patch-i i fundit 9.0.x; rekomandohet përmirësim në LTS të mbështetur si ndryshim i veçantë.
 - **Pa ndryshime:** arkitektura, vendimet e biznesit, ID-të e 35 task-eve, varësitë dhe renditja.
+
+### v1.3 — 2026-11-30 (aplikacione të pavarura backend dhe frontend)
+
+- **Arkitektura:**
+  - Backend-i dhe frontend-i u ndanë në dy aplikacione të pavarura në një repository (`backend/` dhe `frontend/`), secili me build, deployment dhe rollback manual të vetin.
+  - Backend-i është vetëm REST API.
+  - Hostimi i kombinuar API + SPA u zëvendësua.
+- **Prodhimi:**
+  - Dy site IIS në të njëjtin server, me app pools të veçanta.
+  - Frontend static me SPA fallback përmes IIS URL Rewrite; backend me .NET 9 Hosting Bundle.
+  - Hostname-t same-site të konfigurueshme; një certifikatë me SAN për të dy.
+  - Pa reverse proxy, API gateway ose BFF.
+- **Siguria:** cookie e ASP.NET Core Identity (pa JWT), host-only te API; CORS me origjina eksplicite dhe credentials; antiforgery me token nga API dhe header `X-XSRF-TOKEN`.
+- **Konfigurimi:** `Cors:AllowedOrigins` në backend; `config.json` në runtime për base URL të API-së, me kopje master në data root.
+- **Deployment:** skripte të ndara (`Deploy-DentalLabApi.ps1` me backup DB dhe migrime; `Deploy-DentalLabWeb.ps1` pa DB), rregulla përputhshmërie API.
+- **Vendimet dhe task-et e prekura:**
+  - D019, D021, D022, D023, D026 (sqarim), D027, D028, D030, D032; ADR 0001, 0002, 0003, 0005; CLAUDE.md.
+  - T02, T04, T05, T06, T32, T33, T35 dhe §1, §7.
+- **Pa ndryshime:** rregullat e biznesit, permissions, ID-të e 35 task-eve, varësitë dhe renditja.

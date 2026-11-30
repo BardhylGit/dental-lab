@@ -19,7 +19,15 @@ It covers customers and dentists, a product catalog with ALL/EUR and customer pr
 Never change an approved decision, the backlog or an ADR without explicit approval from the user.
 
 ## Architecture
-- **Modular monolith** in four projects in `DentalLab.sln`: `DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`, plus `tests/`. The React SPA lives in `web/`.
+- **Two independent applications in one repository:**
+  - `backend/`: the ASP.NET Core REST API.
+  - `frontend/`: the React SPA.
+  - `docs/` and this file are shared at the root.
+  - Each application builds, tests, deploys and rolls back on its own. The backend never needs Node.js or the frontend, and the frontend never needs a backend build.
+- **Backend:** a modular monolith in four projects in `backend/DentalLab.sln`: `DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api` (under `backend/src/`), plus `backend/tests/`.
+  - The API exposes **REST only**. It never serves the React app, never holds frontend build output in `wwwroot`, and has no SPA fallback routing.
+- **Frontend:** an independent React + TypeScript + Vite app in `frontend/`, with its own `package.json`, dev server and build.
+  - It talks to the backend only through the REST API, at a base URL from runtime `config.json`. It has no database access.
 - Dependencies run Api → Application/Infrastructure, Infrastructure → Application → Domain. **Domain has no dependency on EF Core or HTTP.** Architecture tests enforce this.
 - Every project uses the same module folders and namespaces: Identity, Settings, Audit, Customers, Catalog, Orders, Documents, Quotations, Billing, Inventory, Reporting.
   - Modules talk to each other through application services, never through each other's internals.
@@ -31,7 +39,7 @@ Never change an approved decision, the backlog or an ADR without explicit approv
 - **Backend:** .NET 9 (target `net9.0`), ASP.NET Core 9 Web API (controllers), EF Core 9 + Npgsql EF Core provider 9.x, EF Core tools 9.x, PostgreSQL, ASP.NET Core Identity, Serilog.
 - **Dev environment:** Visual Studio Community 2022 17.12.0 + .NET 9 SDK. Use the traditional `.sln` format (not `.slnx`). Everything must also build and test with the `dotnet` CLI.
 - **Lifecycle risk:** .NET 9 is STS, not LTS, and has been out of Microsoft support since 2026-11-10. This is an accepted risk. Use the last released 9.0.x patch. Upgrading to a supported LTS release is recommended later as a separate, approved change. Avoid version-specific workarounds that would make that upgrade harder.
-- **Frontend:** React + TypeScript + Vite, Ant Design, TanStack Query, React Hook Form + Zod, react-i18next.
+- **Frontend:** React + TypeScript + Vite, Ant Design, TanStack Query, React Hook Form + Zod, react-i18next. Node.js is used only for frontend development and builds (version pinned in T05), never on the production server.
 - **PDF library:** **undecided until T19** (QuestPDF if licence-eligible, otherwise PDFsharp + MigraDoc). Don't install one before T19. PDF rendering sits behind `IPdfRenderer`.
 - Use stable versions compatible with .NET 9 (Microsoft packages on 9.0.x). For every new dependency, state its purpose and licence.
 
@@ -76,26 +84,40 @@ Never change an approved decision, the backlog or an ADR without explicit approv
 - Protect the last administrator.
 - Hide prices, costs and balances from users without permission. Patient references follow the permissions of the order or document that contains them.
 - The UI only mirrors permissions. It is never the security boundary.
+- **Cross-origin authentication:**
+  - The frontend and API are separate origins on one private domain (same-site).
+  - Authentication uses the ASP.NET Core Identity cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, host-only on the API. **No JWT and no tokens in browser storage.**
+  - CORS uses an explicit configurable origin allow-list with credentials, **never a wildcard**. CORS is not authorization.
+  - Every API request uses `credentials: 'include'`. State-changing requests send the antiforgery token (fetched from the API) in `X-XSRF-TOKEN`.
 
 ## Production constraints (Windows/IIS)
-- One IIS site with in-process hosting, a dedicated app pool (ApplicationPoolIdentity, one worker), the SPA served by ASP.NET Core static files, the API at `/api`, same-origin cookie auth and antiforgery.
+- **Two independent IIS sites on one server.** Hostnames are configurable, for example `https://dentallab.lan` and `https://api.dentallab.lan`. They must be subdomains of one private domain; IP-address access isn't supported.
+  - **Backend site:** in-process ASP.NET Core with the .NET 9 Hosting Bundle, app pool `DentalLabApi` (ApplicationPoolIdentity, one worker). REST under `/api`.
+  - **Frontend site:** static files, app pool `DentalLabWeb`, SPA fallback through IIS URL Rewrite in the frontend's `web.config`.
+  - No reverse proxy, API gateway or BFF.
+  - Persistent data stays outside both deployment directories.
 - PostgreSQL runs as a Windows Service, listening on localhost only. There are three database roles: `dentallab_migrator`, `dentallab_runtime`, `dentallab_backup`.
-- HTTPS through an IIS binding with a private-CA certificate. Windows Firewall allows 443 from the LAN only.
+- HTTPS on both sites (host headers + SNI) with one private-CA certificate covering both hostnames. Windows Firewall allows 443 from the LAN only.
 - **Configuration:** `appsettings*.json` hold no secrets. Development secrets use `dotnet user-secrets`. Production secrets sit in an external NTFS-protected file outside Git and the webroot.
 - **Data Protection:** keys persist outside the app directory, and the application name is `DentalLab`. Use standard behavior otherwise (no DPAPI, no custom encryption or rotation).
-- **Migrations run only in the explicit deployment step, never at startup.** Deployment stops on error. **There is no automatic rollback**; rollback and recovery are manual runbooks.
+- **Separate deployments:**
+  - The backend deployment includes the pre-deploy database backup and the explicit migrations.
+  - The frontend deployment has no database steps.
+  - Each keeps its previous package and has its own manual rollback.
+  - API changes stay backward-compatible with the deployed frontend where practical. For breaking changes, deploy the backend first and then the frontend, and roll back in reverse order.
+- **Migrations run only in the explicit backend deployment step, never at startup.** Deployments stop on error. **There is no automatic rollback**; rollback and recovery are manual runbooks.
 - **No production dependency on Docker, Linux or Nginx.** Docker and Testcontainers are fine in dev and tests.
 - **Offline:** no CDN, remote fonts or assets, and no online licence checks at runtime.
 
 ## Testing
 - Unit tests for domain rules. Integration tests against **real PostgreSQL** (Testcontainers, or a native instance through configuration). **Never EF Core InMemory** for constraints or transactions.
 - Every API task needs negative authorization tests (403) and tests that prices and costs are hidden from unauthorized users. Financial tasks also need concurrency and retry tests.
-- Frontend: Vitest + Testing Library. E2E: Playwright for the critical flows.
+- Frontend: Vitest + Testing Library, with the API mocked so tests don't need the backend. E2E: Playwright for the critical flows, against both deployed sites.
 - **Never claim tests passed unless they were actually run.** Report the real commands and output.
 - Never run destructive migrations against a real database.
 
 ## Build and test commands
-None yet. The projects are created in T02 (backend) and T05 (frontend). Add the verified commands here then.
+None yet. The projects are created in T02 (`backend/`) and T05 (`frontend/`). Add the verified commands here then, separately for each application.
 
 ## Task workflow
 1. Read this file, the task in the backlog, the decision log, the relevant ADRs and the existing code.

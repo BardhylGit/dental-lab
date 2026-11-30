@@ -1,9 +1,10 @@
 # T01 — Business Rules and Decision Log
 
 - **Task:** T01 — Finalize scope, ADRs and business rules
-- **Backlog version:** v1.2 (`docs/DentalLab_MVP_Backlog.md`)
+- **Backlog version:** v1.3 (`docs/DentalLab_MVP_Backlog.md`)
 - **Date approved:** 2026-11-29
 - **Amendment (2026-11-29, v1.2):** .NET 10 / EF Core 10 / `.slnx` became .NET 9 / EF Core 9 / `.sln` for compatibility with Visual Studio 2022 17.12.0 (D019, D021, D022, D032). No other decision changed.
+- **Amendment (2026-11-30, v1.3):** the backend and frontend became **independent applications** (`backend/` and `frontend/` in one repository), hosted as two IIS sites. Cross-origin, same-site cookie authentication uses CORS. Deployment and rollback are separate. This supersedes the combined API + SPA hosting (D019, D021, D022, D023, D026, D027, D028, D030, D032). Business rules are unchanged.
 - **Related ADRs:** [0001](../adr/0001-local-lan-windows-iis-deployment.md), [0002](../adr/0002-technology-stack-and-module-layout.md), [0003](../adr/0003-security-authentication-authorization.md), [0004](../adr/0004-money-rounding-numbering-documents.md), [0005](../adr/0005-deployment-backup-and-recovery.md)
 
 This log is the authoritative record of the T01 decisions. If this log and the backlog disagree, this log wins until the backlog is corrected. Changing an approved decision requires explicit approval from the product owner.
@@ -38,20 +39,20 @@ This log is the authoritative record of the T01 decisions. If this log and the b
 | D016 | Payments | Approved | T26, T27, T31 |
 | D017 | Inventory | Approved | T28, T29, T30 |
 | D018 | Attachments | Approved | T18, T34 |
-| D019 | Technology stack | Approved (amended: .NET 9) | all |
+| D019 | Technology stack | Approved (amended: .NET 9; independent frontend) | all |
 | D020 | PDF library | **Deferred → T19** | T19, T21, T24 |
-| D021 | Solution architecture | Approved (amended: `.sln`) | T02, T03, all |
-| D022 | Production deployment | Approved (amended: .NET 9 Hosting Bundle; partially deferred) | T02, T05, T06, T33 |
-| D023 | LAN HTTPS | Approved | T06, T33, T34 |
+| D021 | Solution architecture | Approved (amended: `.sln`; `backend/` + `frontend/`) | T02, T03, T05, all |
+| D022 | Production deployment | Approved (amended: .NET 9 Hosting Bundle; two IIS sites; partially deferred) | T02, T04, T05, T06, T33 |
+| D023 | LAN HTTPS | Approved (amended: two hostnames) | T06, T33, T34 |
 | D024 | Backup and recovery | Approved (partially deferred) | T18, T19, T34 |
 | D025 | Language | Approved | T05, T19, all docs |
-| D026 | Permissions | Approved | T07, T08, all API tasks |
-| D027 | IIS application pool | Approved | T02, T19, T33 |
-| D028 | Configuration and Data Protection | Approved | T02, T06, T33, T34 |
+| D026 | Permissions | Approved (clarified: cross-origin) | T07, T08, all API tasks |
+| D027 | IIS application pools | Approved (amended: two pools) | T02, T19, T33 |
+| D028 | Configuration and Data Protection | Approved (amended: CORS origins, frontend runtime config) | T02, T04, T05, T06, T33, T34 |
 | D029 | PostgreSQL roles | Approved | T03, T09, T33, T34 |
-| D030 | Deployment and manual rollback | Approved | T02, T03, T33, T34, T35 |
+| D030 | Deployment and manual rollback | Approved (amended: separate deployments) | T02, T03, T05, T33, T34, T35 |
 | D031 | Scheduled maintenance | Approved | T34 |
-| D032 | Development and testing | Approved (amended: .NET 9 test packages; partially deferred) | T02, T03, T05, T35 |
+| D032 | Development and testing | Approved (amended: .NET 9 test packages; independent app testing; partially deferred) | T02, T03, T05, T06, T35 |
 
 ---
 
@@ -317,11 +318,12 @@ flowchart LR
 ## G. Technical
 
 ### D019 — Technology stack
-- **Status:** Approved (amended 2026-11-29: .NET 10 → .NET 9)
+- **Status:** Approved (amended 2026-11-29: .NET 10 → .NET 9; amended 2026-11-30: independent frontend and backend)
 - **Decision:**
   - Backend: **.NET 9** (target `net9.0`), ASP.NET Core 9 Web API, **EF Core 9**, PostgreSQL with the Npgsql EF Core provider 9.x, EF Core tools 9.x (migrations and migration bundle), ASP.NET Core Identity, Serilog.
-  - Frontend: React, TypeScript, Vite, Ant Design, TanStack Query, React Hook Form, Zod, react-i18next.
-  - Development environment: Visual Studio Community 2022 17.12.0 with the .NET 9 SDK.
+  - Frontend: React, TypeScript, Vite, Ant Design, TanStack Query, React Hook Form, Zod, react-i18next. An **independent application** with its own `package.json`, dev server and production build. Node.js is used only for frontend development and builds (version pinned in T05), never on the production server.
+  - Development environment: Visual Studio Community 2022 17.12.0 with the .NET 9 SDK for the backend.
+  - The backend exposes **REST APIs only** and never serves the frontend.
 - **Rules:**
   - Use stable versions compatible with .NET 9, pinned when each project is created (T02, T03, T05). Microsoft packages use the 9.0.x line.
   - **Lifecycle risk (accepted):**
@@ -345,32 +347,45 @@ flowchart LR
 - **Affected tasks:** T19, T21, T24
 
 ### D021 — Solution architecture
-- **Status:** Approved
-- **Decision:** A modular monolith in four projects (`DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`), with module folders and namespaces inside each. The solution file is **`DentalLab.sln`** (traditional format, compatible with Visual Studio 2022 17.12.0; amended from `.slnx` on 2026-11-29).
+- **Status:** Approved (amended 2026-11-30: independent frontend and backend)
+- **Repository:** one Git repository containing two independent applications:
+  - `backend/`: `DentalLab.sln`, `src/DentalLab.Domain`, `src/DentalLab.Application`, `src/DentalLab.Infrastructure`, `src/DentalLab.Api`, `tests/`.
+  - `frontend/`: the React + TypeScript + Vite application.
+  - `docs/` and `CLAUDE.md` stay at the root.
+- **Decision (backend):** A modular monolith in four projects (`DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`), with module folders and namespaces inside each. The solution file is **`DentalLab.sln`** (traditional format, compatible with Visual Studio 2022 17.12.0; amended from `.slnx` on 2026-11-29).
 - **Rules:**
   - One shared DbContext.
   - Dependencies point one way: Api → Application/Infrastructure, Infrastructure → Application → Domain. Domain has no dependency on EF Core or HTTP.
   - Application services and explicit mapping. Transactions wherever atomicity is required.
   - **Not allowed:** a project per module, microservices, an event bus, distributed infrastructure.
   - Architecture tests enforce the important boundaries.
-- **Affected tasks:** T02, T03, all (see ADR 0002)
+  - The backend builds, tests, publishes and deploys without Node.js or the frontend. The frontend builds without the backend. They share no code or build artifacts, only the REST/OpenAPI contract.
+- **Affected tasks:** T02, T03, T05, all (see ADR 0002)
 
 ### D022 — Production deployment
-- **Status:** Approved (partially deferred)
-- **Decision:** Native Windows with Microsoft IIS and the **ASP.NET Core .NET 9 Hosting Bundle** (the last released 9.0.x patch). PostgreSQL runs as a Windows Service.
+- **Status:** Approved (partially deferred) (amended 2026-11-30: independent frontend and backend)
+- **Decision:** Native Windows with Microsoft IIS on one server, hosting **two independent IIS sites**. PostgreSQL runs as a Windows Service.
+  - **Backend site:** the ASP.NET Core API with the **.NET 9 Hosting Bundle** (the last released 9.0.x patch).
+  - **Frontend site:** the built SPA as static files.
 - **Rules:**
-  - One IIS website serves the React SPA (from ASP.NET Core static files) and the API under `/api`, on the same origin.
+  - Hostnames are configurable, for example `https://dentallab.lan` (frontend) and `https://api.dentallab.lan` (API).
+  - Both must be subdomains of one private domain so they are *same-site*. Access by IP address is unsupported.
+  - Separate sites, application directories, app pools, deployments and manual rollbacks.
+  - The frontend site serves static files only. Its SPA routing fallback uses **IIS URL Rewrite** (`web.config` shipped with the frontend build).
+  - The API keeps endpoints under `/api` and serves no frontend files.
+  - No reverse proxy, API gateway or BFF connects the two.
+  - Persistent data stays outside both deployment directories.
   - Access is over the local LAN only, and everything works without internet.
   - Production has no dependency on Docker, Docker Compose, Linux or Nginx.
 - **Deferred → T33:** the exact Windows edition and the server hardware. These don't block T02–T32.
-- **Affected tasks:** T02, T05, T06, T33 (see ADR 0001)
+- **Affected tasks:** T02, T04, T05, T06, T33 (see ADR 0001)
 
 ### D023 — LAN HTTPS
-- **Status:** Approved
-- **Decision:** HTTPS with a certificate issued by a trusted private CA and bound to the site in IIS.
+- **Status:** Approved (amended 2026-11-30: independent frontend and backend)
+- **Decision:** HTTPS for **both** sites, with a certificate issued by a trusted private CA and bound in IIS using host headers and SNI.
 - **Rules:**
   - The root CA is created with built-in Windows PowerShell tools. Its private key is kept offline, not on the server.
-  - The leaf certificate has SANs for the hostname and IP and is renewed according to a documented procedure.
+  - One leaf certificate has SANs for **both hostnames** (frontend and API) and is renewed according to a documented procedure.
   - The root certificate is installed on each client device, following a documented procedure.
   - Compatibility is verified on the client devices the lab actually uses.
   - TLS 1.2+ only. Access is restricted to the LAN by Windows Firewall.
@@ -411,13 +426,17 @@ flowchart LR
   - Sensitive financial data (prices, costs, totals, balances) is hidden from users without permission.
   - On each authenticated request, the current user's active status, login status, role and permissions are **resolved from the database**. Changes to permissions, roles or the user's active status apply on the next request.
   - There is **no permission caching** in the MVP unless measurements show it's needed. Periodic SecurityStamp validation alone is not relied on.
+  - **Cross-origin clarification (2026-11-30):** separating the applications changes nothing in authorization.
+    - The frontend reads the current user's permissions from the API only to shape menus and screens.
+    - CORS is not an authorization mechanism. Every API endpoint still enforces authentication, permissions and antiforgery.
 - **Affected tasks:** T07, T08, all API tasks (see ADR 0003)
 
-### D027 — IIS application pool
-- **Status:** Approved
-- **Decision:** In-process hosting with a dedicated application pool running as ApplicationPoolIdentity.
+### D027 — IIS application pools
+- **Status:** Approved (amended 2026-11-30: independent frontend and backend)
+- **Decision:** Two dedicated application pools, both running as ApplicationPoolIdentity and "No Managed Code":
+  - `DentalLabApi`: in-process ASP.NET Core hosting, a single worker process, `AlwaysRunning` plus preload where supported, and no unnecessary periodic recycling.
+  - `DentalLabWeb`: static files only, default settings, and no access to the data root.
 - **Rules:**
-  - "No Managed Code", a single worker process, `AlwaysRunning` plus preload where supported, and no unnecessary periodic recycling.
   - The application must still tolerate recycles and process restarts without losing or corrupting data.
 - **Affected tasks:** T02, T19, T33
 
@@ -428,6 +447,8 @@ flowchart LR
   - Production secrets live in an **external, NTFS-protected configuration file** under the configurable data root, outside Git and the webroot. It is loaded through the standard JSON configuration provider.
 - **Rules:**
   - Every persistent storage path is configurable. No drive letter (such as `D:`) is assumed.
+  - **CORS:** the allowed frontend origins are configured in `Cors:AllowedOrigins`. They're non-secret, so they live in `appsettings.Production.json` or the external file. There's never a wildcard with credentials, and startup fails in Production if the list is empty or contains `*`.
+  - **Frontend runtime configuration:** the frontend reads the API base URL from `config.json` at startup, so one build serves any hostname. The master copy is kept under the configurable data root (`config\frontend\config.json`, backed up, no secrets). The frontend deployment copies it into the site.
   - Data Protection keys persist to a configurable directory outside the deployment directory, protected by NTFS. The application name is fixed as `DentalLab`.
   - Data Protection keeps its standard lifetime and rotation behavior.
   - **Not used:** mandatory DPAPI, custom key encryption, custom rotation, external secret managers, extra key-management infrastructure.
@@ -436,7 +457,7 @@ flowchart LR
     - Keys are stored unencrypted at rest and are protected only by NTFS permissions. ASP.NET Core logs a warning about this at startup; the warning is expected.
     - Anyone with administrator access, or access to a backup, can read the keys and the secrets file. Backups are therefore encrypted (D024).
     - After a restore onto another machine, users may need to log in again. This is acceptable.
-- **Affected tasks:** T02, T06, T33, T34 (see ADR 0003, ADR 0005)
+- **Affected tasks:** T02, T04, T05, T06, T33, T34 (see ADR 0003, ADR 0005)
 
 ### D029 — PostgreSQL roles
 - **Status:** Approved
@@ -454,15 +475,17 @@ flowchart LR
 - **Affected tasks:** T03, T09, T33, T34
 
 ### D030 — Deployment and manual rollback
-- **Status:** Approved
-- **Decision:** One fixed IIS application directory. At least the current and previous deployment packages are retained.
+- **Status:** Approved (amended 2026-11-30: independent frontend and backend)
+- **Decision:** The backend and the frontend are **deployed and rolled back independently**. Each has one fixed IIS application directory, its own script, and at least the current and previous packages retained.
+  - **Backend deployment:** the steps below, including the pre-deployment database backup and explicit migrations.
+  - **Frontend deployment:** stop the frontend site, copy the package, copy `config.json` from the data root, start, verify. **No database backup or migrations.**
 
 ```mermaid
 flowchart TD
-    S1["1. Stop IIS app pool<br/>confirm writes stopped"] --> S2["2. pg_dump pre-deploy backup<br/>preliminary check: pg_restore --list"]
+    S1["1. Stop API app pool<br/>confirm writes stopped"] --> S2["2. pg_dump pre-deploy backup<br/>preliminary check: pg_restore --list"]
     S2 --> S3["3. Run migrations explicitly<br/>migration bundle, migrator role"]
-    S3 --> S4["4. Deploy package into app directory"]
-    S4 --> S5["5. Start IIS app pool"]
+    S3 --> S4["4. Deploy backend package into API directory"]
+    S4 --> S5["5. Start API app pool"]
     S5 --> S6["6. Verify /health/ready"]
     S1 & S2 & S3 & S4 & S5 & S6 -. any failure .-> F["STOP and report<br/>no automatic action"]
 ```
@@ -475,9 +498,14 @@ flowchart TD
   - The manual application rollback procedure and the manual database recovery procedure are documented.
   - Every release note states whether **app-only rollback** is supported.
   - Prefer backward-compatible migrations where practical. There is no additive-only restriction.
-  - **Not used:** blue-green deployment, automated release switching, release-management infrastructure.
+  - **Not used:** blue-green deployment, automated release switching, release-management infrastructure, cross-application deployment orchestration.
+  - **API compatibility:**
+    - Backend changes stay backward-compatible with the deployed frontend where practical.
+    - A breaking change is announced in the release notes and deployed backend first, then frontend, with rollback in reverse order.
+    - Each release note records the compatible version of the other application.
+  - Manual rollback is available separately for the frontend (previous package, no database action) and for the backend (app-only, or database recovery).
   - **If `robocopy /MIR` is used:**
-    - it targets only the application directory;
+    - it targets only the respective application directory (backend or frontend);
     - the source and destination paths are validated first (they must exist, must not be equal, must not be a drive root, and must not be or contain a persistent data directory);
     - persistent data directories are never mirrored;
     - exit codes **0–7 mean success and ≥ 8 means failure**.
@@ -502,6 +530,11 @@ flowchart TD
   - Production never requires Docker.
   - Test packages (test host, Testcontainers and the architecture-test library) must be stable versions compatible with `net9.0`.
   - Tests must run both from Visual Studio 2022 17.12.0 and from the `dotnet` CLI.
+  - **Independent testing:** backend tests don't need Node.js or the frontend. Frontend tests (Vitest) mock the API and don't need the backend. E2E (Playwright) runs against both deployed sites.
+  - **Local development** mirrors production's cross-origin, same-site setup:
+    - The API runs on `https://localhost:<port>` and the Vite dev server on `https://localhost:5173`, both using the ASP.NET Core development certificate.
+    - CORS allows the dev origin.
+    - There's no dev proxy that hides the cross-origin behavior. The details are finalized in T05 and T06.
 - **Deferred → before adopting Docker Desktop:** verify that the Docker Desktop licence terms apply to the developer or organization.
 - **Affected tasks:** T02, T03, T05, T35
 
