@@ -1,6 +1,6 @@
 # ADR 0003 — Security, authentication and authorization
 
-- **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-30:** cross-origin (same-site) cookie authentication, CORS and antiforgery for independent frontend and backend sites (backlog v1.3).
+- **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-30:** cross-origin (same-site) cookie authentication, CORS and antiforgery for independent frontend and backend sites (backlog v1.3). **Amended 2026-11-30 (T03):** a single database application user replaces the three database roles (backlog v1.4).
 - **Decisions:** D002, D003, D023, D026, D028, D029
 
 ## Context
@@ -89,19 +89,17 @@ erDiagram
 
 ### Database (D029)
 - PostgreSQL listens on `localhost` only, with `scram-sha-256` authentication and no firewall rule.
-
-| Role | Rights |
-|---|---|
-| `dentallab_migrator` | Owns the schema; DDL; used only by the explicit migration step |
-| `dentallab_runtime` | DML on application tables; no DDL; `INSERT, SELECT` only on audit tables (no `UPDATE/DELETE/TRUNCATE`) |
-| `dentallab_backup` | Read access required by `pg_dump` |
-
-- The superuser is used only for installation. Grants are plain SQL, proportional to the MVP.
+- **One application user `dentallab`** (not a superuser) owns the database `dentallab`. It's used for the API, the explicit migrations and the backups. There is one connection string, `ConnectionStrings:DentalLab`.
+- The password is set interactively (`\password`) and stored only in the protected secrets file (production) or user-secrets (development).
+- The superuser is used only once, for `backend/database/init-database.sql`.
+- **Accepted trade-off:** the API's database user can change the schema and any data in its own database.
+  - Mitigations: localhost-only access, a non-superuser user with no rights outside its database, secrets protected by NTFS, encrypted backups.
+  - Audit rows are protected at application level (no edit or delete endpoints). Database-level protection for audit tables is decided in T09.
 
 ### Audit
 - Critical changes are recorded with actor, UTC time, entity, action and only the necessary values: roles and permissions, prices, document issue and cancellation, order reopening, payments and reversals, stock movements, and settings.
 - Passwords, secrets and tokens are never recorded.
-- The application exposes no edit or delete for audit, and the runtime database role can't modify it.
+- The application exposes no edit or delete for audit. Database-level protection against changing audit rows (for example a trigger rejecting `UPDATE`/`DELETE`) is decided in T09, because the single database user owns the audit tables.
 
 ### Logging
 - Serilog logs structured events with a correlation ID. Redaction covers passwords, cookies, antiforgery tokens, connection strings and patient references.
@@ -118,7 +116,7 @@ erDiagram
 | An in-memory permission cache | Unneeded at this scale; adds invalidation complexity |
 | Multiple roles per user | Contradicts the confirmed requirement |
 | DPAPI / certificate-encrypted Data Protection keys, external secret manager | Extra complexity and harder restores; not justified for one lab |
-| A single all-powerful database role | The runtime could alter the schema or audit rows |
+| Three database roles: migrator, runtime and backup (the original T01 decision) | Superseded 2026-11-30: the extra setup, credentials and privilege scripts weren't worth it for one lab on one localhost-only server |
 
 ## Consequences
 - Each authenticated request makes one small extra database query. That's acceptable for a handful of concurrent users.
@@ -128,4 +126,4 @@ erDiagram
 - Every API task must include negative authorization tests (403) and tests that prices or costs are hidden.
 
 ## Related tasks
-T04 (ProblemDetails, no stack traces, CORS policy), T05 (credentials and antiforgery header in the API client), T06 (Identity, cross-origin cookies, CSRF, Data Protection, two-site IIS smoke test), T07 (roles, permissions, per-request resolution), T08 (UI reflects permissions), T09 (audit), T12–T31 (per-endpoint permissions), T32 (hardening review including CORS and CSP), T33 (NTFS, firewall, DB roles, hostnames and certificate).
+T04 (ProblemDetails, no stack traces, CORS policy), T05 (credentials and antiforgery header in the API client), T06 (Identity, cross-origin cookies, CSRF, Data Protection, two-site IIS smoke test), T07 (roles, permissions, per-request resolution), T08 (UI reflects permissions), T09 (audit), T12–T31 (per-endpoint permissions), T32 (hardening review including CORS and CSP), T33 (NTFS, firewall, database user, hostnames and certificate).

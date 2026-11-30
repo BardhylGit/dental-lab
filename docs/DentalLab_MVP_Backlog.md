@@ -1,8 +1,8 @@
 # DentalLab — MVP Development Backlog
 
-Versioni 1.3 \| GitHub Issues / Claude Code \| Zhvillim nga zero
+Versioni 1.4 \| GitHub Issues / Claude Code \| Zhvillim nga zero
 
-> Vendimet përfundimtare të T01 ndodhen në `docs/decisions/T01-business-rules.md` (D001–D032) dhe në ADR-të `docs/adr/0001`–`0005`. Në rast mospërputhjeje, vendimi i dokumentuar në decision log ka përparësi derisa backlog-u të korrigjohet. Ndryshimet e v1.1, v1.2 dhe v1.3 janë në §8.
+> Vendimet përfundimtare të T01 ndodhen në `docs/decisions/T01-business-rules.md` (D001–D032) dhe në ADR-të `docs/adr/0001`–`0005`. Në rast mospërputhjeje, vendimi i dokumentuar në decision log ka përparësi derisa backlog-u të korrigjohet. Ndryshimet e v1.1–v1.4 janë në §8.
 
 ## 1. Scope dhe vendimet
 
@@ -19,7 +19,8 @@ Versioni 1.3 \| GitHub Issues / Claude Code \| Zhvillim nga zero
   - Hostname-t janë të konfigurueshme por duhet të jenë subdomain-e të një domain-i privat (same-site).
   - Autentikim me cookie të ASP.NET Core Identity dhe CORS me origjina eksplicite.
   - PostgreSQL si Windows Service vetëm në localhost, HTTPS me CA private në LAN për të dy site-t.
-  - Pa reverse proxy, API gateway ose BFF. Pa Docker, Docker Compose, Linux ose Nginx në prodhim; Docker/Testcontainers lejohen vetëm në zhvillim dhe teste.
+  - Pa reverse proxy, API gateway ose BFF. Pa Docker, Docker Compose, Linux ose Nginx në prodhim; Docker përdoret vetëm për integration tests (Testcontainers).
+  - PostgreSQL 17 native me një përdorues aplikacioni `dentallab` (jo superuser), pronar i databazës.
 - **Biznesi:**
   - **Klientët dhe pacientët:** klienti i vetëm i faturimit (klinikë ose dentist i pavarur) me dentistë opsionalë; `PatientReference` opsional pa regjistër pacientësh.
   - **Porositë:** FDI dhëmbë të përhershëm + nofull opsionale (informative); pesë statuse porosie me rikthim Ready → InProgress dhe rihapje e audituar Delivered → Ready; sasi produkti integer, sasi materiali deri 3 shifra.
@@ -28,7 +29,7 @@ Versioni 1.3 \| GitHub Issues / Claude Code \| Zhvillim nga zero
   - **Faturimi:** individual, i përmbledhur dhe direkt i porosive Ready/Delivered të plota.
   - **Pagesat:** në monedhën e faturës, pa parapagime/mbipagesa/kredi.
   - **Inventari dhe bashkëngjitjet:** inventar manual; bashkëngjitje foto/PDF/skanime dentare.
-- **Të shtyra (nuk bllokojnë T02):** libraria PDF dhe licenca QuestPDF (T19), edicioni i Windows dhe hardware (T33), destinacioni fizik i backup dhe kopja off-site (T34), verifikimi i licencës Docker Desktop (para përdorimit), konformiteti kontabël i dokumenteve jofiskale (para prodhimit).
+- **Të shtyra (nuk bllokojnë T02):** libraria PDF dhe licenca QuestPDF (T19), edicioni i Windows dhe hardware (T33), destinacioni fizik i backup dhe kopja off-site (T34), verifikimi i licencës Docker Desktop (para përdorimit; Docker kërkohet për integration tests me PostgreSQL), konformiteti kontabël i dokumenteve jofiskale (para prodhimit).
 - **Rrezik i pranuar i ciklit të jetës:**
   - .NET 9 nuk është LTS; mbështetja e Microsoft përfundoi më 2026-11-10, ndaj nuk merr më përditësime sigurie.
   - Përdoret patch-i i fundit 9.0.x.
@@ -206,30 +207,36 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 **Varësitë:** T02
 
+**Statusi:** Përfunduar (2026-11-30).
+
 ### Objektivi dhe implementimi
 
-- DbContext, migrations, Docker Compose **vetëm për DB dev**, konfigurim connection string jashtë Git, timestamps dhe concurrency token (`xmin`).
-- Tre role PostgreSQL: `dentallab_migrator` (pronar i skemës), `dentallab_runtime` (pa DDL), `dentallab_backup` (lexim për `pg_dump`), me grants në SQL të thjeshtë.
+- DbContext i vetëm me skema sipas moduleve, migrations, konfigurim connection string jashtë Git, timestamps UTC, precizion decimal dhe concurrency token (`xmin`).
+- **Një përdorues aplikacioni PostgreSQL** `dentallab` (jo superuser), pronar i databazës `dentallab`:
+  - përdoret për aplikacionin, migrimet eksplicite dhe backup-in;
+  - një connection string i vetëm `ConnectionStrings:DentalLab`;
+  - procedurë minimale inicializimi (`backend/database/init-database.sql`, fjalëkalim me `\password`).
 - **Migrimet:**
   - Strategji e kontrolluar me EF Core migration bundle (EF Core tools 9.x), e ekzekutuar në mënyrë eksplicite nga deployment-i, kurrë në startup.
   - Prefero migrime backward-compatible kur është praktike.
-- **Integration tests:**
-  - Fixture me PostgreSQL real të izoluar: Testcontainers si default.
-  - Alternativë e dokumentuar me instancë PostgreSQL native përmes connection string të konfigurueshëm.
+- **Integration tests vetëm me Testcontainers:**
+  - Një kontejner PostgreSQL 17 i përbashkët, me databazë të izoluar për çdo klasë testesh dhe migrimet reale.
+  - Pa kredenciale dhe pa lidhje me PostgreSQL-in e zhvilluesit; Docker kërkohet vetëm për këto teste.
+- PostgreSQL native mbetet databaza e zhvillimit.
 
 ### Acceptance criteria dhe testet
 
-- [ ] Migrimi nga DB bosh funksionon përmes bundle.
+- [x] Migrimi nga DB bosh funksionon përmes bundle (`efbundle.exe` mbi DB të përkohshme në PostgreSQL 17.2 native: migrimi u aplikua, skema `migrations` u krijua automatikisht, ekzekutimi i dytë pa ndryshime).
 
-- [ ] Constraints dhe rollback i transaksionit testohen.
+- [x] Constraints, rollback i transaksionit dhe precizioni testohen me Testcontainers (PostgreSQL 17, përdorues `dentallab` jo superuser; databazë e izoluar për çdo klasë testesh, e verifikuar me test).
 
-- [ ] Roli runtime nuk ekzekuton DDL; aplikacioni nuk migron në startup.
+- [x] Aplikacioni nuk migron dhe nuk krijon DB në startup (architecture test dhe test integrimi me Testcontainers).
 
-- [ ] Asnjë secret në repo.
+- [x] Asnjë secret në repo dhe në paketën e publikuar (`DefaultConnection` u hoq nga `appsettings.json`; kredenciali lokal u ruajt në user-secrets të API-së).
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (0 warnings, 0 errors; 43 teste kaluan në tre ekzekutime radhazi: 16 architecture, 27 integration, nga të cilat 13 me PostgreSQL në Testcontainers; kontejneri u pastrua pas çdo ekzekutimi; PostgreSQL native i paprekur).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 
@@ -417,7 +424,7 @@ erDiagram
   - Dy cilësime të pavarura për printimin e referencës së pacientit në preventivë dhe në fatura.
 - **Audit:**
   - Audit për ndryshime kritike me actor/time/entity/action dhe vlera të nevojshme.
-  - Audit i mbrojtur nga editimi normal: roli runtime vetëm INSERT/SELECT.
+  - Audit i mbrojtur nga editimi normal: pa API për editim/fshirje. Mbrojtja në nivel DB (p.sh. trigger që refuzon UPDATE/DELETE) vendoset këtu, sepse përdoruesi i vetëm i DB-së është pronar i tabelave.
 - Logo me validim tipi/madhësie, ruajtur write-once nën data root të konfigurueshëm.
 
 ### Acceptance criteria dhe testet
@@ -426,7 +433,7 @@ erDiagram
 
 - [ ] Audit nuk përmban password.
 
-- [ ] Roli runtime nuk mund të bëjë UPDATE/DELETE/TRUNCATE në audit.
+- [ ] Regjistrimet e audit nuk mund të ndryshohen ose fshihen nga aplikacioni; mbrojtja e zgjedhur në DB testohet.
 
 - [ ] Akses i kufizuar.
 
@@ -1166,7 +1173,7 @@ flowchart LR
   - CORS i konfiguruar me origjinën e frontend-it; `config.json` i frontend-it me URL-në e API-së.
   - Direktori të ndara për backend, frontend dhe data root, me NTFS least privilege.
   - Firewall: 443 vetëm nga LAN.
-  - PostgreSQL Windows Service vetëm në localhost me tre rolet.
+  - PostgreSQL Windows Service vetëm në localhost, me përdoruesin e aplikacionit `dentallab` (jo superuser) dhe databazën që zotëron (`init-database.sql`).
 - **HTTPS:** procedurë CA private (root key offline), një certifikatë me SAN për të dy hostname-t, instalim i root te klientët, rinovim i certifikatës, verifikim në pajisjet e laboratorit.
 - **`Deploy-DentalLabApi.ps1` (backend):**
   - Hapat:
@@ -1220,7 +1227,7 @@ flowchart LR
 
 - Vendos destinacionin fizik të backup-it dhe disponueshmërinë e kopjes off-site.
 - **Backup automatik (Windows Task Scheduler + PowerShell):**
-  - Llogari e dedikuar me privilegje minimale.
+  - Llogari e dedikuar Windows me privilegje minimale; `pg_dump` me kredencialet e përdoruesit të aplikacionit (`pgpass.conf` i mbrojtur).
   - `pg_dump` i DB, pastaj PDF + attachments + konfigurim + Data Protection keys + backup-et para deployment-it.
   - Kopje e enkriptuar me restic jashtë disk/serverit; retention i miratuar.
   - Backup-i konsiderohet i suksesshëm vetëm nëse të dyja pjesët (DB dhe skedarët) kalojnë.
@@ -1256,7 +1263,7 @@ flowchart LR
 ### Objektivi dhe implementimi
 
 - **CI:**
-  - Job-e të ndara për backend (build/test/publish me .NET 9 SDK, pa Node.js; runner Windows ose publish në Windows) dhe për frontend (lint/test/build me Node.js, pa backend).
+  - Job-e të ndara për backend (build/test/publish me .NET 9 SDK, pa Node.js; runner Windows ose publish në Windows; Docker i disponueshëm për integration tests me Testcontainers) dhe për frontend (lint/test/build me Node.js, pa backend).
   - E2E për rrjedhat kryesore.
 - **Testet në të dy site-t IIS të deploy-uara në makinë/VM test:**
   - WAN i shkëputur por LAN aktiv.
@@ -1370,3 +1377,20 @@ T07 finalizon katalogun dhe dokumenton kombinimet e nevojshme (p.sh. krijimi ose
   - Ambienti i zhvillimit u përditësua në Visual Studio 2022 17.14 ose më i ri (në vend të 17.12.0).
   - Ambienti i verifikuar: VS 17.14.45 dhe .NET SDK 9.0.321.
   - T02 u përfundua.
+
+### v1.4 — 2026-11-30 (thjeshtim i persistencës dhe i testeve, T03)
+
+- **Databaza:**
+  - Tre rolet PostgreSQL (migrator, runtime, backup) u zëvendësuan me një përdorues aplikacioni `dentallab` (jo superuser), pronar i databazës `dentallab`, i përdorur për aplikacionin, migrimet dhe backup-in.
+  - Një connection string i vetëm `ConnectionStrings:DentalLab`.
+  - Skriptet e privilegjeve u hoqën; mbetet `init-database.sql`.
+- **Testet:**
+  - Integration tests vetëm me Testcontainers (PostgreSQL 17); u hoq alternativa native me kredencialet e saj.
+  - Docker kërkohet vetëm për këto teste; databaza e zhvillimit mbetet PostgreSQL native.
+  - U hoq Docker Compose për DB dev.
+- **Konfigurimi:** u hoq `DefaultConnection` me kredenciale reale nga `appsettings.json`.
+- **Vendimet:** D029 dhe D032 u ndryshuan; D024, D028 dhe D030 u përshtatën.
+- **Task-et:**
+  - T03, T09, T33, T34 dhe T35 u përditësuan.
+  - T09: mbrojtja e audit në DB vendoset në T09, sepse nuk ka më rol runtime të kufizuar.
+- **Pa ndryshime:** rregullat e biznesit, role/permissions e aplikacionit, ID-të e 35 task-eve, varësitë dhe renditja.

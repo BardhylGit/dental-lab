@@ -1,6 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Infrastructure: persistence, Identity, file store, PDF (added by later tasks). Implements Application ports. -->
+  <!--
+    Infrastructure: persistence (EF Core + PostgreSQL), Identity, file store, PDF (later tasks).
+    Implements Application ports. Owns the single DbContext and the migrations.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <!-- Needed by dotnet-ef for migrations and bundles; not part of the runtime surface. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\DentalLab.Application\DentalLab.Application.csproj" />

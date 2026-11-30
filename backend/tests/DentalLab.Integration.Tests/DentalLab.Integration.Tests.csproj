@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Integration tests: the API hosted in memory. From T03 on, database tests run against
-    real PostgreSQL (never EF Core InMemory).
+    Integration tests: the API hosted in memory, and persistence against real PostgreSQL 17 in a
+    disposable Testcontainers container (requires Docker). Never EF Core InMemory or SQLite, and
+    never the developer's own PostgreSQL installation.
   -->
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,4 +1,5 @@
 using DentalLab.Api.Configuration;
+using DentalLab.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -6,6 +7,10 @@ var builder = WebApplication.CreateBuilder(args);
 // user-secrets in Development, environment variables, command line), plus the optional
 // external secrets file under the configurable data root (D028).
 builder.Configuration.AddDentalLabSecretsFile(builder.Environment);
+
+// PostgreSQL through the single DbContext, connecting as the application user (D029).
+// The database is never created or migrated here; migrations run only as an explicit deployment step (D030).
+builder.Services.AddDentalLabPersistence(DatabaseConfiguration.GetRequiredConnectionString(builder.Configuration));
 
 builder.Services.AddHealthChecks();
 

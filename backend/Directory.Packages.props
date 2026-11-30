@@ -2,9 +2,24 @@
   <!-- Central package management: every NuGet version is declared here once. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Versions below also pin transitive dependencies (e.g. EF Core and Npgsql pulled in by the provider). -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
+  <ItemGroup Label="Persistence">
+    <!-- PostgreSQL provider for EF Core 9 (PostgreSQL License). -->
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
+    <!-- EF Core 9 and the Npgsql driver, pinned to their latest 9.0.x patches (MIT / PostgreSQL License). -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.23" />
+    <PackageVersion Include="Npgsql" Version="9.0.5" />
+    <!-- Design-time services for migrations and the migration bundle; never shipped at runtime (MIT). -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.23" />
+  </ItemGroup>
+
   <ItemGroup Label="Testing">
+    <!-- Disposable PostgreSQL in Docker for integration tests (MIT). -->
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <!-- In-memory test host for the API (matches the 9.0.x ASP.NET Core runtime). -->
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="9.0.23" />
     <!-- Test platform host (17.14 line, aligned with Visual Studio 2022 17.14). -->

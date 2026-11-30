@@ -18,7 +18,7 @@ The backend and the frontend are deployed **independently**, each with its own s
 ```mermaid
 flowchart TD
     S1["1. Stop API app pool<br/>wait until stopped (no active writes)"] --> S2["2. pg_dump pre-deploy backup<br/>preliminary check: pg_restore --list"]
-    S2 --> S3["3. Run migration bundle explicitly<br/>(dentallab_migrator)"]
+    S2 --> S3["3. Run migration bundle explicitly<br/>(application user dentallab)"]
     S3 --> S4["4. Copy backend package into API directory"]
     S4 --> S5["5. Start API app pool"]
     S5 --> S6["6. Verify /health/ready"]
@@ -70,8 +70,8 @@ flowchart TD
 |---|---|---|
 | **Frontend rollback** | The new frontend misbehaves | Stop the frontend site → copy the previous frontend package → copy `config.json` → start → verify. No database action. Check that the previous frontend is compatible with the deployed backend (release notes) |
 | **Backend app-only rollback** | The new API misbehaves, and the release notes say app-only rollback is supported | Stop the API app pool → copy the previous backend package into the backend directory → start → verify health. Check frontend compatibility |
-| **Database recovery** | A failed or incompatible migration, or data damage | Stop the API app pool → restore the pre-deploy dump with `pg_restore` (`--clean --if-exists`, migrator role) → copy the previous package → start → verify health and spot-check counts. **Data entered after the deployment is lost**, so deploy outside working hours |
-| **Full disaster recovery** | Server lost | Install prerequisites (T33) → restore the latest restic snapshot (database dump + files + keys + config, including the frontend `config.json`) → re-create the DB roles → restore the dump → deploy the matching backend and frontend packages → set NTFS permissions → bind the certificate on both sites → verify. Users may need to log in again (D028) |
+| **Database recovery** | A failed or incompatible migration, or data damage | Stop the API app pool → restore the pre-deploy dump with `pg_restore` (`--clean --if-exists`, as the application user) → copy the previous package → start → verify health and spot-check counts. **Data entered after the deployment is lost**, so deploy outside working hours |
+| **Full disaster recovery** | Server lost | Install prerequisites (T33) → restore the latest restic snapshot (database dump + files + keys + config, including the frontend `config.json`) → re-create the database user and database (`init-database.sql`) → restore the dump → deploy the matching backend and frontend packages → set NTFS permissions → bind the certificate on both sites → verify. Users may need to log in again (D028) |
 
 ### Backup (D024)
 ```mermaid
@@ -80,14 +80,14 @@ sequenceDiagram
     participant PG as PostgreSQL
     participant FS as Data root files
     participant R as restic repository
-    T->>PG: pg_dump -Fc (dentallab_backup)
+    T->>PG: pg_dump -Fc (application user)
     PG-->>T: dump file (on failure the whole backup fails)
     T->>R: restic backup dump + files + keys + config + predeploy dumps
     FS-->>R: write-once files
     R-->>T: snapshot id (on failure the whole backup fails)
     T->>T: Event Log + status file (success/failure)
 ```
-- **Nightly**, Task Scheduler runs `Backup-DentalLab.ps1` under a dedicated least-privilege local account. That account can read the data root, write the backup target, and use the `dentallab_backup` credentials. It is not SYSTEM.
+- **Nightly**, Task Scheduler runs `Backup-DentalLab.ps1` under a dedicated least-privilege local account. That account can read the data root, write the backup target, and use the application user's database credentials (a protected `pgpass.conf`). It is not SYSTEM.
 - **Contents:** the database dump, documents, attachments, settings files (logo), the external configuration (API secrets file and the frontend `config.json`), the Data Protection keys and the relevant pre-deployment dumps. The two deployment directories aren't backed up, because they're rebuilt from the retained packages.
 - **Encryption:** restic (BSD-2). The repository password is stored offline, and the lab owner holds a copy.
 - **Retention:** 7 daily, 4 weekly and 12 monthly snapshots, plus a weekly `restic check`. The targets are proposed and confirmed in T34: **RPO 24 h, RTO 4 h**.

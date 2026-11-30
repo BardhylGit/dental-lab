@@ -15,7 +15,9 @@ ASP.NET Core 9 REST API for DentalLab. It is independent of the frontend: buildi
 ```
 DentalLab.sln
 Directory.Build.props      shared settings: net9.0, nullable, analyzers, warnings as errors
-Directory.Packages.props   central NuGet package versions
+Directory.Packages.props   central NuGet package versions (with transitive pinning)
+.config/dotnet-tools.json  local tools: dotnet-ef 9.0.x
+database/                  database initialization script and guide (database/README.md)
 src/
   DentalLab.Domain/          domain model; no EF Core, ASP.NET Core or Npgsql
   DentalLab.Application/     use cases and ports; depends on Domain
@@ -24,7 +26,7 @@ src/
 tests/
   DentalLab.Domain.Tests/        unit tests (domain rules)
   DentalLab.Application.Tests/   unit tests (application services)
-  DentalLab.Integration.Tests/   API hosted in memory; real PostgreSQL from T03
+  DentalLab.Integration.Tests/   API hosted in memory; real PostgreSQL 17 via Testcontainers (Docker)
   DentalLab.Architecture.Tests/  layer direction and frontend independence
 ```
 
@@ -35,9 +37,10 @@ Every source project uses the same module folders: Identity, Settings, Audit, Cu
 Run from this `backend/` folder:
 
 ```
+dotnet tool restore
 dotnet restore DentalLab.sln
 dotnet build DentalLab.sln
-dotnet test DentalLab.sln
+dotnet test DentalLab.sln          # PostgreSQL tests need Docker: see database/README.md
 dotnet run --project src/DentalLab.Api --launch-profile https
 dotnet publish src/DentalLab.Api -c Release -p:PublishProfile=IIS-win-x64
 ```
@@ -56,6 +59,7 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 | `appsettings.Production.json` | Non-secret production settings |
 | `dotnet user-secrets` | Secrets during development, for example `dotnet user-secrets set "Key" "value" --project src/DentalLab.Api` |
 | Environment variables | For example `Storage__DataRoot` on the IIS application pool |
+| `ConnectionStrings:DentalLab` | **Required.** The application user's connection string, from user-secrets (Development) or the secrets file (production); never in committed files |
 | `{DataRoot}/config/appsettings.Secrets.json` | Production secrets file; optional, outside Git and the webroot, NTFS-protected |
 
 **Data root (`Storage:DataRoot`):** the folder for persistent data (secrets file, Data Protection keys, files, logs), kept outside the deployment directory.
@@ -65,3 +69,7 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
   - It must be set, for example with the `Storage__DataRoot` environment variable.
   - It must be an absolute path that isn't inside the application directory. Otherwise the API refuses to start.
   - No drive letter is assumed.
+
+## Database
+
+PostgreSQL 17 with EF Core 9: one `DentalLabDbContext`, one schema per module, one non-superuser application user `dentallab`, and migrations applied only as an explicit step. Development uses your native PostgreSQL; integration tests use Testcontainers. Initialization, migrations, the bundle and testing are described in [`database/README.md`](database/README.md).

@@ -96,7 +96,7 @@ Never change an approved decision, the backlog or an ADR without explicit approv
   - **Frontend site:** static files, app pool `DentalLabWeb`, SPA fallback through IIS URL Rewrite in the frontend's `web.config`.
   - No reverse proxy, API gateway or BFF.
   - Persistent data stays outside both deployment directories.
-- PostgreSQL runs as a Windows Service, listening on localhost only. There are three database roles: `dentallab_migrator`, `dentallab_runtime`, `dentallab_backup`.
+- PostgreSQL 17 runs as a Windows Service, listening on localhost only. One non-superuser application user `dentallab` owns the database `dentallab` and is used for the API, the explicit migrations and backups (D029). There is one connection string: `ConnectionStrings:DentalLab`.
 - HTTPS on both sites (host headers + SNI) with one private-CA certificate covering both hostnames. Windows Firewall allows 443 from the LAN only.
 - **Configuration:** `appsettings*.json` hold no secrets. Development secrets use `dotnet user-secrets`. Production secrets sit in an external NTFS-protected file outside Git and the webroot.
 - **Data Protection:** keys persist outside the app directory, and the application name is `DentalLab`. Use standard behavior otherwise (no DPAPI, no custom encryption or rotation).
@@ -112,7 +112,7 @@ Never change an approved decision, the backlog or an ADR without explicit approv
 - **Offline:** no CDN, remote fonts or assets, and no online licence checks at runtime.
 
 ## Testing
-- Unit tests for domain rules. Integration tests against **real PostgreSQL** (Testcontainers, or a native instance through configuration). **Never EF Core InMemory** for constraints or transactions.
+- Unit tests for domain rules. Integration tests against **real PostgreSQL 17 via Testcontainers only** (Docker required; never the developer's own PostgreSQL). **Never EF Core InMemory or SQLite** for constraints or transactions.
 - Every API task needs negative authorization tests (403) and tests that prices and costs are hidden from unauthorized users. Financial tasks also need concurrency and retry tests.
 - Frontend: Vitest + Testing Library, with the API mocked so tests don't need the backend. E2E: Playwright for the critical flows, against both deployed sites.
 - **Never claim tests passed unless they were actually run.** Report the real commands and output.
@@ -122,14 +122,21 @@ Never change an approved decision, the backlog or an ADR without explicit approv
 **Backend** (verified in T02 with SDK 9.0.321; run from `backend/`):
 
 ```
+dotnet tool restore                 # dotnet-ef 9.0.x (local tool)
 dotnet restore DentalLab.sln
 dotnet build DentalLab.sln          # warnings are errors (Directory.Build.props)
-dotnet test DentalLab.sln
+dotnet test DentalLab.sln           # PostgreSQL tests need Docker (Testcontainers only), see backend/database/README.md
 dotnet run --project src/DentalLab.Api --launch-profile https   # https://localhost:7230, GET /health
 dotnet publish src/DentalLab.Api -c Release -p:PublishProfile=IIS-win-x64
 ```
 
 - NuGet versions live only in `backend/Directory.Packages.props` (central package management).
+- **Migrations:** `dotnet ef migrations add <Name> --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Infrastructure --output-dir Persistence/Migrations`. Database commands always take the connection explicitly via `--connection`. Never call `Migrate()`/`EnsureCreated()` in application code (an architecture test enforces this).
+- **Persistence conventions:**
+  - Tables go in their module schema (`DbSchemas`), with configurations in the module folder of Infrastructure.
+  - Concurrency: a `uint Version` property with `IsRowVersion()`, which maps to `xmin`.
+  - UTC `DateTime` maps to `timestamptz`.
+  - Money: `decimal` mapped to `numeric(18,2)`.
 - New source files go in the module folder of their project.
 
 **Frontend:** none yet (T05).
@@ -163,5 +170,5 @@ dotnet publish src/DentalLab.Api -c Release -p:PublishProfile=IIS-win-x64
 | PDF library and QuestPDF licence eligibility | T19 |
 | Windows edition and server hardware | T33 |
 | Backup destination and off-site availability | T34 |
-| Docker Desktop licence | Before adopting Docker Desktop |
+| Docker Desktop licence (Docker is required for PostgreSQL integration tests) | Before adopting Docker Desktop |
 | Accounting and non-fiscal document compliance | Before production use |

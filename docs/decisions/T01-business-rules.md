@@ -1,10 +1,11 @@
 # T01 — Business Rules and Decision Log
 
 - **Task:** T01 — Finalize scope, ADRs and business rules
-- **Backlog version:** v1.3 (`docs/DentalLab_MVP_Backlog.md`)
+- **Backlog version:** v1.4 (`docs/DentalLab_MVP_Backlog.md`)
 - **Date approved:** 2026-11-29
 - **Amendment (2026-11-29, v1.2):** .NET 10 / EF Core 10 / `.slnx` became .NET 9 / EF Core 9 / `.sln` for compatibility with Visual Studio 2022 17.12.0 (D019, D021, D022, D032). No other decision changed.
 - **Amendment (2026-11-30, v1.3):** the backend and frontend became **independent applications** (`backend/` and `frontend/` in one repository), hosted as two IIS sites. Cross-origin, same-site cookie authentication uses CORS. Deployment and rollback are separate. This supersedes the combined API + SPA hosting (D019, D021, D022, D023, D026, D027, D028, D030, D032). Business rules are unchanged.
+- **Amendment (2026-11-30, v1.4, T03):** the three PostgreSQL roles became **one non-superuser application user** (D029), and PostgreSQL integration tests now use **Testcontainers only** (D032). D024, D028 and D030 were aligned. Business rules and application permissions are unchanged.
 - **Clarification (2026-11-30, T02):** the development environment is Visual Studio 2022 **17.14 or later**, replacing 17.12.0. Verified environment: VS 17.14.45 + .NET SDK 9.0.321. No decision outcome changed.
 - **Related ADRs:** [0001](../adr/0001-local-lan-windows-iis-deployment.md), [0002](../adr/0002-technology-stack-and-module-layout.md), [0003](../adr/0003-security-authentication-authorization.md), [0004](../adr/0004-money-rounding-numbering-documents.md), [0005](../adr/0005-deployment-backup-and-recovery.md)
 
@@ -50,10 +51,10 @@ This log is the authoritative record of the T01 decisions. If this log and the b
 | D026 | Permissions | Approved (clarified: cross-origin) | T07, T08, all API tasks |
 | D027 | IIS application pools | Approved (amended: two pools) | T02, T19, T33 |
 | D028 | Configuration and Data Protection | Approved (amended: CORS origins, frontend runtime config) | T02, T04, T05, T06, T33, T34 |
-| D029 | PostgreSQL roles | Approved | T03, T09, T33, T34 |
+| D029 | PostgreSQL application user | Approved (amended: single user) | T03, T09, T33, T34 |
 | D030 | Deployment and manual rollback | Approved (amended: separate deployments) | T02, T03, T05, T33, T34, T35 |
 | D031 | Scheduled maintenance | Approved | T34 |
-| D032 | Development and testing | Approved (amended: .NET 9 test packages; independent app testing; partially deferred) | T02, T03, T05, T06, T35 |
+| D032 | Development and testing | Approved (amended: .NET 9 test packages; independent app testing; Testcontainers only; partially deferred) | T02, T03, T05, T06, T35 |
 
 ---
 
@@ -460,19 +461,19 @@ flowchart LR
     - After a restore onto another machine, users may need to log in again. This is acceptable.
 - **Affected tasks:** T02, T04, T05, T06, T33, T34 (see ADR 0003, ADR 0005)
 
-### D029 — PostgreSQL roles
-- **Status:** Approved
-- **Decision:** Three roles:
-
-| Role | Purpose |
-|---|---|
-| `dentallab_migrator` | Owns and modifies the schema; used only to run migrations |
-| `dentallab_runtime` | Data access for the application (DML); can't run DDL. May only INSERT and SELECT audit records; can't UPDATE, DELETE or TRUNCATE them |
-| `dentallab_backup` | Read access needed for `pg_dump` |
-
+### D029 — PostgreSQL application user
+- **Status:** Approved (amended 2026-11-30, T03: one application user replaces the three roles)
+- **Decision:** One dedicated PostgreSQL user `dentallab`, **not a superuser**, owns the database `dentallab`.
+  - The same user runs the application, the explicit migrations (bundle) and the backups (`pg_dump`).
+  - There is a single connection string, `ConnectionStrings:DentalLab`.
 - **Rules:**
-  - PostgreSQL listens on localhost only. The superuser is used only for installation.
-  - Keep the implementation proportional: grants are written as plain SQL in a migration or setup script.
+  - PostgreSQL listens on localhost only. The superuser is used only once, to run `backend/database/init-database.sql`.
+  - The password is configurable and set interactively (`\password`); it's stored only in user-secrets (development) or the protected secrets file (production).
+  - The migrations history lives in its own `migrations` schema.
+  - **Accepted trade-off:** the application user can change the schema and any data in its own database.
+    - The original runtime-role restriction on audit tables (INSERT and SELECT only) no longer exists at the database level.
+    - Audit protection is application-level (no edit or delete endpoints). Any database-level guard, such as a trigger, is decided in T09.
+  - **Superseded:** the migrator, runtime and backup role separation (original T01 decision).
 - **Affected tasks:** T03, T09, T33, T34
 
 ### D030 — Deployment and manual rollback
@@ -484,7 +485,7 @@ flowchart LR
 ```mermaid
 flowchart TD
     S1["1. Stop API app pool<br/>confirm writes stopped"] --> S2["2. pg_dump pre-deploy backup<br/>preliminary check: pg_restore --list"]
-    S2 --> S3["3. Run migrations explicitly<br/>migration bundle, migrator role"]
+    S2 --> S3["3. Run migrations explicitly<br/>migration bundle, application user"]
     S3 --> S4["4. Deploy backend package into API directory"]
     S4 --> S5["5. Start API app pool"]
     S5 --> S6["6. Verify /health/ready"]
@@ -529,17 +530,22 @@ flowchart TD
 
 ### D032 — Development and testing
 - **Status:** Approved (partially deferred)
-- **Decision:** Docker and Testcontainers are allowed in development and integration testing. Integration tests use real PostgreSQL. EF Core InMemory is never a substitute for database integration tests. A documented alternative uses a native PostgreSQL instance through a configurable connection string.
+- **Decision:** PostgreSQL integration tests use **Testcontainers only**: real PostgreSQL 17 in a disposable container (amended 2026-11-30, T03; the native fallback was removed). EF Core InMemory and SQLite are never substitutes. The development database is native PostgreSQL. Docker is required only to run the integration tests.
 - **Rules:**
   - Production never requires Docker.
   - Test packages (test host, Testcontainers and the architecture-test library) must be stable versions compatible with `net9.0`.
   - Tests must run both from Visual Studio 2022 (17.14 or later) and from the `dotnet` CLI.
+  - **Test database setup (T03):**
+    - One shared PostgreSQL 17 container per test run, created and removed automatically.
+    - Each test class gets its own database, migrated with the real migrations, and connects as a non-superuser application user.
+    - No credentials or configuration are needed, and the developer's PostgreSQL is never contacted (enforced by an architecture test).
+    - Without Docker the tests fail with an explanation; they're never skipped.
   - **Independent testing:** backend tests don't need Node.js or the frontend. Frontend tests (Vitest) mock the API and don't need the backend. E2E (Playwright) runs against both deployed sites.
   - **Local development** mirrors production's cross-origin, same-site setup:
     - The API runs on `https://localhost:<port>` and the Vite dev server on `https://localhost:5173`, both using the ASP.NET Core development certificate.
     - CORS allows the dev origin.
     - There's no dev proxy that hides the cross-origin behavior. The details are finalized in T05 and T06.
-- **Deferred → before adopting Docker Desktop:** verify that the Docker Desktop licence terms apply to the developer or organization.
+- **Deferred → before adopting Docker Desktop:** verify that the Docker Desktop licence terms apply to the developer or organization. Until Docker is available, the PostgreSQL integration tests can't run.
 - **Affected tasks:** T02, T03, T05, T35
 
 ---
@@ -584,7 +590,7 @@ The client sends an idempotency key, which is stored with the result. A repeat r
 | Physical server hardware (D022) | T33 | T33 | T02–T32 |
 | Physical backup destination (D024) | T34 | T34 | T02–T33 |
 | Off-site backup availability (D024) | T34 | T34 | T02–T33 |
-| Docker Desktop licence verification (D032) | Before adopting Docker Desktop | Use of Docker Desktop; the native PostgreSQL alternative remains available | T02 and onward |
+| Docker Desktop licence verification (D032) | Before adopting Docker Desktop | **Running the PostgreSQL integration tests** (Testcontainers only) | Development, build, unit and architecture tests |
 | Accounting and non-fiscal document compliance (D008) | Before production use | Production go-live (T35 UAT) | All development tasks |
 | Upgrade from .NET 9 (out of support since 2026-11-10) to a supported LTS release (D019) | Recommended as soon as practical, ideally before production; a separate approved change | Nothing (accepted risk) | All tasks |
 

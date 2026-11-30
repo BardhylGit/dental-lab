@@ -16,10 +16,16 @@ public sealed class DataRootConfigurationTests : IDisposable
     [Fact]
     public async Task ExternalSecretsFileUnderDataRootIsLoaded()
     {
+        // The production connection string comes only from the external secrets file (D028).
         var configDirectory = Directory.CreateDirectory(Path.Combine(_tempDataRoot, "config"));
         await File.WriteAllTextAsync(
             Path.Combine(configDirectory.FullName, DataRootConfiguration.SecretsFileName),
-            """{ "T02Probe": "loaded-from-external-file" }""");
+            $$"""
+            {
+              "T02Probe": "loaded-from-external-file",
+              "ConnectionStrings": { "DentalLab": "{{TestApiFactory.UnusedConnectionString}}" }
+            }
+            """);
 
         await using var baseFactory = new WebApplicationFactory<Program>();
         var factory = baseFactory.WithWebHostBuilder(builder => builder
@@ -29,6 +35,7 @@ public sealed class DataRootConfigurationTests : IDisposable
         var configuration = factory.Services.GetRequiredService<IConfiguration>();
 
         Assert.Equal("loaded-from-external-file", configuration["T02Probe"]);
+        Assert.Equal(TestApiFactory.UnusedConnectionString, configuration.GetConnectionString(DatabaseConfiguration.ConnectionStringName));
     }
 
     [Fact]

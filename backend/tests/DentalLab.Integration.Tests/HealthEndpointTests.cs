@@ -1,16 +1,12 @@
 using System.Net;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace DentalLab.Integration.Tests;
 
-public sealed class HealthEndpointTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class HealthEndpointTests : IDisposable
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly TestApiFactory _factory = new();
 
-    public HealthEndpointTests(WebApplicationFactory<Program> factory)
-    {
-        _factory = factory;
-    }
+    public void Dispose() => _factory.Dispose();
 
     [Fact]
     public async Task HealthEndpointReturnsHealthyWithoutDetails()

@@ -108,15 +108,18 @@ flowchart LR
 ### Testing approach
 - **Unit tests** cover domain rules: pricing resolution, rounding, state transitions, allocation.
 - **Integration tests** run against **real PostgreSQL**: constraints, transactions, concurrency, idempotency and authorization.
-  - The default is Testcontainers (Docker) in development and CI.
-  - A documented alternative points the tests at a native PostgreSQL instance through configuration.
+  - **Testcontainers only** (amended 2026-11-30, T03): one shared, disposable PostgreSQL 17 container per test run. Docker is required to run these tests.
+  - Every test class gets its own database, migrated with the real EF Core migrations, and dropped afterwards.
+  - Tests connect as a non-superuser application user, like production. No credentials are configured, and the developer's PostgreSQL is never contacted.
+  - The API under test runs in a `Testing` environment that ignores developer user-secrets.
+  - Without Docker the database tests fail with an explanation; they're never skipped.
   - **EF Core InMemory is never used** to prove constraints or transactions.
 - **Frontend tests** use Vitest + Testing Library, with the API mocked (MSW), so they run without the backend. **E2E tests** use Playwright for the critical flows, against both IIS-deployed sites before release (T35).
 - **Local development** mirrors production's cross-origin, same-site setup:
   - The API runs on `https://localhost:<port>` with the ASP.NET Core development certificate.
   - The Vite dev server runs on `https://localhost:5173` with the same certificate, exported.
   - CORS allows the dev origin. The details are finalized in T05 and T06.
-- Docker Desktop's licence must be verified before it is adopted (D032). Production never requires Docker.
+- **Development database:** native PostgreSQL. Docker is used only to run integration tests. Docker Desktop's licence must be verified before it is adopted (D032). Production never requires Docker.
 
 ## Alternatives considered
 | Alternative | Why rejected |
@@ -131,12 +134,13 @@ flowchart LR
 | `.slnx` solution format | Preview-only in Visual Studio 2022; not supported by the originally specified 17.12.0 |
 | Frontend built into the API's `wwwroot` (the original T01 layout) | Superseded on 2026-11-30: the applications must be independently buildable and deployable |
 | Two Git repositories | Unnecessary; one repository keeps docs, contracts and both apps in step |
+| A native-PostgreSQL fallback for integration tests | Removed 2026-11-30: extra configuration, admin credentials and safety guards; Testcontainers alone gives isolated, credential-free tests |
 | EF Core InMemory for tests | Can't prove constraints or transactions |
 
 ## Consequences
 - **Positive:** low ceremony; easy cross-module transactions; a clear dependency direction; libraries that are licence-clean.
 - **Negative:** module boundaries inside a project are enforced by convention and tests, not by the compiler.
-- Integration tests need either Docker or a native PostgreSQL instance on the developer machine.
+- PostgreSQL integration tests need Docker on the developer or CI machine; without it they can't run.
 - Two toolchains: the .NET 9 SDK for `backend/`, and Node.js for `frontend/`, the latter only on developer and build machines.
 - Because API contracts cross an application boundary, contract changes must stay backward-compatible where practical (ADR 0005).
 - **Lifecycle:** the runtime is past Microsoft's end of support (see above). Security patches for .NET itself are no longer available, and an LTS upgrade is a known future task.
