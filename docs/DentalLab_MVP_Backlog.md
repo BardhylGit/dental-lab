@@ -244,6 +244,8 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 **Varësitë:** T02,T03
 
+**Statusi:** Përfunduar (2026-11-30).
+
 ### Objektivi dhe implementimi
 
 - ProblemDetails, validation, exception mapping, OpenAPI, pagination, correlation ID, Serilog me redaction (password, cookie, token, connection string, referencë pacienti).
@@ -256,19 +258,19 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Acceptance criteria dhe testet
 
-- [ ] Teste për gabime dhe pagination.
+- [x] Teste për gabime dhe pagination (ProblemDetails me `code` dhe `correlationId` për 400/401/403/404/405/409/500, validim FluentValidation, JSON i pavlefshëm, 409 concurrency; faqosje me kufij).
 
-- [ ] Stack trace nuk ekspozohet.
+- [x] Stack trace nuk ekspozohet (as mesazhi i exception-it; verifikuar në Testing dhe Production).
 
-- [ ] Kontrata dokumentohet.
+- [x] Kontrata dokumentohet (OpenAPI 3 në `/openapi/v1.json` jashtë Production, me përgjigjet standarde 400/500 ProblemDetails; kodet e gabimeve në `ErrorCodes`).
 
-- [ ] Test për konvertimin Europe/Tirane në Windows.
+- [x] Test për konvertimin Europe/Tirane në Windows (`BusinessCalendar`: kufijtë e ditës, DST 2026, ndryshimi i vitit; fallback te id-ja Windows kur .NET punon pa ICU, i verifikuar në modalitetin NLS).
 
-- [ ] Teste CORS: origjina e lejuar merr header-at me credentials; origjina e palejuar refuzohet; preflight funksionon.
+- [x] Teste CORS: origjina e lejuar merr header-at me credentials; origjina e palejuar refuzohet; preflight funksionon; rregullat e konfigurimit (wildcard, Production bosh/HTTP) testohen.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (0 warnings, 0 errors; pas rishikimit final 136 teste kaluan dy herë radhazi: 17 architecture, 9 domain, 10 application, 100 integration).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

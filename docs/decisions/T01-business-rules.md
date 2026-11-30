@@ -334,6 +334,7 @@ flowchart LR
     - Upgrading to a supported LTS release (currently .NET 10) is recommended as soon as practical, ideally before production use. That upgrade is a separate, approved change.
   - Before adding any dependency, state its purpose and licence.
   - **Prohibited:** MediatR, AutoMapper, generic repositories, message brokers, unnecessary frameworks.
+  - **Added in T04 (approved by the product owner, 2026-11-30):** FluentValidation for request validation (Apache-2.0).
 - **Affected tasks:** all (see ADR 0002)
 
 ### D020 — PDF library

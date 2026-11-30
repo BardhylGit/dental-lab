@@ -1,0 +1,42 @@
+namespace DentalLab.Api.ErrorHandling;
+
+/// <summary>
+/// Stable, machine-readable error codes returned in every ProblemDetails response as the
+/// <c>code</c> extension. Clients branch on these, never on titles or messages.
+/// Feature tasks may add more specific codes; existing codes never change meaning.
+/// </summary>
+public static class ErrorCodes
+{
+    public const string BadRequest = "bad_request";
+    public const string ValidationFailed = "validation_failed";
+    public const string Unauthorized = "unauthorized";
+    public const string Forbidden = "forbidden";
+    public const string NotFound = "not_found";
+    public const string MethodNotAllowed = "method_not_allowed";
+    public const string Conflict = "conflict";
+    public const string ConcurrencyConflict = "concurrency_conflict";
+    public const string PayloadTooLarge = "payload_too_large";
+    public const string UnsupportedMediaType = "unsupported_media_type";
+    public const string TooManyRequests = "too_many_requests";
+    public const string InternalError = "internal_error";
+    public const string ServiceUnavailable = "service_unavailable";
+    public const string Error = "error";
+
+    /// <summary>The default code for an HTTP status when no more specific code was set.</summary>
+    public static string ForStatus(int? status, bool isValidationProblem) => status switch
+    {
+        400 when isValidationProblem => ValidationFailed,
+        400 => BadRequest,
+        401 => Unauthorized,
+        403 => Forbidden,
+        404 => NotFound,
+        405 => MethodNotAllowed,
+        409 => Conflict,
+        413 => PayloadTooLarge,
+        415 => UnsupportedMediaType,
+        429 => TooManyRequests,
+        503 => ServiceUnavailable,
+        >= 500 => InternalError,
+        _ => Error,
+    };
+}

@@ -45,7 +45,10 @@ dotnet run --project src/DentalLab.Api --launch-profile https
 dotnet publish src/DentalLab.Api -c Release -p:PublishProfile=IIS-win-x64
 ```
 
-- `dotnet run` listens on `https://localhost:7230` and `http://localhost:5230`. Health check: `GET /health` returns `Healthy`.
+- `dotnet run` listens on `https://localhost:7230` and `http://localhost:5230`.
+  - `GET /health` (liveness) returns `Healthy` without touching PostgreSQL.
+  - `GET /health/ready` (readiness) returns `Healthy`, or 503 `Unhealthy` when PostgreSQL can't be reached.
+  - The OpenAPI document is at `/openapi/v1.json` (not in Production).
 - The publish output (`src/DentalLab.Api/bin/Release/net9.0/win-x64/publish/`) is framework-dependent `win-x64` with an in-process `web.config` for IIS. The server needs the ASP.NET Core .NET 9 Hosting Bundle.
 
 ## Configuration
@@ -60,6 +63,9 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 | `dotnet user-secrets` | Secrets during development, for example `dotnet user-secrets set "Key" "value" --project src/DentalLab.Api` |
 | Environment variables | For example `Storage__DataRoot` on the IIS application pool |
 | `ConnectionStrings:DentalLab` | **Required.** The application user's connection string, from user-secrets (Development) or the secrets file (production); never in committed files |
+| `Cors:AllowedOrigins` | Trusted frontend origins (`scheme://host[:port]`). Wildcards are rejected everywhere; Production requires at least one HTTPS origin, set in the external configuration file. Development allows `https://localhost:5173` |
+| `Serilog:MinimumLevel` | Log levels |
+| `LogFile:Enabled` | `true` in Production: JSON log files in `{DataRoot}/logs`, a new file daily or at 50 MB, the latest 31 files kept (at most about 1.5 GB) |
 | `{DataRoot}/config/appsettings.Secrets.json` | Production secrets file; optional, outside Git and the webroot, NTFS-protected |
 
 **Data root (`Storage:DataRoot`):** the folder for persistent data (secrets file, Data Protection keys, files, logs), kept outside the deployment directory.

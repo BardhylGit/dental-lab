@@ -44,14 +44,19 @@ Never change an approved decision, the backlog or an ADR without explicit approv
 - Use stable versions compatible with .NET 9 (Microsoft packages on 9.0.x). For every new dependency, state its purpose and licence.
 
 ## Conventions
-- REST under `/api`, OpenAPI, ProblemDetails with stable error codes.
-  - Standard 400/401/403/404/409.
-  - Never expose stack traces.
-- Server-side validation, pagination and filtering. Use cancellation tokens.
-- Timestamps are UTC (`timestamptz`). Business dates use **Europe/Tirane** (`date`).
+- REST under `/api`: controllers with `[ApiController]` and `[Route("api/...")]`. OpenAPI document at `/openapi/v1.json` outside Production.
+- **Errors** are always ProblemDetails (`application/problem+json`) with a stable `code` (`ErrorCodes`) and the request's `correlationId`.
+  - Standard 400/401/403/404/409; unknown routes return 404 ProblemDetails.
+  - Return MVC results (`NotFound()`, `Conflict()`...); unhandled exceptions become 500 `internal_error`, and `DbUpdateConcurrencyException` becomes 409 `concurrency_conflict`.
+  - Never expose stack traces or exception messages.
+- **Validation:** FluentValidation validators (in Application, discovered automatically) run on action arguments. Failures return 400 `validation_failed` with `errors` keyed by JSON field name.
+- **Pagination:** `[FromQuery] PageRequest paging` (don't name the parameter `page`), returning `PagedResult<T>`; page size 1–100, default 20. Filtering is server-side. Use cancellation tokens.
+- **Correlation:** every request has `X-Correlation-ID` (accepted from the caller if it's a safe token, otherwise generated), present in responses, ProblemDetails and every log event.
+- **Health:** `/health` is liveness and never touches PostgreSQL; `/health/ready` checks PostgreSQL connectivity only (no create/migrate).
+- Timestamps are UTC (`timestamptz`). Business dates use **Europe/Tirane** (`date`) via `BusinessCalendar` and an injected `TimeProvider`; it falls back to the equivalent Windows zone id when .NET runs without ICU. Never use local-time APIs (`DateTime.Now`, `TimeZoneInfo.Local`...); an architecture test enforces this.
 - **Language:** code, database identifiers, API contracts, technical docs and ADRs are in English. The UI (through react-i18next) and the PDFs are in Albanian. The backlog stays in Albanian.
 - No hard-coded paths or drive letters. Every persistent path comes from configuration.
-- Never log secrets, passwords, cookies, tokens or patient references.
+- **Logging:** Serilog, structured. Never log secrets, passwords, cookies, tokens, request bodies, headers, query strings or patient references; properties with sensitive names are masked automatically (also inside structured values), but don't rely on that. Exceptions are logged with their full message and stack trace, so never put secrets or patient data into exception messages. Use `[LoggerMessage]` source-generated log methods.
 
 ## Financial integrity (non-negotiable)
 - **Money and currency:**

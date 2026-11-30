@@ -17,6 +17,7 @@ A small team builds a minimalist, maintainable system for one laboratory. The de
 | Database | PostgreSQL (native Windows Service in production) | PostgreSQL |
 | Identity | ASP.NET Core Identity (cookie authentication) | MIT |
 | Logging | Serilog (with redaction) | Apache-2.0 |
+| Validation | FluentValidation (validators in Application, applied by an MVC action filter); added in T04 | Apache-2.0 |
 | Frontend | React, TypeScript, Vite: an independent application with its own `package.json`; Node.js is needed only to develop and build it (version pinned in T05), never on the server | MIT |
 | UI kit | Ant Design | MIT |
 | Server state | TanStack Query | MIT |

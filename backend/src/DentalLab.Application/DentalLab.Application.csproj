@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Application: use-case services, DTOs, explicit mapping and ports. Depends only on Domain. -->
+  <!-- Application: use-case services, DTOs, explicit mapping, validators and ports. Depends only on Domain. -->
+
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\DentalLab.Domain\DentalLab.Domain.csproj" />

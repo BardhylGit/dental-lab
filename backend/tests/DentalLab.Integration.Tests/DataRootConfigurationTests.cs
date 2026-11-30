@@ -23,7 +23,8 @@ public sealed class DataRootConfigurationTests : IDisposable
             $$"""
             {
               "T02Probe": "loaded-from-external-file",
-              "ConnectionStrings": { "DentalLab": "{{TestApiFactory.UnusedConnectionString}}" }
+              "ConnectionStrings": { "DentalLab": "{{TestApiFactory.UnusedConnectionString}}" },
+              "Cors": { "AllowedOrigins": [ "{{TestApiFactory.TrustedOrigin}}" ] }
             }
             """);
 

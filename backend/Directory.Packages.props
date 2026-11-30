@@ -17,6 +17,18 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.23" />
   </ItemGroup>
 
+  <ItemGroup Label="API">
+    <!-- OpenAPI document generation built into ASP.NET Core 9 (MIT). -->
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="9.0.23" />
+    <!-- Readiness check that the DbContext can connect; never creates or migrates (MIT). -->
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="9.0.23" />
+    <!-- Structured logging; the 9.x line matches .NET 9 and includes the console and file sinks (Apache-2.0). -->
+    <PackageVersion Include="Serilog.AspNetCore" Version="9.0.0" />
+    <!-- Request validation (Apache-2.0); approved for T04. -->
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
+    <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Testing">
     <!-- Disposable PostgreSQL in Docker for integration tests (MIT). -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
