@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Infrastructure: persistence, Identity, file store, PDF (added by later tasks). Implements Application ports. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\DentalLab.Application\DentalLab.Application.csproj" />
+    <ProjectReference Include="..\DentalLab.Domain\DentalLab.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

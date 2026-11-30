@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Architecture tests: layer dependency direction and backend/frontend independence. No extra packages. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DentalLab.Domain\DentalLab.Domain.csproj" />
+    <ProjectReference Include="..\..\src\DentalLab.Application\DentalLab.Application.csproj" />
+    <ProjectReference Include="..\..\src\DentalLab.Infrastructure\DentalLab.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\DentalLab.Api\DentalLab.Api.csproj" />
+  </ItemGroup>
+
+</Project>

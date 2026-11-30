@@ -25,11 +25,15 @@ A small team builds a minimalist, maintainable system for one laboratory. The de
 | PDF | **Deferred to T19**: QuestPDF if licence-eligible, otherwise PDFsharp + MigraDoc (MIT) | — |
 
 - Versions are the latest stable releases **compatible with .NET 9**, pinned when each project is created (T02, T03, T05). Microsoft packages (ASP.NET Core, EF Core, EF tools, test host) use the 9.0.x line. Central package management is used for .NET.
-- **Development environment:** Visual Studio Community 2022 17.12.0 with the .NET 9 SDK (9.0.1xx feature band, the band that matches VS 17.12). The command-line `dotnet` CLI must also build and test the solution.
+- **Development environment:** Visual Studio 2022 **17.14 or later** within the VS 2022 line, with the .NET 9 SDK. The command-line `dotnet` CLI must also build and test the solution.
+  - **Verified environment (T02, 2026-11-30):** Visual Studio Community 2022 17.14.45 and .NET SDK 9.0.321 (9.0.3xx feature band, which requires VS 17.14 or later), with ASP.NET Core runtime 9.0.23.
+  - **SDK policy:** `backend/global.json` sets `9.0.100` with `rollForward: latestFeature`. Any installed 9.0 SDK at or above 9.0.100 is used (the highest available), prereleases are excluded, and a .NET 10 SDK is never picked.
+  - Prefer the latest 9.0.3xx SDK; older 9.0.1xx and 9.0.2xx SDKs also work with VS 17.14.
+  - Amended 2026-11-30: this replaces the earlier 17.12.0 requirement.
 
 ### .NET 9 support lifecycle (accepted risk)
 - .NET 9 is a **Standard Term Support (STS)** release, **not LTS**. Under Microsoft's 24-month STS policy, its support **ended on 2026-11-10**. That date is before this amendment, so the runtime no longer receives security fixes or servicing updates.
-- The product owner explicitly accepted this risk on 2026-11-29 to keep compatibility with Visual Studio 2022 17.12.0.
+- The product owner explicitly accepted this risk on 2026-11-29 to stay within Visual Studio 2022, which was then 17.12.0 and is now 17.14 or later.
 - **Mitigations:**
   - Use the **last released 9.0.x patch** of the SDK, runtime and Hosting Bundle, not the original 9.0.0/9.0.100.
   - Exposure is limited to the lab LAN with no internet-facing endpoint (ADR 0001), together with the hardening in T32.
@@ -39,7 +43,7 @@ A small team builds a minimalist, maintainable system for one laboratory. The de
 - PDF rendering sits behind a simple `IPdfRenderer` interface. No PDF library is installed before T19.
 
 ### Repository and solution layout
-**One Git repository holds two independent applications.** The backend uses the traditional `.sln` format, because Visual Studio 2022 17.12.0 can't open or build `.slnx` reliably.
+**One Git repository holds two independent applications.** The backend uses the traditional `.sln` format. It is fully supported by every Visual Studio 2022 version and the `dotnet` CLI, while `.slnx` support in Visual Studio 2022 is preview-only.
 ```
 CLAUDE.md                        project instructions (root)
 docs/                            backlog, ADRs, decisions (shared)
@@ -122,9 +126,9 @@ flowchart LR
 | MediatR / CQRS pipeline | Not needed; commercial licence since 2025 |
 | AutoMapper | Hidden mapping errors; commercial licence since 2025 |
 | Node/NestJS or Django | Weaker decimal ergonomics, or a mismatch with the chosen .NET baseline |
-| .NET 10 LTS (the original T01 decision) | Superseded by the product owner on 2026-11-29: it isn't supported by the chosen IDE (Visual Studio 2022 17.12.0). It remains the recommended upgrade target |
+| .NET 10 LTS (the original T01 decision) | Superseded by the product owner on 2026-11-29: it isn't supported by the chosen IDE line (Visual Studio 2022). It remains the recommended upgrade target |
 | .NET 8 LTS | Its support also ended on 2026-11-10, so it offers no lifecycle advantage over .NET 9 |
-| `.slnx` solution format | Not supported by Visual Studio 2022 17.12.0 |
+| `.slnx` solution format | Preview-only in Visual Studio 2022; not supported by the originally specified 17.12.0 |
 | Frontend built into the API's `wwwroot` (the original T01 layout) | Superseded on 2026-11-30: the applications must be independently buildable and deployable |
 | Two Git repositories | Unnecessary; one repository keeps docs, contracts and both apps in step |
 | EF Core InMemory for tests | Can't prove constraints or transactions |

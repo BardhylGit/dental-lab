@@ -55,11 +55,14 @@ flowchart TD
 
 ### API compatibility between independently deployed applications
 - **Backend changes** stay backward-compatible with the currently deployed frontend where practical: add fields and endpoints, and don't remove or rename them in the same release.
+- **Backward-compatible changes** of either application may be deployed **independently**, at any normal deployment time.
 - **Breaking API changes:**
   - When one is unavoidable, the release notes say so.
-  - Both applications are deployed in the same maintenance window, **backend first, then frontend**.
+  - They require a **coordinated deployment of both applications during a maintenance window**: **backend first, then frontend**.
   - Rollback goes in reverse order: frontend, then backend.
 - **Release notes** of each application record the compatible version of the other.
+- Rollback stays manual.
+- There is **no mandatory API versioning** and no compatibility infrastructure. Compatibility is managed by the rules above and the release notes.
 - **Frontend-only release:** no backend action is needed. **Backend-only release:** deploy it alone if it's compatible with the deployed frontend.
 
 ### Manual rollback and recovery

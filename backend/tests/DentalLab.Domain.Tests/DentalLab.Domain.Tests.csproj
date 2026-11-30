@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Unit tests for domain rules (pricing, rounding, state transitions...). Tests arrive with the domain code. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DentalLab.Domain\DentalLab.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

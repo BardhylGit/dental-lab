@@ -10,7 +10,7 @@ Versioni 1.3 \| GitHub Issues / Claude Code \| Zhvillim nga zero
 
 **Vendimet e miratuara në T01:**
 
-- **Stack:** .NET 9 (`net9.0`, STS), ASP.NET Core 9 Web API, EF Core 9, PostgreSQL me Npgsql EF Core provider 9.x, EF Core tools 9.x, ASP.NET Core Identity, Serilog; React/TypeScript/Vite, Ant Design, TanStack Query, React Hook Form/Zod, react-i18next. Një repository me dy aplikacione të pavarura: `backend/` (modular monolith me katër projekte `DentalLab.Domain/Application/Infrastructure/Api` në `backend/DentalLab.sln`, me një DbContext, vetëm REST API) dhe `frontend/` (React SPA me `package.json`, dev server dhe build të vetin; Node.js vetëm për zhvillim/build). Ambienti i zhvillimit: Visual Studio Community 2022 17.12.0 me .NET 9 SDK. Libraria PDF vendoset në T19 (QuestPDF nëse licenca lejon, përndryshe PDFsharp/MigraDoc).
+- **Stack:** .NET 9 (`net9.0`, STS), ASP.NET Core 9 Web API, EF Core 9, PostgreSQL me Npgsql EF Core provider 9.x, EF Core tools 9.x, ASP.NET Core Identity, Serilog; React/TypeScript/Vite, Ant Design, TanStack Query, React Hook Form/Zod, react-i18next. Një repository me dy aplikacione të pavarura: `backend/` (modular monolith me katër projekte `DentalLab.Domain/Application/Infrastructure/Api` në `backend/DentalLab.sln`, me një DbContext, vetëm REST API) dhe `frontend/` (React SPA me `package.json`, dev server dhe build të vetin; Node.js vetëm për zhvillim/build). Ambienti i zhvillimit: Visual Studio 2022 17.14 ose më i ri (linja VS 2022) me .NET 9 SDK; i verifikuar me VS 17.14.45 dhe SDK 9.0.321. Libraria PDF vendoset në T19 (QuestPDF nëse licenca lejon, përndryshe PDFsharp/MigraDoc).
 - **Prodhimi:**
   - Windows me dy site IIS të pavarura në të njëjtin server:
     - frontend si static files me SPA fallback përmes IIS URL Rewrite (p.sh. `https://dentallab.lan`);
@@ -169,9 +169,11 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 **Varësitë:** T01
 
+**Statusi:** Përfunduar (2026-11-30).
+
 ### Objektivi dhe implementimi
 
-- Krijo `backend/DentalLab.sln` (format tradicional, i përputhshëm me Visual Studio 2022 17.12.0), projektet `backend/src/` Domain/Application/Infrastructure/Api me target `net9.0` me folder-a modulesh, dhe projektet e testeve në `backend/tests/` (Domain, Application, Integration, Architecture).
+- Krijo `backend/DentalLab.sln` (format tradicional, i përputhshëm me Visual Studio 2022 17.14+ dhe `dotnet` CLI), projektet `backend/src/` Domain/Application/Infrastructure/Api me target `net9.0` me folder-a modulesh, dhe projektet e testeve në `backend/tests/` (Domain, Application, Integration, Architecture).
 - Backend-i është vetëm REST API: pa static files të frontend-it në `wwwroot`, pa SPA fallback; build/test/publish pa Node.js dhe pa frontend.
 - Konfigurim nullable, analyzers, central package management, .gitignore, editorconfig, README.
 - Health endpoint pa të dhëna sensitive.
@@ -184,17 +186,19 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Acceptance criteria dhe testet
 
-- [ ] Build dhe test nga clone i pastër me .NET 9 SDK, si me `dotnet` CLI ashtu edhe në Visual Studio 2022 17.12.0.
+- [x] Build dhe test nga clone i pastër me .NET 9 SDK përmes `dotnet` CLI (SDK 9.0.321: 0 warnings, 0 errors; 22 teste kaluan).
 
-- [ ] Dependency direction verifikohet me architecture tests.
+- [x] Build dhe test në Visual Studio 2022 17.14.45: build i suksesshëm dhe 22 teste kaluan (verifikuar manualisht nga product owner-i më 2026-11-30).
 
-- [ ] Health endpoint përgjigjet.
+- [x] Dependency direction verifikohet me architecture tests (13 teste; kontroll negativ: referenca e ndaluar në Domain dështon testin).
 
-- [ ] Asnjë secret në repo; publish prodhon output me `web.config` in-process, pa skedarë frontend-i.
+- [x] Health endpoint përgjigjet (`GET /health` → 200 `Healthy`, në test dhe me `dotnet run`).
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Asnjë secret në repo; publish prodhon output me `web.config` in-process, pa skedarë frontend-i (publish u ekzekutua pa Node.js në PATH).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 
@@ -1181,7 +1185,10 @@ flowchart LR
   - Ndalo dhe raporto në çdo gabim; pa rollback automatik.
 - Ruaj paketën aktuale dhe të mëparshme për secilin aplikacion dhe backup-in para deployment-it të backend-it.
 - **Release notes:** tregojnë nëse lejohet rollback vetëm i aplikacionit dhe versionin e përputhshëm të aplikacionit tjetër.
-- **Ndryshimet e API-së:** backward-compatible kur është praktike; ndryshimet thyese deploy-ohen backend → frontend dhe kthehen frontend → backend.
+- **Ndryshimet e API-së:**
+  - Ndryshimet backward-compatible mund të deploy-ohen në mënyrë të pavarur.
+  - Ndryshimet thyese kërkojnë deployment të koordinuar të të dy aplikacioneve në një dritare mirëmbajtjeje (backend → frontend; rollback manual frontend → backend).
+  - Pa versionim të detyrueshëm të API-së dhe pa infrastrukturë përputhshmërie.
 - **Dokumentimi:** instalimi, rollback-u manual i frontend-it, rollback-u manual i backend-it dhe rikuperimi manual i DB.
 - Pa Docker, Compose, Linux ose Nginx.
 
@@ -1355,3 +1362,11 @@ T07 finalizon katalogun dhe dokumenton kombinimet e nevojshme (p.sh. krijimi ose
   - D019, D021, D022, D023, D026 (sqarim), D027, D028, D030, D032; ADR 0001, 0002, 0003, 0005; CLAUDE.md.
   - T02, T04, T05, T06, T32, T33, T35 dhe §1, §7.
 - **Pa ndryshime:** rregullat e biznesit, permissions, ID-të e 35 task-eve, varësitë dhe renditja.
+- **Sqarim (D030):**
+  - Ndryshimet backward-compatible deploy-ohen në mënyrë të pavarur.
+  - Ndryshimet thyese të API-së kërkojnë deployment të koordinuar në dritare mirëmbajtjeje.
+  - Rollback-u mbetet manual; pa versionim të detyrueshëm të API-së.
+- **Sqarim (T02):**
+  - Ambienti i zhvillimit u përditësua në Visual Studio 2022 17.14 ose më i ri (në vend të 17.12.0).
+  - Ambienti i verifikuar: VS 17.14.45 dhe .NET SDK 9.0.321.
+  - T02 u përfundua.

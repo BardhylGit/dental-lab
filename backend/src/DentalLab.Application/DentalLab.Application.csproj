@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Application: use-case services, DTOs, explicit mapping and ports. Depends only on Domain. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\DentalLab.Domain\DentalLab.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

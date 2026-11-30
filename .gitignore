@@ -1,1 +1,54 @@
+# ---------------------------------------------------------------
+# Local tool settings
+# ---------------------------------------------------------------
 .claude/settings.local.json
+
+# ---------------------------------------------------------------
+# Secrets and local configuration (never commit)
+# Production secrets live outside the repository under the data root (D028).
+# ---------------------------------------------------------------
+appsettings.Secrets.json
+appsettings.*.local.json
+*.local.json
+.env
+.env.*
+secrets.json
+*.pfx
+*.key
+*.pem
+
+# ---------------------------------------------------------------
+# Backend (.NET) build output
+# ---------------------------------------------------------------
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+TestResults/
+[Tt]est[Rr]esult*/
+*.trx
+coverage*.json
+coverage*.xml
+*.coverage
+artifacts/
+publish/
+*.binlog
+
+# Local development data root (Storage:DataRoot in appsettings.Development.json)
+backend/.data/
+
+# ---------------------------------------------------------------
+# IDEs and OS files
+# ---------------------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userprefs
+*.rsuser
+*.DotSettings.user
+_ReSharper*/
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Domain: entities, value objects and domain rules.
+    Must not reference EF Core, ASP.NET Core, Npgsql or any other DentalLab project
+    (enforced by DentalLab.Architecture.Tests).
+  -->
+
+</Project>

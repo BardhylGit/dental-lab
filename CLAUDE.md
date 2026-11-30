@@ -37,7 +37,7 @@ Never change an approved decision, the backlog or an ADR without explicit approv
 
 ## Stack
 - **Backend:** .NET 9 (target `net9.0`), ASP.NET Core 9 Web API (controllers), EF Core 9 + Npgsql EF Core provider 9.x, EF Core tools 9.x, PostgreSQL, ASP.NET Core Identity, Serilog.
-- **Dev environment:** Visual Studio Community 2022 17.12.0 + .NET 9 SDK. Use the traditional `.sln` format (not `.slnx`). Everything must also build and test with the `dotnet` CLI.
+- **Dev environment:** Visual Studio 2022 **17.14 or later** (VS 2022 line) + .NET 9 SDK (verified on 2026-11-30: Visual Studio 2022 17.14.45 + .NET SDK 9.0.321). `backend/global.json` accepts any 9.0 SDK from 9.0.100 up (`latestFeature`). The 9.0.3xx SDKs need VS 17.14+. Use the traditional `.sln` format (not `.slnx`). Everything must also build and test with the `dotnet` CLI.
 - **Lifecycle risk:** .NET 9 is STS, not LTS, and has been out of Microsoft support since 2026-11-10. This is an accepted risk. Use the last released 9.0.x patch. Upgrading to a supported LTS release is recommended later as a separate, approved change. Avoid version-specific workarounds that would make that upgrade harder.
 - **Frontend:** React + TypeScript + Vite, Ant Design, TanStack Query, React Hook Form + Zod, react-i18next. Node.js is used only for frontend development and builds (version pinned in T05), never on the production server.
 - **PDF library:** **undecided until T19** (QuestPDF if licence-eligible, otherwise PDFsharp + MigraDoc). Don't install one before T19. PDF rendering sits behind `IPdfRenderer`.
@@ -104,7 +104,9 @@ Never change an approved decision, the backlog or an ADR without explicit approv
   - The backend deployment includes the pre-deploy database backup and the explicit migrations.
   - The frontend deployment has no database steps.
   - Each keeps its previous package and has its own manual rollback.
-  - API changes stay backward-compatible with the deployed frontend where practical. For breaking changes, deploy the backend first and then the frontend, and roll back in reverse order.
+  - Backward-compatible changes may be deployed independently.
+  - Breaking API changes need a coordinated deployment of both applications in a maintenance window: backend first, then frontend. Roll back manually in reverse order.
+  - There is no mandatory API versioning or compatibility infrastructure.
 - **Migrations run only in the explicit backend deployment step, never at startup.** Deployments stop on error. **There is no automatic rollback**; rollback and recovery are manual runbooks.
 - **No production dependency on Docker, Linux or Nginx.** Docker and Testcontainers are fine in dev and tests.
 - **Offline:** no CDN, remote fonts or assets, and no online licence checks at runtime.
@@ -117,7 +119,20 @@ Never change an approved decision, the backlog or an ADR without explicit approv
 - Never run destructive migrations against a real database.
 
 ## Build and test commands
-None yet. The projects are created in T02 (`backend/`) and T05 (`frontend/`). Add the verified commands here then, separately for each application.
+**Backend** (verified in T02 with SDK 9.0.321; run from `backend/`):
+
+```
+dotnet restore DentalLab.sln
+dotnet build DentalLab.sln          # warnings are errors (Directory.Build.props)
+dotnet test DentalLab.sln
+dotnet run --project src/DentalLab.Api --launch-profile https   # https://localhost:7230, GET /health
+dotnet publish src/DentalLab.Api -c Release -p:PublishProfile=IIS-win-x64
+```
+
+- NuGet versions live only in `backend/Directory.Packages.props` (central package management).
+- New source files go in the module folder of their project.
+
+**Frontend:** none yet (T05).
 
 ## Task workflow
 1. Read this file, the task in the backlog, the decision log, the relevant ADRs and the existing code.

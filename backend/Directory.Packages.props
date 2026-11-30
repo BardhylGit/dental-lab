@@ -1,0 +1,16 @@
+<Project>
+  <!-- Central package management: every NuGet version is declared here once. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup Label="Testing">
+    <!-- In-memory test host for the API (matches the 9.0.x ASP.NET Core runtime). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="9.0.23" />
+    <!-- Test platform host (17.14 line, aligned with Visual Studio 2022 17.14). -->
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <!-- Test framework and its Visual Studio / dotnet test adapter. -->
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>

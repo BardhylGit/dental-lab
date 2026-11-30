@@ -5,6 +5,7 @@
 - **Date approved:** 2026-11-29
 - **Amendment (2026-11-29, v1.2):** .NET 10 / EF Core 10 / `.slnx` became .NET 9 / EF Core 9 / `.sln` for compatibility with Visual Studio 2022 17.12.0 (D019, D021, D022, D032). No other decision changed.
 - **Amendment (2026-11-30, v1.3):** the backend and frontend became **independent applications** (`backend/` and `frontend/` in one repository), hosted as two IIS sites. Cross-origin, same-site cookie authentication uses CORS. Deployment and rollback are separate. This supersedes the combined API + SPA hosting (D019, D021, D022, D023, D026, D027, D028, D030, D032). Business rules are unchanged.
+- **Clarification (2026-11-30, T02):** the development environment is Visual Studio 2022 **17.14 or later**, replacing 17.12.0. Verified environment: VS 17.14.45 + .NET SDK 9.0.321. No decision outcome changed.
 - **Related ADRs:** [0001](../adr/0001-local-lan-windows-iis-deployment.md), [0002](../adr/0002-technology-stack-and-module-layout.md), [0003](../adr/0003-security-authentication-authorization.md), [0004](../adr/0004-money-rounding-numbering-documents.md), [0005](../adr/0005-deployment-backup-and-recovery.md)
 
 This log is the authoritative record of the T01 decisions. If this log and the backlog disagree, this log wins until the backlog is corrected. Changing an approved decision requires explicit approval from the product owner.
@@ -322,7 +323,7 @@ flowchart LR
 - **Decision:**
   - Backend: **.NET 9** (target `net9.0`), ASP.NET Core 9 Web API, **EF Core 9**, PostgreSQL with the Npgsql EF Core provider 9.x, EF Core tools 9.x (migrations and migration bundle), ASP.NET Core Identity, Serilog.
   - Frontend: React, TypeScript, Vite, Ant Design, TanStack Query, React Hook Form, Zod, react-i18next. An **independent application** with its own `package.json`, dev server and production build. Node.js is used only for frontend development and builds (version pinned in T05), never on the production server.
-  - Development environment: Visual Studio Community 2022 17.12.0 with the .NET 9 SDK for the backend.
+  - Development environment: Visual Studio 2022 **17.14 or later** with the .NET 9 SDK for the backend (verified on 2026-11-30: Visual Studio 2022 17.14.45 + .NET SDK 9.0.321). `backend/global.json` accepts any 9.0 SDK at or above 9.0.100.
   - The backend exposes **REST APIs only** and never serves the frontend.
 - **Rules:**
   - Use stable versions compatible with .NET 9, pinned when each project is created (T02, T03, T05). Microsoft packages use the 9.0.x line.
@@ -352,7 +353,7 @@ flowchart LR
   - `backend/`: `DentalLab.sln`, `src/DentalLab.Domain`, `src/DentalLab.Application`, `src/DentalLab.Infrastructure`, `src/DentalLab.Api`, `tests/`.
   - `frontend/`: the React + TypeScript + Vite application.
   - `docs/` and `CLAUDE.md` stay at the root.
-- **Decision (backend):** A modular monolith in four projects (`DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`), with module folders and namespaces inside each. The solution file is **`DentalLab.sln`** (traditional format, compatible with Visual Studio 2022 17.12.0; amended from `.slnx` on 2026-11-29).
+- **Decision (backend):** A modular monolith in four projects (`DentalLab.Domain`, `DentalLab.Application`, `DentalLab.Infrastructure`, `DentalLab.Api`), with module folders and namespaces inside each. The solution file is **`DentalLab.sln`** (traditional format, fully supported by Visual Studio 2022 and the `dotnet` CLI; amended from `.slnx` on 2026-11-29).
 - **Rules:**
   - One shared DbContext.
   - Dependencies point one way: Api → Application/Infrastructure, Infrastructure → Application → Domain. Domain has no dependency on EF Core or HTTP.
@@ -501,7 +502,10 @@ flowchart TD
   - **Not used:** blue-green deployment, automated release switching, release-management infrastructure, cross-application deployment orchestration.
   - **API compatibility:**
     - Backend changes stay backward-compatible with the deployed frontend where practical.
-    - A breaking change is announced in the release notes and deployed backend first, then frontend, with rollback in reverse order.
+    - **Backward-compatible changes** of either application may be deployed independently.
+    - **Breaking API changes** require a **coordinated deployment of both applications in a maintenance window**. They are announced in the release notes and deployed backend first, then frontend, with rollback in reverse order.
+    - Rollback remains manual.
+    - **No mandatory API versioning** and no compatibility infrastructure (version negotiation, compatibility gateways or similar).
     - Each release note records the compatible version of the other application.
   - Manual rollback is available separately for the frontend (previous package, no database action) and for the backend (app-only, or database recovery).
   - **If `robocopy /MIR` is used:**
@@ -529,7 +533,7 @@ flowchart TD
 - **Rules:**
   - Production never requires Docker.
   - Test packages (test host, Testcontainers and the architecture-test library) must be stable versions compatible with `net9.0`.
-  - Tests must run both from Visual Studio 2022 17.12.0 and from the `dotnet` CLI.
+  - Tests must run both from Visual Studio 2022 (17.14 or later) and from the `dotnet` CLI.
   - **Independent testing:** backend tests don't need Node.js or the frontend. Frontend tests (Vitest) mock the API and don't need the backend. E2E (Playwright) runs against both deployed sites.
   - **Local development** mirrors production's cross-origin, same-site setup:
     - The API runs on `https://localhost:<port>` and the Vite dev server on `https://localhost:5173`, both using the ASP.NET Core development certificate.

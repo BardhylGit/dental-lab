@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Unit tests for application services. Tests arrive with the application code. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DentalLab.Application\DentalLab.Application.csproj" />
+  </ItemGroup>
+
+</Project>

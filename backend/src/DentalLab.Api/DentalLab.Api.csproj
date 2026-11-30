@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Api: the REST API host. It serves no frontend files and has no SPA fallback;
+    building and publishing it never requires Node.js or the frontend.
+  -->
+
+  <PropertyGroup>
+    <UserSecretsId>dentallab-api-8f3c2d6e-5b1a-4c7e-9a40-2e6d1f0b7c35</UserSecretsId>
+    <AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Development settings never ship to the server. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DentalLab.Application\DentalLab.Application.csproj" />
+    <ProjectReference Include="..\DentalLab.Infrastructure\DentalLab.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

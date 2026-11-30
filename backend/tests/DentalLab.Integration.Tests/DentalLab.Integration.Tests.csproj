@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Integration tests: the API hosted in memory. From T03 on, database tests run against
+    real PostgreSQL (never EF Core InMemory).
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DentalLab.Api\DentalLab.Api.csproj" />
+  </ItemGroup>
+
+</Project>
