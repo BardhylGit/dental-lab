@@ -278,10 +278,12 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 **Varësitë:** T02,T04
 
+**Statusi:** Përfunduar (2026-12-02).
+
 ### Objektivi dhe implementimi
 
 - Aplikacion i pavarur në `frontend/`: Vite/TS me `package.json`, dev server dhe production build të vetin; versioni i Node.js fiksohet këtu (vetëm zhvillim/build).
-- Routing, Ant Design, TanStack Query, forms/Zod, layout responsive.
+- Routing, Ant Design, TanStack Query, Zod, layout responsive (React Hook Form shtyhet te T08, me formën e parë).
 - **API client:**
   - Base URL i API-së nga `config.json` në runtime, i njëjti build për çdo hostname.
   - `credentials: 'include'` për çdo kërkesë.
@@ -296,19 +298,19 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Acceptance criteria dhe testet
 
-- [ ] Build offline në runtime pa CDN.
+- [x] Build offline në runtime pa CDN (verify:dist; kontroll në Edge headless: vetëm origjina e frontend-it dhe e API-së, asnjë kërkesë e jashtme).
 
-- [ ] Build-i i frontend-it dhe testet kalojnë pa backend; output-i përmban `web.config` me rregullin URL Rewrite dhe nuk ka `config.json` me vlera prodhimi.
+- [x] Build-i i frontend-it dhe testet kalojnë pa backend; output-i përmban `web.config` me rregullin URL Rewrite dhe nuk ka `config.json` (asnjë vlerë zhvillimi në bundle).
 
-- [ ] Base URL i API-së lexohet nga `config.json` në runtime.
+- [x] Base URL i API-së lexohet nga `config.json` në runtime (validim, normalizim, HTTPS në prodhim; ekran gabimi në shqip kur mungon).
 
-- [ ] Navigimi dhe error handling testohen.
+- [x] Navigimi dhe error handling testohen (rrugët, 404, error boundary, ErrorState sipas `code`, klienti i API-së, antiforgery, retry).
 
-- [ ] Menu placeholder pa funksione të rreme.
+- [x] Menu pa funksione të rreme: vetëm hyrja funksionale Kreu; modulet shtohen kur implementohen.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (npm ci, lint, typecheck, 111 teste, build, verify:dist: të gjitha kaluan; pas rishikimit final).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 
@@ -395,6 +397,7 @@ erDiagram
 ### Objektivi dhe implementimi
 
 - Login/logout, session handling, lista user, krijim/çaktivizim/reset password, aktivizim/çaktivizim i `CanLogin`, role editor me permissions të grupuara.
+- React Hook Form (format e para) dhe vendimi për gjenerimin e klientit TypeScript nga OpenAPI (shtyrë nga T05).
 - Menu sipas aksesit.
 - Mos ruaj token në localStorage.
 

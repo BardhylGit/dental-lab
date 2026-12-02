@@ -335,6 +335,13 @@ flowchart LR
   - Before adding any dependency, state its purpose and licence.
   - **Prohibited:** MediatR, AutoMapper, generic repositories, message brokers, unnecessary frameworks.
   - **Added in T04 (approved by the product owner, 2026-11-30):** FluentValidation for request validation (Apache-2.0).
+  - **Frontend toolchain (T05, approved 2026-12-01):**
+    - Node.js 26 LTS: 26.14.0 is the verified and recommended version (`.nvmrc`). The `engines` minimum, `^22.22.2 || ^24.15.0 || >=26.0.0`, is derived from the installed packages (jsdom, React Router).
+    - TypeScript 6.0.3: TypeScript 7 is newer, but typescript-eslint doesn't support it yet.
+    - React Hook Form is deferred to T08, with the first form.
+    - Generating a TypeScript client from OpenAPI is deferred to T08, when real endpoints exist; until then the one shared error type is hand-written.
+    - The menu shows only implemented areas: no disabled or "coming soon" entries.
+    - Fonts use the system stack.
 - **Affected tasks:** all (see ADR 0002)
 
 ### D020 — PDF library

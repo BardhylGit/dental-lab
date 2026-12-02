@@ -7,7 +7,7 @@ The repository holds two independent applications:
 | Folder | Application | Status |
 |---|---|---|
 | [`backend/`](backend/README.md) | ASP.NET Core 9 REST API (four-project modular monolith) | Solution set up (T02) |
-| `frontend/` | React + TypeScript + Vite SPA | Created in T05 |
+| [`frontend/`](frontend/README.md) | React + TypeScript + Vite SPA | App shell set up (T05) |
 
 Shared documentation:
 

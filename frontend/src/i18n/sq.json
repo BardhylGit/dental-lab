@@ -1,0 +1,49 @@
+{
+  "app": {
+    "name": "DentalLab",
+    "tagline": "Menaxhimi i laboratorit dentar"
+  },
+  "nav": {
+    "home": "Kreu",
+    "toggle": "Shfaq ose fshih menunë",
+    "label": "Navigimi kryesor"
+  },
+  "home": {
+    "title": "Mirë se vini në DentalLab",
+    "description": "Modulet e laboratorit do të shfaqen në menu sapo të vihen në përdorim."
+  },
+  "common": {
+    "loading": "Duke u ngarkuar…",
+    "retry": "Provo përsëri",
+    "backHome": "Kthehu te Kreu",
+    "empty": "Nuk ka të dhëna për t'u shfaqur."
+  },
+  "notFound": {
+    "title": "Faqja nuk u gjet",
+    "description": "Adresa që kërkuat nuk ekziston ose është zhvendosur."
+  },
+  "errors": {
+    "title": "Diçka shkoi keq",
+    "generic": "Ndodhi një gabim i papritur. Provoni përsëri.",
+    "network": "Shërbimi nuk mund të kontaktohet. Kontrolloni lidhjen me rrjetin e laboratorit dhe provoni përsëri.",
+    "invalidResponse": "Shërbimi ktheu një përgjigje të papritur. Provoni përsëri.",
+    "badRequest": "Kërkesa nuk është e vlefshme.",
+    "validationFailed": "Disa të dhëna nuk janë të vlefshme. Kontrolloni fushat dhe provoni përsëri.",
+    "unauthorized": "Duhet të identifikoheni për të vazhduar.",
+    "forbidden": "Nuk keni leje për këtë veprim.",
+    "notFound": "Ajo që kërkuat nuk u gjet.",
+    "conflict": "Të dhënat janë ndryshuar ndërkohë. Rifreskoni faqen dhe provoni përsëri.",
+    "serverError": "Ndodhi një gabim në server. Provoni përsëri pas pak.",
+    "serviceUnavailable": "Shërbimi nuk është i disponueshëm për momentin. Provoni përsëri pas pak.",
+    "reference": "Kodi i referencës: {{id}}"
+  },
+  "config": {
+    "title": "Aplikacioni nuk mund të niset",
+    "description": "Konfigurimi i aplikacionit (config.json) mungon ose nuk është i vlefshëm. Ju lutemi kontaktoni administratorin e sistemit.",
+    "reasons": {
+      "missing": "Skedari config.json nuk u gjet në server.",
+      "unreadable": "Skedari config.json nuk mund të lexohet.",
+      "invalid": "Adresa e shërbimit (apiBaseUrl) në config.json nuk është e vlefshme."
+    }
+  }
+}

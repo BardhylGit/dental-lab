@@ -18,11 +18,12 @@ A small team builds a minimalist, maintainable system for one laboratory. The de
 | Identity | ASP.NET Core Identity (cookie authentication) | MIT |
 | Logging | Serilog (with redaction) | Apache-2.0 |
 | Validation | FluentValidation (validators in Application, applied by an MVC action filter); added in T04 | Apache-2.0 |
-| Frontend | React, TypeScript, Vite: an independent application with its own `package.json`; Node.js is needed only to develop and build it (version pinned in T05), never on the server | MIT |
-| UI kit | Ant Design | MIT |
+| Frontend | React 19, TypeScript 6 (strict), Vite 8, React Router 8: an independent application with its own `package.json`; Node.js is needed only to develop and build it (verified 26.14.0, Node 26 LTS; minimum supported `^22.22.2 || ^24.15.0 || >=26.0.0`), never on the server | MIT / Apache-2.0 (TypeScript) |
+| UI kit | Ant Design 6 (system font stack, Albanian locale) | MIT |
 | Server state | TanStack Query | MIT |
-| Forms and validation | React Hook Form + Zod | MIT |
-| i18n | react-i18next (Albanian only in the MVP) | MIT |
+| Forms and validation | Zod 4 (runtime config and API responses, T05); React Hook Form added with the first form (T08) | MIT |
+| i18n | react-i18next (Albanian only in the MVP; bundled, typed resources) | MIT |
+| Frontend tests | Vitest, Testing Library, jsdom, MSW (API mocking) | MIT |
 | PDF | **Deferred to T19**: QuestPDF if licence-eligible, otherwise PDFsharp + MigraDoc (MIT) | — |
 
 - Versions are the latest stable releases **compatible with .NET 9**, pinned when each project is created (T02, T03, T05). Microsoft packages (ASP.NET Core, EF Core, EF tools, test host) use the 9.0.x line. Central package management is used for .NET.

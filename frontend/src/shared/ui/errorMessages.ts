@@ -1,0 +1,55 @@
+import type { TFunction } from 'i18next';
+import { ApiError } from '../api/apiError';
+
+type ErrorMessageKey =
+  | 'errors.generic'
+  | 'errors.network'
+  | 'errors.invalidResponse'
+  | 'errors.badRequest'
+  | 'errors.validationFailed'
+  | 'errors.unauthorized'
+  | 'errors.forbidden'
+  | 'errors.notFound'
+  | 'errors.conflict'
+  | 'errors.serverError'
+  | 'errors.serviceUnavailable';
+
+// Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
+const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
+  bad_request: 'errors.badRequest',
+  validation_failed: 'errors.validationFailed',
+  unauthorized: 'errors.unauthorized',
+  forbidden: 'errors.forbidden',
+  not_found: 'errors.notFound',
+  conflict: 'errors.conflict',
+  concurrency_conflict: 'errors.conflict',
+  internal_error: 'errors.serverError',
+  service_unavailable: 'errors.serviceUnavailable',
+};
+
+/** A user-facing Albanian message for any error. Never shows server-provided text. */
+export function describeError(error: unknown, t: TFunction): string {
+  if (!(error instanceof ApiError)) {
+    return t('errors.generic');
+  }
+
+  if (error.kind === 'network') {
+    return t('errors.network');
+  }
+
+  if (error.kind === 'invalid-response') {
+    return t('errors.invalidResponse');
+  }
+
+  const key = messageByCode[error.code];
+  if (key !== undefined) {
+    return t(key);
+  }
+
+  return t(error.status !== undefined && error.status >= 500 ? 'errors.serverError' : 'errors.generic');
+}
+
+/** The correlation id to show for support, when the error has one. */
+export function correlationIdOf(error: unknown): string | undefined {
+  return error instanceof ApiError ? error.correlationId : undefined;
+}

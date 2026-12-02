@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "defaultMode": "auto",
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true,
+    "additionalDirectories": []
+  },
+  "sandbox": {
+    "enabled": false,
+    "failIfUnavailable": false
+  }
+}

@@ -1,0 +1,87 @@
+# DentalLab frontend
+
+React + TypeScript + Vite single-page application for DentalLab. It is independent of the backend: it builds and tests without the API or the .NET SDK, and talks to the API only over REST, at the address given in the runtime `config.json`.
+
+## Prerequisites
+
+- **Node.js:** needed only to develop and build; the server never runs it.
+  - **Recommended and verified:** 26.14.0 (Node 26 LTS), pinned in `.nvmrc`.
+  - **Minimum supported:** `^22.22.2 || ^24.15.0 || >=26.0.0` (`engines`, enforced by `engine-strict`). This is the strictest requirement among the installed packages (jsdom, React Router). Node 22 and 24 satisfy it from those patch levels on, but only 26.14.0 has been verified.
+- For the HTTPS dev server, the trusted ASP.NET Core development certificate, exported once (see below).
+
+## Commands
+
+Run from this `frontend/` folder:
+
+```
+npm ci                 # exact install from package-lock.json
+npm run lint           # ESLint (type-aware)
+npm run typecheck      # TypeScript strict, app and tooling configs
+npm test               # Vitest + Testing Library; the API is mocked with MSW
+npm run build          # type check, then production build into dist/
+npm run verify:dist    # checks dist/: web.config, no config.json, hashed assets, nothing external
+npm run dev            # HTTPS dev server on https://localhost:5173
+```
+
+## Development
+
+The dev server runs on **HTTPS** with the ASP.NET Core development certificate, so it is same-site with the local API (`https://localhost:7230`) exactly like production. There is no dev proxy. Export the certificate once (the `.cert/` folder is git-ignored):
+
+```
+dotnet dev-certs https --trust
+dotnet dev-certs https --export-path .cert/localhost.pem --format Pem --no-password
+```
+
+Other locations can be given with `DENTALLAB_DEV_CERT` and `DENTALLAB_DEV_CERT_KEY`.
+
+In development, `/config.json` is served from `dev/config.json` (`https://localhost:7230`). The API allows `https://localhost:5173` in its development CORS settings.
+
+## Runtime configuration
+
+The app loads `/config.json` from its own site before rendering:
+
+```json
+{ "apiBaseUrl": "https://api.dentallab.lan" }
+```
+
+- `apiBaseUrl` must be an absolute URL without credentials, query string or fragment. Production builds require `https`. It is normalized (lower-case host, default port and trailing slash removed).
+- The file holds no secrets. It is **not** part of the build: the frontend deployment copies it from `{DataRoot}/config/frontend/config.json` (ADR 0001, ADR 0005).
+- If it is missing or invalid, the app shows an Albanian error screen instead of starting.
+
+## Structure
+
+```
+src/
+  main.tsx                  entry: i18n, then startApp
+  app/                      bootstrap, providers, theme, routes, layout, TanStack Query client
+  config/runtimeConfig.ts   loads and validates config.json
+  shared/api/               fetch-based API client, ApiError, antiforgery token store
+  shared/ui/                loading, empty, error and not-found states; route error boundary
+  i18n/                     react-i18next with the Albanian resources (sq.json)
+  features/<module>/        one folder per backend module (home for now)
+  test/                     test setup and helpers
+public/web.config           IIS: SPA fallback (URL Rewrite) and cache headers
+dev/config.json             development runtime config, never in dist/
+scripts/verify-dist.mjs     production output checks
+```
+
+## Conventions
+
+- **API calls** go through `useApiClient()` inside TanStack Query hooks.
+  - Paths are relative to the API (`/api/...`); any other target is refused, so cookies and the antiforgery token are never sent elsewhere.
+  - Requests send credentials and never follow redirects (a redirect is an `unexpected_redirect` error). POST, PUT, PATCH and DELETE carry `X-XSRF-TOKEN`, fetched lazily from `GET /api/antiforgery/token` (implemented in T06) and kept in memory only.
+  - Call `resetAntiforgeryToken()` after login and logout.
+  - Errors are `ApiError` objects with `status`, `code`, `correlationId` and `errors` (by JSON field name). Show them with `ErrorState`, which chooses an Albanian message by `code`.
+- **Retries:** queries retry once, only for network errors and 502/503/504. Never for 4xx or cancellations. Mutations never retry.
+- **Tests never touch the network:** one MSW server runs for every test file (`src/test/server.ts`, started in `setup.ts`) and rejects any request without a handler. Add handlers with `server.use(...)`.
+- **Text:** every user-facing string lives in `src/i18n/sq.json`. Keys are typed, so a missing key is a compile error.
+- **Design:** Ant Design with the theme tokens in `src/app/theme.ts` and the system font stack (no font files, nothing remote).
+- **Menu:** only implemented areas appear. Modules add their entry when their UI exists.
+- No `console` output in application code (ESLint enforces this), and never log tokens or personal data.
+
+## Production output
+
+`dist/` contains `index.html`, `web.config`, `favicon.svg` and content-hashed files under `assets/`. `web.config` (needs the IIS URL Rewrite Module):
+
+- rewrites extensionless client routes to `/index.html`, but never existing files, `/assets/*` or any path with a file extension, so a missing `config.json` stays a 404;
+- sends `no-cache` by default (`index.html` and client routes are always revalidated), `no-store` for `config.json`, and caches `/assets/*` for a year as immutable.
