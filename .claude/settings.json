@@ -1,9 +1,12 @@
 {
   "permissions": {
-    "defaultMode": "auto",
     "blockReadsOutsideWorkingDirectories": true,
     "blockWritesOutsideWorkingDirectories": true,
-    "additionalDirectories": []
+    "additionalDirectories": [],
+    "deny": [
+      "Bash(git push)",
+      "Bash(git push *)"
+    ]
   },
   "sandbox": {
     "enabled": false,

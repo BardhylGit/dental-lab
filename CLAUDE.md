@@ -94,6 +94,10 @@ Never change an approved decision, the backlog or an ADR without explicit approv
   - Authentication uses the ASP.NET Core Identity cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, host-only on the API. **No JWT and no tokens in browser storage.**
   - CORS uses an explicit configurable origin allow-list with credentials, **never a wildcard**. CORS is not authorization.
   - Every API request uses `credentials: 'include'`. State-changing requests send the antiforgery token (fetched from the API) in `X-XSRF-TOKEN`.
+- **Implemented in T06:**
+  - Every POST/PUT/PATCH/DELETE controller action is antiforgery-validated automatically. Use `[IgnoreAntiforgeryToken]` only in test-only code.
+  - Authentication failures are 401/403 ProblemDetails, never redirects. Login failures are always the generic `invalid_credentials`.
+  - Identity types (`ApplicationUser`, `UserManager`, `SignInManager`) stay in Infrastructure and Api, never in Domain or Application.
 
 ## Production constraints (Windows/IIS)
 - **Two independent IIS sites on one server.** Hostnames are configurable, for example `https://dentallab.lan` and `https://api.dentallab.lan`. They must be subdomains of one private domain; IP-address access isn't supported.
@@ -193,3 +197,14 @@ npm run dev                         # https://localhost:5173 (needs the exported
 | Backup destination and off-site availability | T34 |
 | Docker Desktop licence (Docker is required for PostgreSQL integration tests) | Before adopting Docker Desktop |
 | Accounting and non-fiscal document compliance | Before production use |
+
+## Shell execution rules
+
+- Execute commands within the project working directory.
+- Store all temporary logs and intermediate files in
+  the project's `.tmp/` directory.
+- Do not explicitly use external TEMP, TMP or scratchpad paths.
+- Prefer simple shell commands over complex chained commands.
+- Avoid combining directory changes, variable assignments,
+  builds, tests and output processing into a single command.
+- Never execute git push.

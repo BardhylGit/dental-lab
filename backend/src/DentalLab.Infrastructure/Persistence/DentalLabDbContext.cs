@@ -1,3 +1,5 @@
+using DentalLab.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace DentalLab.Infrastructure.Persistence;
@@ -17,13 +19,18 @@ namespace DentalLab.Infrastructure.Persistence;
 /// <item>Money is <see cref="decimal"/> mapped to <c>numeric(18,2)</c>, never floating point (D007).</item>
 /// </list>
 /// The database schema is changed only by explicit migrations (D030), never at application startup.
+/// <para>It derives from Identity's user-only context, so ASP.NET Core Identity's user tables live in
+/// this one context (identity schema). There are no Identity role tables: the single application
+/// role per user comes in T07 (D026).</para>
 /// </remarks>
-public sealed class DentalLabDbContext(DbContextOptions<DentalLabDbContext> options) : DbContext(options)
+public sealed class DentalLabDbContext(DbContextOptions<DentalLabDbContext> options)
+    : IdentityUserContext<ApplicationUser, Guid>(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(modelBuilder);
+        ArgumentNullException.ThrowIfNull(builder);
 
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(DentalLabDbContext).Assembly);
+        base.OnModelCreating(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(DentalLabDbContext).Assembly);
     }
 }

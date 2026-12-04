@@ -1,5 +1,6 @@
 using DentalLab.Api.Configuration;
 using DentalLab.Api.ErrorHandling;
+using DentalLab.Api.Identity;
 using DentalLab.Api.Logging;
 using DentalLab.Api.Validation;
 using DentalLab.Application.Common;
@@ -8,7 +9,10 @@ using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Serilog;
 
-var builder = WebApplication.CreateBuilder(args);
+// "DentalLab.Api bootstrap-admin" creates the first administrator instead of starting the web server (T06).
+var bootstrapAdmin = BootstrapAdminCommand.IsRequested(args, out var hostArgs);
+
+var builder = WebApplication.CreateBuilder(hostArgs);
 
 // Standard ASP.NET Core configuration (appsettings.json, appsettings.{Environment}.json,
 // user-secrets in Development, environment variables, command line), plus the optional
@@ -22,20 +26,37 @@ builder.AddDentalLabLogging();
 builder.Services.AddDentalLabPersistence(DatabaseConfiguration.GetRequiredConnectionString(builder.Configuration));
 
 builder.Services.AddSingleton(TimeProvider.System);
+
+// Identity, the authentication cookie, Data Protection and antiforgery (ADR 0003, D028, T06).
+builder.Services.AddDentalLabDataProtection(builder.Configuration, builder.Environment);
+builder.Services.AddDentalLabAuthentication();
+builder.Services.AddDentalLabAntiforgery();
+
 builder.Services.AddDentalLabProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<PageRequestValidator>();
-builder.Services.AddControllers(options => options.Filters.Add<FluentValidationFilter>());
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<FluentValidationFilter>();
+    options.AddDentalLabAntiforgeryFilters();
+});
 builder.Services.AddDentalLabOpenApi();
 builder.Services.AddDentalLabCors(builder.Configuration, builder.Environment);
 builder.Services.AddHealthChecks().AddDbContextCheck<DentalLabDbContext>("database", tags: [HealthTags.Ready]);
 
 var app = builder.Build();
 
+if (bootstrapAdmin)
+{
+    return await BootstrapAdminCommand.RunAsync(app.Services, app.Configuration, Console.Out);
+}
+
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging(options => LoggingConfiguration.ConfigureRequestLogging(options, app.Services));
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors(CorsConfiguration.PolicyName);
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Liveness: the process is up; never touches PostgreSQL.
 app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
@@ -51,7 +72,8 @@ if (!app.Environment.IsProduction())
 
 app.MapControllers();
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 /// <summary>Entry point, made public so integration tests can host the API in memory.</summary>
 public partial class Program

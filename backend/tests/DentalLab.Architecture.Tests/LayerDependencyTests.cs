@@ -17,7 +17,7 @@ public sealed class LayerDependencyTests
         ["DentalLab.Api"] = ["DentalLab.Application", "DentalLab.Infrastructure"],
     };
 
-    private static readonly string[] TechnologyPrefixes = ["Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore", "Npgsql"];
+    private static readonly string[] TechnologyPrefixes = ["Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore", "Microsoft.Extensions.Identity", "Npgsql"];
 
     private static readonly Dictionary<string, string[]> ForbiddenAssemblyPrefixes = new(StringComparer.Ordinal)
     {

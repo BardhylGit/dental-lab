@@ -15,6 +15,8 @@
     <PackageVersion Include="Npgsql" Version="9.0.5" />
     <!-- Design-time services for migrations and the migration bundle; never shipped at runtime (MIT). -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.23" />
+    <!-- ASP.NET Core Identity stores for EF Core (user store over the single DbContext), 9.0.x (MIT). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="9.0.23" />
   </ItemGroup>
 
   <ItemGroup Label="API">

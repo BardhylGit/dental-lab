@@ -47,6 +47,12 @@ sequenceDiagram
 - **Logout:** the auth cookie is removed and the antiforgery token is re-fetched.
 - **Verification (T06):** login, logout, session persistence, rejection of a missing or invalid antiforgery token, and rejection of an origin that isn't allowed. All of these are tested across the two real HTTPS origins on IIS.
 - The bootstrap administrator is created from a configured secret and must change the password on first use.
+- **Implementation (T06):**
+  - Endpoints: `GET /api/antiforgery/token` → `{ token }`; `POST /api/auth/login` → the current user; `POST /api/auth/logout` → 204; `GET /api/auth/me`; `POST /api/auth/change-password` → 204.
+  - Cookies are named `__Host-DentalLab.Auth` and `__Host-DentalLab.Antiforgery`. The `__Host-` prefix makes browsers enforce host-only, Secure and Path=/.
+  - Session parameters, password policy, lockout, generic login failures and the `bootstrap-admin` command are listed in the decision log ("Identity and session parameters").
+  - REST semantics: no login or access-denied redirects. Unauthenticated requests get 401 ProblemDetails, forbidden ones 403.
+  - The absolute lifetime is enforced by a sign-in timestamp kept in the authentication properties, which survives sliding renewal. After that, Identity's standard security-stamp validator runs.
 - A user can be **inactive** (can't log in, can't be assigned new work) or **login-disabled** (`CanLogin = false`). A login-disabled user can't authenticate but can still be assigned to orders (D003).
 
 ### Authorization

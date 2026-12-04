@@ -4,6 +4,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog.Core;
 
@@ -30,18 +31,33 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
     private readonly string _dataRoot;
     private readonly string _environment;
     private readonly IReadOnlyDictionary<string, string?> _settings;
+    private readonly Action<IServiceCollection>? _configureServices;
 
     public TestApiFactory(
         string connectionString = UnusedConnectionString,
         string? dataRoot = null,
         string environment = EnvironmentName,
-        IReadOnlyDictionary<string, string?>? settings = null)
+        IReadOnlyDictionary<string, string?>? settings = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         _connectionString = connectionString;
         _dataRoot = dataRoot ?? Path.Combine(Path.GetTempPath(), "dentallab-tests-data-root");
         _environment = environment;
         _settings = settings ?? new Dictionary<string, string?> { [CorsConfiguration.AllowedOriginsKey + ":0"] = TrustedOrigin };
+        _configureServices = configureServices;
     }
+
+    /// <summary>
+    /// An HTTPS client (like the browser against the real site), so Secure cookies are kept and sent.
+    /// Redirects are never followed, so a redirect would be visible to the test.
+    /// </summary>
+    public HttpClient CreateHttpsClient(bool handleCookies = true) =>
+        CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+            HandleCookies = handleCookies,
+        });
 
     /// <summary>Every log event written by the hosted API (after redaction).</summary>
     public CollectingLogSink Logs { get; } = new();
@@ -63,6 +79,9 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
             services.AddControllers().AddApplicationPart(typeof(TestProbeController).Assembly);
             services.AddValidatorsFromAssemblyContaining<TestProbeController>();
             services.AddSingleton<ILogEventSink>(Logs);
+            services.Configure<AuthorizationOptions>(options =>
+                options.AddPolicy(TestAuthController.NeverAllowedPolicy, policy => policy.RequireClaim("test-claim-nobody-has")));
+            _configureServices?.Invoke(services);
         });
     }
 }

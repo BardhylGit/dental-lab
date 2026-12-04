@@ -15,6 +15,13 @@ public static class ErrorCodes
     public const string MethodNotAllowed = "method_not_allowed";
     public const string Conflict = "conflict";
     public const string ConcurrencyConflict = "concurrency_conflict";
+
+    /// <summary>Login failed. Deliberately generic: unknown user, wrong password, inactive, login-disabled and locked out all look the same (T06).</summary>
+    public const string InvalidCredentials = "invalid_credentials";
+
+    /// <summary>A state-changing request had a missing, invalid or mismatched antiforgery token (ADR 0003).</summary>
+    public const string AntiforgeryValidationFailed = "antiforgery_validation_failed";
+
     public const string PayloadTooLarge = "payload_too_large";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string TooManyRequests = "too_many_requests";

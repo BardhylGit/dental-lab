@@ -76,6 +76,23 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
   - It must be an absolute path that isn't inside the application directory. Otherwise the API refuses to start.
   - No drive letter is assumed.
 
+## Authentication (T06)
+
+- **Identity:** ASP.NET Core Identity over the single `DentalLabDbContext`. User tables are in the `identity` schema; there are no Identity role tables.
+- **Session:** cookie authentication, with Data Protection keys in `{DataRoot}/keys`. Details: ADR 0003 and the decision log.
+- **Endpoints:** `GET /api/antiforgery/token`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password`. State-changing requests need the `X-XSRF-TOKEN` header.
+- **First administrator:** created by an explicit one-time command, only while no user exists. It never runs at startup:
+
+  ```
+  $env:Bootstrap__AdminUserName = "admin"; $env:Bootstrap__AdminPassword = "<initial password>"
+  dotnet run --project src/DentalLab.Api -- bootstrap-admin          # development
+  DentalLab.Api.exe bootstrap-admin                                  # deployed (same configuration as the site)
+  ```
+
+  The account must change its password at first sign-in. Remove the environment variables afterwards.
+
+- **Building inside the Linux dev container:** use `--artifacts-path <container-local folder>` with `dotnet build`/`dotnet test`, so the Windows `bin/` and `obj/` folders on the bind mount are left alone. For `dotnet ef`, also set `UseArtifactsOutput=true` and `ArtifactsPath=<folder>`, and pass `--msbuildprojectextensionspath <folder>/obj/DentalLab.Infrastructure/`.
+
 ## Database
 
 PostgreSQL 17 with EF Core 9: one `DentalLabDbContext`, one schema per module, one non-superuser application user `dentallab`, and migrations applied only as an explicit step. Development uses your native PostgreSQL; integration tests use Testcontainers. Initialization, migrations, the bundle and testing are described in [`database/README.md`](database/README.md).

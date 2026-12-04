@@ -558,6 +558,24 @@ flowchart TD
 
 ---
 
+## Identity and session parameters (approved with T06, 2026-12-03)
+
+These fill in values that ADR 0003 required but didn't fix. They are implementation parameters, not new business rules.
+
+| Parameter | Decision |
+|---|---|
+| Session cookie | Browser-session cookie (no persistent "remember me"). Sliding idle timeout **60 minutes**, absolute lifetime **12 hours** after sign-in |
+| Cookie names | `__Host-DentalLab.Auth` and `__Host-DentalLab.Antiforgery`. The `__Host-` prefix makes browsers enforce Secure, Path=/ and no Domain (host-only), as ADR 0003 requires |
+| Password policy | Minimum **6 characters**, at least **1** unique character, no forced uppercase, lowercase, digit or special characters (confirmed by the product owner, 2026-12-04) |
+| Lockout | **5** failed attempts lock the account for **15 minutes** (confirmed by the product owner, 2026-12-04) |
+| Login identifier | User name (case-insensitive). Email is optional and not used to sign in |
+| Login failures | **Fully generic**: unknown user, wrong password, inactive, login-disabled and locked out all return 401 `invalid_credentials` |
+| Bootstrap administrator | Explicit one-time command `DentalLab.Api bootstrap-admin`, with the user name and initial password from `Bootstrap__AdminUserName` / `Bootstrap__AdminPassword` for that run only. It works only while no user exists, never runs at startup, and the account must change its password. Its administrator role is assigned in T07 |
+| Identity roles | ASP.NET Core Identity's role tables aren't used. The single application role per user is T07's custom Role (D026) |
+| Antiforgery validation | The framework's `IAntiforgery` validates every POST/PUT/PATCH/DELETE through one MVC filter. MVC's own `AutoValidateAntiforgeryToken` needs view services, which a REST API doesn't register. Failures return 400 `antiforgery_validation_failed` |
+
+**Left to T07:** server-side enforcement of `mustChangePassword` (blocking other endpoints until the password is changed) belongs with T07's per-request authorization. In T06 the flag is stored, returned by login and `me`, and cleared by the password change.
+
 ## Engineering requirements (approved with T01)
 
 ### Financial integrity

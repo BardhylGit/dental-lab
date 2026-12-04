@@ -13,6 +13,7 @@ namespace DentalLab.Integration.Tests.Api;
 /// </summary>
 [ApiController]
 [Route("api/test-probe")]
+[IgnoreAntiforgeryToken] // Test-only: these endpoints exercise error handling; antiforgery has its own tests.
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "MVC actions must be instance methods.")]
 public sealed partial class TestProbeController(ILogger<TestProbeController> logger) : ControllerBase
 {

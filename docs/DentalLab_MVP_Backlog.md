@@ -318,6 +318,8 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 **Varësitë:** T03,T04
 
+**Statusi:** Implementuar; testet PostgreSQL të verifikuara në Windows (2026-12-04); **në pritje:** smoke test IIS me dy site dhe login pa internet (shih `docs/runbooks/t06-windows-verification.md`, Pjesa B).
+
 ### Objektivi dhe implementimi
 
 - ASP.NET Core Identity, login/logout/me (pa JWT).
@@ -340,17 +342,18 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Acceptance criteria dhe testet
 
-- [ ] Login pa internet.
+- [ ] Login pa internet: **në pritje** (smoke test IIS, kontrolli 21). Aplikacioni nuk përdor asnjë shërbim të jashtëm.
 
-- [ ] Password i gabuar, user i çaktivizuar dhe user me `CanLogin=false` refuzohen.
+- [x] Password i gabuar, user i panjohur, i çaktivizuar, me `CanLogin=false` dhe i bllokuar refuzohen me të njëjtin 401 `invalid_credentials`, pa cookie autentikimi (`LoginTests`, `SignInGateTests`, Testcontainers në Windows, 2026-12-04).
+  - Defekt i gjetur dhe i rregulluar: useri joaktiv dhe ai me `CanLogin=false` hynin me sukses (200), sepse Identity e thërret `IUserConfirmation` vetëm kur `SignIn.RequireConfirmedAccount = true`. U aktivizua opsioni; teste regresioni të shtuara.
 
-- [ ] CSRF dhe session expiry testohen; kërkesë pa token ose me token të pavlefshëm refuzohet; origjinë e palejuar refuzohet.
+- [x] CSRF dhe session expiry testohen; kërkesë pa token, me token të pavlefshëm ose të një sesioni tjetër refuzohet; origjinë e palejuar refuzohet (ekzekutuar në container dhe në Windows më 2026-12-04: antiforgery, 60 min idle, 12 h absolute, CORS, Data Protection pas rinisjes).
 
-- [ ] Smoke test IIS me dy origjina: login, logout, antiforgery dhe sesioni (edhe pas recycle dhe redeploy të backend-it) funksionojnë; deep link i frontend-it funksionon; rezultati real raportohet.
+- [ ] **Në pritje (Windows):** Smoke test IIS me dy origjina: login, logout, antiforgery dhe sesioni (edhe pas recycle dhe redeploy të backend-it) funksionojnë; deep link i frontend-it funksionon; rezultati real raportohet.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale: build 0 warnings/0 errors; backend 194 teste (përfshirë PostgreSQL me Testcontainers) kaluan dy herë radhazi në Windows (2026-12-04); frontend-i nuk u ndryshua në T06 (111 teste në T05).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

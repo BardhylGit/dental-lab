@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Xml.Linq;
 
 namespace DentalLab.Architecture.Tests;
@@ -34,6 +35,14 @@ internal static class BackendLayout
 
     private static string FindBackendRoot()
     {
+        // Recorded at build time (see the .csproj), so it works for any output location.
+        var recorded = typeof(BackendLayout).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == "BackendRoot")?.Value;
+        if (recorded is not null && File.Exists(Path.Combine(recorded, SolutionFileName)))
+        {
+            return recorded;
+        }
+
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, SolutionFileName)))
         {
