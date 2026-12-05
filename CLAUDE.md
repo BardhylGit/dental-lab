@@ -98,6 +98,8 @@ Never change an approved decision, the backlog or an ADR without explicit approv
   - Every POST/PUT/PATCH/DELETE controller action is antiforgery-validated automatically. Use `[IgnoreAntiforgeryToken]` only in test-only code.
   - Authentication failures are 401/403 ProblemDetails, never redirects. Login failures are always the generic `invalid_credentials`.
   - Identity types (`ApplicationUser`, `UserManager`, `SignInManager`) stay in Infrastructure and Api, never in Domain or Application.
+  - Keep `SignIn.RequireConfirmedAccount = true`: it's what makes Identity call `ActiveUserConfirmation`, so inactive and login-disabled users can't sign in (`SignInGateTests` guards it).
+  - `IsActive`/`CanLogin` are checked only at sign-in until T07 adds the per-request check. The two-site IIS smoke test is a T33 acceptance criterion (moved from T06).
 
 ## Production constraints (Windows/IIS)
 - **Two independent IIS sites on one server.** Hostnames are configurable, for example `https://dentallab.lan` and `https://api.dentallab.lan`. They must be subdomains of one private domain; IP-address access isn't supported.

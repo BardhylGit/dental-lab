@@ -573,8 +573,14 @@ These fill in values that ADR 0003 required but didn't fix. They are implementat
 | Bootstrap administrator | Explicit one-time command `DentalLab.Api bootstrap-admin`, with the user name and initial password from `Bootstrap__AdminUserName` / `Bootstrap__AdminPassword` for that run only. It works only while no user exists, never runs at startup, and the account must change its password. Its administrator role is assigned in T07 |
 | Identity roles | ASP.NET Core Identity's role tables aren't used. The single application role per user is T07's custom Role (D026) |
 | Antiforgery validation | The framework's `IAntiforgery` validates every POST/PUT/PATCH/DELETE through one MVC filter. MVC's own `AutoValidateAntiforgeryToken` needs view services, which a REST API doesn't register. Failures return 400 `antiforgery_validation_failed` |
+| Sign-in gate | `SignIn.RequireConfirmedAccount = true`, so Identity consults `ActiveUserConfirmation` and only active users with application access can sign in. "Confirmed" means `IsActive` and `CanLogin`, not a confirmed email (email and phone confirmation stay off). Added after the Windows test run found that inactive and login-disabled users could sign in (2026-12-04) |
 
-**Left to T07:** server-side enforcement of `mustChangePassword` (blocking other endpoints until the password is changed) belongs with T07's per-request authorization. In T06 the flag is stored, returned by login and `me`, and cleared by the password change.
+**Left to T07** (recorded in the backlog's T07 requirements and acceptance criteria):
+- Server-side enforcement of `mustChangePassword`: blocking other protected endpoints until the password is changed. In T06 the flag is stored, returned by login and `me`, and cleared by the password change.
+- Per-request enforcement of `IsActive` and `CanLogin`, so access is revoked for users who are already signed in. In T06 these flags are enforced only at sign-in, and an existing session ends only when the user's security stamp changes.
+- Atomic bootstrap: the first administrator and its administrator role are created in one transaction.
+
+**Verification moved to T33 (approved planning decision, 2026-12-04):** the early two-site IIS smoke test and login without internet, originally T06 acceptance criteria, are mandatory acceptance criteria of T33, where the real Windows/IIS deployment is set up. The procedure is `docs/runbooks/t06-windows-verification.md`, Part B. These checks have not been run yet. T06 is complete on the basis of the Windows backend test results (194/194, twice).
 
 ## Engineering requirements (approved with T01)
 

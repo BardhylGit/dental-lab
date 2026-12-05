@@ -318,7 +318,9 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 **Varësitë:** T03,T04
 
-**Statusi:** Implementuar; testet PostgreSQL të verifikuara në Windows (2026-12-04); **në pritje:** smoke test IIS me dy site dhe login pa internet (shih `docs/runbooks/t06-windows-verification.md`, Pjesa B).
+**Statusi:** Përfunduar (2026-12-04).
+- **Verifikuar në Windows:** backend 194/194 teste kaluan në dy ekzekutime radhazi (përfshirë PostgreSQL me Testcontainers); build 0 warnings, 0 errors.
+- **Transferuar te T33** (vendim planifikimi i miratuar, 2026-12-04): smoke test-i IIS me dy site dhe login-i pa internet. Kërkesat nuk hiqen; ato janë kritere të detyrueshme pranimi të T33 dhe **nuk janë verifikuar ende**.
 
 ### Objektivi dhe implementimi
 
@@ -334,22 +336,19 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
   - Keys persistente në direktori të konfigurueshme jashtë direktorisë së deployment-it.
   - Application name fiks `DentalLab`; sjellje standarde për lifetime/rotation.
   - Pa DPAPI të detyrueshëm ose enkriptim custom.
-- **Smoke test i hershëm në IIS me dy site:**
-  - Publikim manual në IIS lokal ose VM test: backend-i dhe një frontend minimal (nga T05), secili në site të vet me HTTPS dhe hostname të veçantë same-site.
-  - Verifikim i login-it, logout-it, cookie Secure, antiforgery dhe vazhdimësisë së sesionit pas recycle dhe redeploy.
-  - Verifikim i deep link përmes URL Rewrite.
-  - Nuk zëvendëson T33.
+- **Smoke test i hershëm në IIS me dy site:** **transferuar te T33** (vendim i miratuar, 2026-12-04), ku konfigurohet infrastruktura reale Windows/IIS. Procedura mbetet në `docs/runbooks/t06-windows-verification.md`, Pjesa B.
 
 ### Acceptance criteria dhe testet
 
-- [ ] Login pa internet: **në pritje** (smoke test IIS, kontrolli 21). Aplikacioni nuk përdor asnjë shërbim të jashtëm.
+- [ ] Login pa internet: **transferuar te T33** (vendim i miratuar, 2026-12-04; runbook kontrolli 21). Nuk është verifikuar ende në IIS. Aplikacioni nuk përdor asnjë shërbim të jashtëm.
 
 - [x] Password i gabuar, user i panjohur, i çaktivizuar, me `CanLogin=false` dhe i bllokuar refuzohen me të njëjtin 401 `invalid_credentials`, pa cookie autentikimi (`LoginTests`, `SignInGateTests`, Testcontainers në Windows, 2026-12-04).
-  - Defekt i gjetur dhe i rregulluar: useri joaktiv dhe ai me `CanLogin=false` hynin me sukses (200), sepse Identity e thërret `IUserConfirmation` vetëm kur `SignIn.RequireConfirmedAccount = true`. U aktivizua opsioni; teste regresioni të shtuara.
+  - **Defekt i gjetur dhe i rregulluar:** useri joaktiv dhe ai me `CanLogin=false` hynin me sukses (200 në vend të 401). Shkaku: Identity e thërret `IUserConfirmation` (`ActiveUserConfirmation`) vetëm kur `SignIn.RequireConfirmedAccount = true`, ndërsa opsioni ishte `false`. Korrigjimi: `RequireConfirmedAccount = true` (konfirmimi i email-it mbetet joaktiv).
+  - **Teste regresioni:** `SignInGateTests` (5 teste: opsioni aktiv dhe çdo kombinim `IsActive`/`CanLogin` mbi `SignInManager` real) dhe `LoginTests.EveryLoginFailureLooksTheSame` (401 i njëjtë, pa cookie autentikimi, `/api/auth/me` mbetet 401).
 
 - [x] CSRF dhe session expiry testohen; kërkesë pa token, me token të pavlefshëm ose të një sesioni tjetër refuzohet; origjinë e palejuar refuzohet (ekzekutuar në container dhe në Windows më 2026-12-04: antiforgery, 60 min idle, 12 h absolute, CORS, Data Protection pas rinisjes).
 
-- [ ] **Në pritje (Windows):** Smoke test IIS me dy origjina: login, logout, antiforgery dhe sesioni (edhe pas recycle dhe redeploy të backend-it) funksionojnë; deep link i frontend-it funksionon; rezultati real raportohet.
+- [ ] Smoke test IIS me dy origjina (login, logout, antiforgery, sesioni pas recycle dhe redeploy, deep link): **transferuar te T33** (vendim i miratuar, 2026-12-04). Nuk është ekzekutuar ende.
 
 - [x] Build/test i moduleve të prekura dhe raport i rezultateve reale: build 0 warnings/0 errors; backend 194 teste (përfshirë PostgreSQL me Testcontainers) kaluan dy herë radhazi në Windows (2026-12-04); frontend-i nuk u ndryshua në T06 (111 teste në T05).
 
@@ -372,11 +371,19 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
   - Pa cache permissions; mos u mbështet vetëm te SecurityStamp periodik.
 - Mbrojtje nga heqja e administratorit të fundit.
 - Default deny.
+- **Kërkesa të mbetura nga T06:**
+  - **Revokimi i aksesit për sesione aktive:** çdo kërkesë e autentikuar kontrollon në DB që useri ekziston, `IsActive = true` dhe `CanLogin = true`; përndryshe 401 dhe sesioni mbyllet (T06 i bllokon këta usera vetëm në login).
+  - **Ndryshimi i detyrueshëm i password-it:** kur `MustChangePassword = true`, të gjitha endpoint-et e mbrojtura kthejnë 403 me kod të qëndrueshëm, përveç `GET /api/auth/me`, `POST /api/auth/change-password`, `POST /api/auth/logout` dhe `GET /api/antiforgery/token`.
+  - **Bootstrap atomik i administratorit:** `bootstrap-admin` krijon userin dhe i cakton rolin administrator me të gjitha permissions në një transaksion të vetëm; nëse njëri hap dështon, nuk mbetet asnjë user.
 
 ### Acceptance criteria dhe testet
 
 - [ ] API 403 pa permission.
 - [ ] Ndryshimi i permissions, i rolit ose çaktivizimi zbatohet në kërkesën pasuese, edhe për sesione aktive.
+- [ ] Useri i çaktivizuar ose me `CanLogin = false` me sesion aktiv merr 401 në kërkesën pasuese (test integrimi me PostgreSQL).
+- [ ] Me `MustChangePassword = true` endpoint-et e mbrojtura kthejnë 403, ndërsa endpoint-et e lejuara funksionojnë; pas ndryshimit të password-it aksesi rikthehet (test integrimi).
+- [ ] `bootstrap-admin` krijon administratorin me rolin e tij në mënyrë atomike; dështimi i caktimit të rolit nuk lë user pa rol (test integrimi).
+- [ ] Administratori i fundit aktiv nuk mund të çaktivizohet, të humbasë rolin ose permissions administrative (test integrimi, edhe me kërkesa konkurruese).
 - [ ] Role name nuk përdoret për business authorization.
 - [ ] Endpoint pa policy dështon në test.
 - [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
@@ -1206,6 +1213,7 @@ flowchart LR
   - Pa versionim të detyrueshëm të API-së dhe pa infrastrukturë përputhshmërie.
 - **Dokumentimi:** instalimi, rollback-u manual i frontend-it, rollback-u manual i backend-it dhe rikuperimi manual i DB.
 - Pa Docker, Compose, Linux ose Nginx.
+- **Verifikimi i transferuar nga T06** (vendim planifikimi i miratuar, 2026-12-04): smoke test-i i plotë i autentikimit cross-origin mbi dy site-t IIS, sipas `docs/runbooks/t06-windows-verification.md` (Pjesa B, kontrollet 1–21), mbi instalimin real të këtij task-u.
 
 ### Acceptance criteria dhe testet
 
@@ -1220,6 +1228,16 @@ flowchart LR
 - [ ] Deploy me hap të dështuar ndalon dhe raporton pa ndryshime të tjera automatike.
 
 - [ ] Deployment i pavarur i frontend-it dhe i backend-it; rollback manual i frontend-it, rollback manual i backend-it dhe rikuperimi manual i DB provohen një herë në VM test.
+
+- [ ] **Smoke test IIS i transferuar nga T06** (i detyrueshëm; `docs/runbooks/t06-windows-verification.md`, Pjesa B), me rezultatin real të raportuar për çdo kontroll:
+  - dy site IIS të pavarura (frontend static + API), app pools të veçanta, HTTPS me hostname same-site dhe pa paralajmërime certifikate;
+  - frontend-i niset me `config.json` në runtime; deep link-et e SPA hapen përmes URL Rewrite, ndërsa skedarët që mungojnë mbeten 404; cache: `config.json` `no-store`, `index.html` `no-cache`, `/assets` immutable;
+  - autentikim cross-origin me credentials: `me` para login-it kthen 401 pa redirect; login pa token antiforgery refuzohet (400); password i gabuar kthen 401 `invalid_credentials`; login-i i suksesshëm kthen 200; token-i anonim refuzohet pas login-it;
+  - cookie-t `__Host-DentalLab.Auth` dhe `__Host-DentalLab.Antiforgery`: HttpOnly, Secure, SameSite Strict, host-only te API, cookie sesioni; asnjë cookie DentalLab te origjina e frontend-it;
+  - sesioni mbetet i vlefshëm pas recycle të app pool-it dhe pas redeploy të backend-it (Data Protection keys në data root);
+  - ndryshimi i password-it (204), logout (204) dhe `me` pas logout-it (401);
+  - kërkesa nga një origjinë e palejuar bllokohet nga CORS;
+  - login dhe `me` funksionojnë me internetin të shkëputur (vetëm LAN/hosts).
 
 - [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
 
@@ -1402,3 +1420,7 @@ T07 finalizon katalogun dhe dokumenton kombinimet e nevojshme (p.sh. krijimi ose
   - T03, T09, T33, T34 dhe T35 u përditësuan.
   - T09: mbrojtja e audit në DB vendoset në T09, sepse nuk ka më rol runtime të kufizuar.
 - **Pa ndryshime:** rregullat e biznesit, role/permissions e aplikacionit, ID-të e 35 task-eve, varësitë dhe renditja.
+- **Sqarim (T06, 2026-12-04):**
+  - T06 u përfundua. Smoke test-i IIS me dy site dhe login-i pa internet u transferuan te T33 si kritere të detyrueshme pranimi (vendim planifikimi i miratuar; kërkesat nuk u hoqën).
+  - T07 u plotësua me kërkesat e mbetura nga T06: revokimi i aksesit për sesione aktive (`IsActive`/`CanLogin`), ndryshimi i detyrueshëm i password-it dhe bootstrap-i atomik i administratorit me rolin e tij.
+  - Varësitë dhe renditja e task-eve nuk ndryshuan.

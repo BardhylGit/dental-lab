@@ -145,4 +145,4 @@ Inheritance from `Users` is removed on `<DataRoot>`. Administrators keep Full Co
   - Request-size limits must be set in both IIS (`maxAllowedContentLength`) and the application for upload endpoints (T18).
 
 ## Related tasks
-T02 (backend solution, publish profile, `web.config`), T04 (API-only routing, CORS), T05 (independent frontend, runtime config, IIS `web.config` for SPA fallback), T06 (cross-origin cookies and antiforgery, early two-site IIS smoke test), T18 (upload limits), T32 (hardening of both sites), T33 (installation and two deployments), T35 (end-to-end across both sites).
+T02 (backend solution, publish profile, `web.config`), T04 (API-only routing, CORS), T05 (independent frontend, runtime config, IIS `web.config` for SPA fallback), T06 (cross-origin cookies and antiforgery), T18 (upload limits), T32 (hardening of both sites), T33 (installation and two deployments, plus the two-site IIS authentication smoke test moved from T06), T35 (end-to-end across both sites).

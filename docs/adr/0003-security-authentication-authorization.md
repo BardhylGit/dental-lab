@@ -45,7 +45,9 @@ sequenceDiagram
   - It refreshes the token after login and logout, because antiforgery tokens are bound to the user identity.
 - **Antiforgery cookie:** `HttpOnly`, `Secure`, `SameSite=Strict`, and host-scoped to the API.
 - **Logout:** the auth cookie is removed and the antiforgery token is re-fetched.
-- **Verification (T06):** login, logout, session persistence, rejection of a missing or invalid antiforgery token, and rejection of an origin that isn't allowed. All of these are tested across the two real HTTPS origins on IIS.
+- **Verification:** login, logout, session persistence, rejection of a missing or invalid antiforgery token, and rejection of an origin that isn't allowed.
+  - **T06 (done):** covered by integration tests over HTTPS in memory, passing on Windows with Testcontainers.
+  - **T33 (pending):** the same checks across the two real HTTPS origins on IIS, moved from T06 by an approved planning decision on 2026-12-04 (`docs/runbooks/t06-windows-verification.md`, Part B).
 - The bootstrap administrator is created from a configured secret and must change the password on first use.
 - **Implementation (T06):**
   - Endpoints: `GET /api/antiforgery/token` → `{ token }`; `POST /api/auth/login` → the current user; `POST /api/auth/logout` → 204; `GET /api/auth/me`; `POST /api/auth/change-password` → 204.
@@ -132,4 +134,4 @@ erDiagram
 - Every API task must include negative authorization tests (403) and tests that prices or costs are hidden.
 
 ## Related tasks
-T04 (ProblemDetails, no stack traces, CORS policy), T05 (credentials and antiforgery header in the API client), T06 (Identity, cross-origin cookies, CSRF, Data Protection, two-site IIS smoke test), T07 (roles, permissions, per-request resolution), T08 (UI reflects permissions), T09 (audit), T12–T31 (per-endpoint permissions), T32 (hardening review including CORS and CSP), T33 (NTFS, firewall, database user, hostnames and certificate).
+T04 (ProblemDetails, no stack traces, CORS policy), T05 (credentials and antiforgery header in the API client), T06 (Identity, cross-origin cookies, CSRF, Data Protection), T07 (roles, permissions, per-request resolution including `IsActive`/`CanLogin`, mandatory password change, atomic bootstrap), T08 (UI reflects permissions), T09 (audit), T12–T31 (per-endpoint permissions), T32 (hardening review including CORS and CSP), T33 (NTFS, firewall, database user, hostnames and certificate, the two-site IIS authentication smoke test moved from T06).

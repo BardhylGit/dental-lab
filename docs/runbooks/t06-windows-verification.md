@@ -2,8 +2,8 @@
 
 Claude Code's container has no Docker Engine and no IIS, so two parts of T06 are verified on the Windows host:
 
-- **Part A:** the PostgreSQL integration tests (Testcontainers, needs Docker Desktop).
-- **Part B:** the early two-site IIS smoke test (real browser, real IIS, real HTTPS).
+- **Part A:** the PostgreSQL integration tests (Testcontainers, needs Docker Desktop). **Done on 2026-12-04:** 194/194 passed, twice.
+- **Part B:** the two-site IIS smoke test (real browser, real IIS, real HTTPS). **Moved to T33** by an approved planning decision (2026-12-04). It is a mandatory T33 acceptance criterion and hasn't been run yet. Run it on T33's real installation.
 
 Run the commands in **PowerShell** on the Windows host, from the repository root. Steps marked **⚠ approval** change the machine; do them only if you approve them. Steps without a mark only read the current state or work inside the repository and the dedicated test folders.
 
@@ -32,9 +32,9 @@ docker ps -a --filter label=org.testcontainers
 
 ---
 
-## Part B — Early IIS smoke test with two sites
+## Part B — IIS smoke test with two sites (T33 acceptance criterion)
 
-The smoke test uses the approved production layout (ADR 0001): a static frontend site and a separate API site, separate app pools, HTTPS with hostnames on one private domain, and native PostgreSQL. It doesn't replace T33.
+The smoke test uses the approved production layout (ADR 0001): a static frontend site and a separate API site, separate app pools, HTTPS with hostnames on one private domain, and native PostgreSQL. Originally an early T06 check, it was moved to T33 (approved planning decision, 2026-12-04). There, steps B2–B4 are replaced by T33's real installation and deployment scripts, and checks 1–21 must all pass with their results reported.
 
 ### B1. Read-only prerequisite check
 
