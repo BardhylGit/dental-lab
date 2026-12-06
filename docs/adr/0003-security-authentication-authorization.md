@@ -1,6 +1,6 @@
 # ADR 0003 — Security, authentication and authorization
 
-- **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-30:** cross-origin (same-site) cookie authentication, CORS and antiforgery for independent frontend and backend sites (backlog v1.3). **Amended 2026-11-30 (T03):** a single database application user replaces the three database roles (backlog v1.4).
+- **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-30:** cross-origin (same-site) cookie authentication, CORS and antiforgery for independent frontend and backend sites (backlog v1.3). **Amended 2026-11-30 (T03):** a single database application user replaces the three database roles (backlog v1.4). **Amended 2026-12-06:** an optional, Development-only `appsettings.Local.json`, and a design-time DbContext factory that reads configuration (D028).
 - **Decisions:** D002, D003, D023, D026, D028, D029
 
 ## Context
@@ -82,7 +82,11 @@ erDiagram
 
 ### Configuration and secrets (D028)
 - `appsettings.json` and `appsettings.Production.json` hold non-secret settings only.
-- Development secrets use `dotnet user-secrets`.
+- Development secrets use `dotnet user-secrets` or the optional developer-specific `appsettings.Local.json` (amended 2026-12-06):
+  - The local file is read **only when the ASP.NET Core environment is Development** (not the `DEBUG` symbol). It is never read in Production, Testing or any other environment.
+  - It is git-ignored and never copied to the build or publish output. The tracked `appsettings.Local.example.json` holds only a placeholder password.
+  - Development precedence: `appsettings.json` < `appsettings.Development.json` < user-secrets < `appsettings.Local.json` < environment variables < command line. The external secrets file below is still added last in every environment.
+  - The EF Core design-time factory (in the API project) reads `ConnectionStrings:DentalLab` with the same Development precedence, and `--connection` overrides it. It never reads the production secrets file: production migrations always pass `--connection` to the bundle (D030).
 - Production secrets (connection strings, the bootstrap admin secret) live in an external JSON file under the configurable `<DataRoot>\config\`. It is loaded with the standard JSON configuration provider, is outside Git and the webroot, and grants NTFS Read only to the app pool identity plus Administrators.
 - No secrets are ever committed, logged or returned in responses.
 

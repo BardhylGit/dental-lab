@@ -61,7 +61,7 @@ cd backend\database
 psql -U postgres -d postgres -f init-database.sql
 psql -U postgres -d postgres -c "\password dentallab"
 cd ..
-dotnet ef database update --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Infrastructure --connection "Host=localhost;Database=dentallab;Username=dentallab;Password=<the password you set>"
+dotnet ef database update --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext --connection "Host=localhost;Database=dentallab;Username=dentallab;Password=<the password you set>"
 ```
 
 ### B3. ⚠ approval — hostnames and certificate

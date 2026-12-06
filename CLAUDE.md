@@ -109,7 +109,10 @@ Never change an approved decision, the backlog or an ADR without explicit approv
   - Persistent data stays outside both deployment directories.
 - PostgreSQL 17 runs as a Windows Service, listening on localhost only. One non-superuser application user `dentallab` owns the database `dentallab` and is used for the API, the explicit migrations and backups (D029). There is one connection string: `ConnectionStrings:DentalLab`.
 - HTTPS on both sites (host headers + SNI) with one private-CA certificate covering both hostnames. Windows Firewall allows 443 from the LAN only.
-- **Configuration:** `appsettings*.json` hold no secrets. Development secrets use `dotnet user-secrets`. Production secrets sit in an external NTFS-protected file outside Git and the webroot.
+- **Configuration:** committed `appsettings*.json` files hold no secrets. Development secrets use `dotnet user-secrets` or the optional, git-ignored `src/DentalLab.Api/appsettings.Local.json` (copy `appsettings.Local.example.json`).
+  - The local file is read only when the ASP.NET Core environment is Development, never in Production or Testing, and is never copied to the build or publish output.
+  - Development precedence: `appsettings.json` < `appsettings.Development.json` < user-secrets < `appsettings.Local.json` < environment variables < command line.
+  - Production secrets sit in an external NTFS-protected file outside Git and the webroot, added last in every environment.
 - **Data Protection:** keys persist outside the app directory, and the application name is `DentalLab`. Use standard behavior otherwise (no DPAPI, no custom encryption or rotation).
 - **Separate deployments:**
   - The backend deployment includes the pre-deploy database backup and the explicit migrations.
@@ -142,7 +145,12 @@ dotnet publish src/DentalLab.Api -c Release -p:PublishProfile=IIS-win-x64
 ```
 
 - NuGet versions live only in `backend/Directory.Packages.props` (central package management).
-- **Migrations:** `dotnet ef migrations add <Name> --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Infrastructure --output-dir Persistence/Migrations`. Database commands always take the connection explicitly via `--connection`. Never call `Migrate()`/`EnsureCreated()` in application code (an architecture test enforces this).
+- **Migrations:** `dotnet ef migrations add <Name> --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext --output-dir Persistence/Migrations`.
+  - The design-time factory (`DentalLab.Api/Configuration/DentalLabDbContextFactory`) reads `ConnectionStrings:DentalLab` with the API's Development precedence. `dotnet ef` defaults to Development, and `-- --environment <Name>` or `ASPNETCORE_ENVIRONMENT` change it.
+  - `--connection` overrides the configured value. Production migrations (the bundle) always pass it explicitly.
+  - Model-only commands (`migrations add/list --no-connect/script/bundle`) need no database or connection string.
+  - Claude never runs `database update` or a bundle against a real database.
+  - Never call `Migrate()`/`EnsureCreated()` in application code (an architecture test enforces this).
 - **Persistence conventions:**
   - Tables go in their module schema (`DbSchemas`), with configurations in the module folder of Infrastructure.
   - Concurrency: a `uint Version` property with `IsRowVersion()`, which maps to `xmin`.

@@ -8,6 +8,9 @@ namespace DentalLab.Infrastructure.Persistence;
 /// <summary>Registers the DbContext with PostgreSQL.</summary>
 public static class PersistenceServiceCollectionExtensions
 {
+    /// <summary>Connection string name, i.e. configuration key <c>ConnectionStrings:DentalLab</c>.</summary>
+    public const string ConnectionStringName = "DentalLab";
+
     /// <summary>
     /// Registers <see cref="DentalLabDbContext"/> with the application user's connection string
     /// (D029). Nothing here creates or migrates the database.

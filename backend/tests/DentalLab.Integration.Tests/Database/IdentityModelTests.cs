@@ -11,7 +11,7 @@ public sealed class IdentityModelTests
     [Fact]
     public void IdentityUserTablesLiveInTheIdentitySchema()
     {
-        using var context = new DentalLabDbContextFactory().CreateDbContext([]);
+        using var context = ModelOnlyContext.Create();
 
         foreach (var (type, table) in new[]
         {
@@ -31,7 +31,7 @@ public sealed class IdentityModelTests
     public void ThereAreNoIdentityRoleTables()
     {
         // The single application role per user arrives in T07 (D026), not as Identity roles.
-        using var context = new DentalLabDbContextFactory().CreateDbContext([]);
+        using var context = ModelOnlyContext.Create();
 
         Assert.DoesNotContain(context.Model.GetEntityTypes(), entity => entity.ClrType.Name.StartsWith("IdentityRole", StringComparison.Ordinal));
     }
@@ -39,7 +39,7 @@ public sealed class IdentityModelTests
     [Fact]
     public void UserNamesAreUniqueAndAccountFlagsHaveSafeDefaults()
     {
-        using var context = new DentalLabDbContextFactory().CreateDbContext([]);
+        using var context = ModelOnlyContext.Create();
         var user = context.Model.FindEntityType(typeof(ApplicationUser))!;
 
         var userNameIndex = user.GetIndexes().Single(index => index.Properties.Single().Name == nameof(ApplicationUser.NormalizedUserName));

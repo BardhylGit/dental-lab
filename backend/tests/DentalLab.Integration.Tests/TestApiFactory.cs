@@ -32,19 +32,22 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
     private readonly string _environment;
     private readonly IReadOnlyDictionary<string, string?> _settings;
     private readonly Action<IServiceCollection>? _configureServices;
+    private readonly Action<IWebHostBuilder>? _configureWebHost;
 
     public TestApiFactory(
         string connectionString = UnusedConnectionString,
         string? dataRoot = null,
         string environment = EnvironmentName,
         IReadOnlyDictionary<string, string?>? settings = null,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null,
+        Action<IWebHostBuilder>? configureWebHost = null)
     {
         _connectionString = connectionString;
         _dataRoot = dataRoot ?? Path.Combine(Path.GetTempPath(), "dentallab-tests-data-root");
         _environment = environment;
         _settings = settings ?? new Dictionary<string, string?> { [CorsConfiguration.AllowedOriginsKey + ":0"] = TrustedOrigin };
         _configureServices = configureServices;
+        _configureWebHost = configureWebHost;
     }
 
     /// <summary>
@@ -83,5 +86,7 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
                 options.AddPolicy(TestAuthController.NeverAllowedPolicy, policy => policy.RequireClaim("test-claim-nobody-has")));
             _configureServices?.Invoke(services);
         });
+
+        _configureWebHost?.Invoke(builder);
     }
 }

@@ -61,12 +61,21 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 | `appsettings.Development.json` | Local development; not published |
 | `appsettings.Production.json` | Non-secret production settings |
 | `dotnet user-secrets` | Secrets during development, for example `dotnet user-secrets set "Key" "value" --project src/DentalLab.Api` |
+| `src/DentalLab.Api/appsettings.Local.json` | Optional developer-specific settings, **Development only**. Git-ignored, never copied to the build or publish output. Create it from the tracked `appsettings.Local.example.json` |
 | Environment variables | For example `Storage__DataRoot` on the IIS application pool |
-| `ConnectionStrings:DentalLab` | **Required.** The application user's connection string, from user-secrets (Development) or the secrets file (production); never in committed files |
+| `ConnectionStrings:DentalLab` | **Required.** The application user's connection string, from `appsettings.Local.json` or user-secrets (Development) or the secrets file (production); never in committed files |
 | `Cors:AllowedOrigins` | Trusted frontend origins (`scheme://host[:port]`). Wildcards are rejected everywhere; Production requires at least one HTTPS origin, set in the external configuration file. Development allows `https://localhost:5173` |
 | `Serilog:MinimumLevel` | Log levels |
 | `LogFile:Enabled` | `true` in Production: JSON log files in `{DataRoot}/logs`, a new file daily or at 50 MB, the latest 31 files kept (at most about 1.5 GB) |
 | `{DataRoot}/config/appsettings.Secrets.json` | Production secrets file; optional, outside Git and the webroot, NTFS-protected |
+
+**Precedence** (later sources override earlier ones):
+
+- **Development:** `appsettings.json` < `appsettings.Development.json` < user-secrets < `appsettings.Local.json` < environment variables < command line.
+- **Every other environment** (Production, Testing, Staging…): `appsettings.json` < `appsettings.{Environment}.json` < environment variables < command line. `appsettings.Local.json` and user-secrets are never read, even if the file exists.
+- **In all environments**, `{DataRoot}/config/appsettings.Secrets.json` is added last when it exists (D028, unchanged).
+- The environment comes from `ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT` (the ASP.NET Core environment, not the `DEBUG` build symbol). Without either variable, the API runs as Production; the `http`/`https` launch profiles set Development.
+- Local development setup: copy `appsettings.Local.example.json` to `appsettings.Local.json` in `src/DentalLab.Api/` and replace `YOUR_PASSWORD`. A machine-wide `ConnectionStrings__DentalLab` environment variable would override the local file.
 
 **Data root (`Storage:DataRoot`):** the folder for persistent data (secrets file, Data Protection keys, files, logs), kept outside the deployment directory.
 

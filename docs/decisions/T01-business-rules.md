@@ -454,6 +454,11 @@ flowchart LR
 - **Status:** Approved
 - **Decision:** Standard ASP.NET Core configuration: `appsettings.json` and `appsettings.Production.json`, with no secrets in either.
   - Development secrets use `dotnet user-secrets`.
+  - **Amendment (approved 2026-12-06):** development may also use an optional, developer-specific `appsettings.Local.json` in the API project.
+    - It is loaded only when the ASP.NET Core environment is Development, never in Production or other environments.
+    - It is git-ignored and excluded from the build and publish output. The template `appsettings.Local.example.json` is tracked and contains no real credential.
+    - It overrides `appsettings.json`, `appsettings.Development.json` and user-secrets. Environment variables and the command line still override it.
+    - The EF Core design-time factory reads the connection string with the same Development precedence, so `dotnet ef database update` works locally without `--connection`. `--connection` still overrides it, and production migrations always use it explicitly (D030).
   - Production secrets live in an **external, NTFS-protected configuration file** under the configurable data root, outside Git and the webroot. It is loaded through the standard JSON configuration provider.
 - **Rules:**
   - Every persistent storage path is configurable. No drive letter (such as `D:`) is assumed.

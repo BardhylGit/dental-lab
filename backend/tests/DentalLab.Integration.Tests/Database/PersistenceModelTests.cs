@@ -13,7 +13,7 @@ public sealed class PersistenceModelTests
     [Fact]
     public void MigrationsAreInSyncWithTheModel()
     {
-        using var context = new DentalLabDbContextFactory().CreateDbContext([]);
+        using var context = ModelOnlyContext.Create();
 
         Assert.False(context.Database.HasPendingModelChanges());
         Assert.NotEmpty(context.Database.GetMigrations());
@@ -22,7 +22,7 @@ public sealed class PersistenceModelTests
     [Fact]
     public void MigrationsHistoryLivesInTheMigrationsSchema()
     {
-        using var context = new DentalLabDbContextFactory().CreateDbContext([]);
+        using var context = ModelOnlyContext.Create();
 
         var createScript = context.GetService<IHistoryRepository>().GetCreateScript();
 
@@ -40,7 +40,7 @@ public sealed class PersistenceModelTests
             entity.Property(row => row.Version).IsRowVersion();
         });
 
-        using var context = new DentalLabDbContextFactory().CreateDbContext([]);
+        using var context = ModelOnlyContext.Create();
         var model = context.GetService<IModelRuntimeInitializer>().Initialize(modelBuilder.FinalizeModel(), designTime: true);
         var property = model.FindEntityType(typeof(VersionedRow))!.FindProperty(nameof(VersionedRow.Version))!;
 

@@ -8,6 +8,7 @@
 # Production secrets live outside the repository under the data root (D028).
 # ---------------------------------------------------------------
 appsettings.Secrets.json
+appsettings.Local.json
 appsettings.*.local.json
 *.local.json
 .env

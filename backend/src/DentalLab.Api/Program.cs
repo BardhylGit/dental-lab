@@ -15,8 +15,10 @@ var bootstrapAdmin = BootstrapAdminCommand.IsRequested(args, out var hostArgs);
 var builder = WebApplication.CreateBuilder(hostArgs);
 
 // Standard ASP.NET Core configuration (appsettings.json, appsettings.{Environment}.json,
-// user-secrets in Development, environment variables, command line), plus the optional
-// external secrets file under the configurable data root (D028).
+// user-secrets in Development, environment variables, command line), plus, in Development only,
+// the optional git-ignored appsettings.Local.json (above user-secrets, below environment variables),
+// and the optional external secrets file under the configurable data root (D028).
+builder.Configuration.AddDentalLabLocalSettings(builder.Environment.EnvironmentName, builder.Environment.ContentRootPath);
 builder.Configuration.AddDentalLabSecretsFile(builder.Environment);
 
 builder.AddDentalLabLogging();
