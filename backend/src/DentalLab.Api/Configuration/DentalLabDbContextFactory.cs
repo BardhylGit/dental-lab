@@ -13,7 +13,8 @@ namespace DentalLab.Api.Configuration;
 /// the same development precedence as the API host:
 /// <c>appsettings.json</c> &lt; <c>appsettings.{Environment}.json</c> &lt; user-secrets (Development) &lt;
 /// <c>appsettings.Local.json</c> (Development) &lt; environment variables &lt; command-line arguments
-/// (passed after <c>--</c>). An explicit <c>--connection</c> still overrides everything.
+/// (passed after <c>--</c>). Where a command supports it (<c>database update</c>, <c>migrations list</c>
+/// and the migration bundle executable), an explicit <c>--connection</c> overrides everything.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
@@ -178,6 +179,7 @@ public sealed class DentalLabDbContextFactory : IDesignTimeDbContextFactory<Dent
     public const string MissingConnectionStringMessage =
         "No database connection string for this EF Core command. Set 'ConnectionStrings:DentalLab' in "
         + "src/DentalLab.Api/" + LocalSettingsConfiguration.FileName + " (copy " + LocalSettingsConfiguration.ExampleFileName
-        + "), in the API's user-secrets or in the ConnectionStrings__DentalLab environment variable, or pass --connection. "
+        + "), in the API's user-secrets or in the ConnectionStrings__DentalLab environment variable, or pass --connection "
+        + "(dotnet ef database update, dotnet ef migrations list, or the migration bundle). "
         + "Local settings and user-secrets are read only in the Development environment (the default for dotnet ef).";
 }

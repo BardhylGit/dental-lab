@@ -458,7 +458,8 @@ flowchart LR
     - It is loaded only when the ASP.NET Core environment is Development, never in Production or other environments.
     - It is git-ignored and excluded from the build and publish output. The template `appsettings.Local.example.json` is tracked and contains no real credential.
     - It overrides `appsettings.json`, `appsettings.Development.json` and user-secrets. Environment variables and the command line still override it.
-    - The EF Core design-time factory reads the connection string with the same Development precedence, so `dotnet ef database update` works locally without `--connection`. `--connection` still overrides it, and production migrations always use it explicitly (D030).
+    - The EF Core design-time factory reads the connection string with the same Development precedence, so `dotnet ef database update` works locally without `--connection`. Where a command supports `--connection` (`database update`, `migrations list`, the bundle executable), it still overrides the configured value, and production migrations always use it explicitly (D030).
+    - The factory doesn't read the external secrets file, which the runtime adds last. A missing connection string fails with an explicit error; there is no fallback to another database.
   - Production secrets live in an **external, NTFS-protected configuration file** under the configurable data root, outside Git and the webroot. It is loaded through the standard JSON configuration provider.
 - **Rules:**
   - Every persistent storage path is configurable. No drive letter (such as `D:`) is assumed.

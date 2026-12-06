@@ -38,6 +38,9 @@ publish/
 # Local development data root (Storage:DataRoot in appsettings.Development.json)
 backend/.data/
 
+# Temporary logs and intermediate files (shell execution rules in CLAUDE.md)
+.tmp/
+
 # ---------------------------------------------------------------
 # Frontend (Node.js) dependencies, build output and dev certificate
 # ---------------------------------------------------------------

@@ -57,6 +57,20 @@ public sealed class LocalSettingsPolicyTests
         Assert.Equal("all", (string?)reference.Attribute("PrivateAssets"));
     }
 
+    /// <summary>The design-time factory lives in the Api, so no other source project needs the Design package.</summary>
+    [Theory]
+    [InlineData("DentalLab.Domain")]
+    [InlineData("DentalLab.Application")]
+    [InlineData("DentalLab.Infrastructure")]
+    public void OnlyTheApiReferencesTheDesignPackage(string project)
+    {
+        var references = XDocument.Load(Path.Combine(BackendLayout.SourceRoot, project, project + ".csproj"))
+            .Descendants("PackageReference")
+            .Select(element => (string?)element.Attribute("Include"));
+
+        Assert.DoesNotContain("Microsoft.EntityFrameworkCore.Design", references);
+    }
+
     private static IEnumerable<XElement> ContentUpdates() =>
         XDocument.Load(Path.Combine(ApiDirectory, "DentalLab.Api.csproj"))
             .Descendants("Content")

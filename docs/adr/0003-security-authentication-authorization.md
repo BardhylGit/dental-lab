@@ -86,7 +86,8 @@ erDiagram
   - The local file is read **only when the ASP.NET Core environment is Development** (not the `DEBUG` symbol). It is never read in Production, Testing or any other environment.
   - It is git-ignored and never copied to the build or publish output. The tracked `appsettings.Local.example.json` holds only a placeholder password.
   - Development precedence: `appsettings.json` < `appsettings.Development.json` < user-secrets < `appsettings.Local.json` < environment variables < command line. The external secrets file below is still added last in every environment.
-  - The EF Core design-time factory (in the API project) reads `ConnectionStrings:DentalLab` with the same Development precedence, and `--connection` overrides it. It never reads the production secrets file: production migrations always pass `--connection` to the bundle (D030).
+  - The EF Core design-time factory (in the API project) reads `ConnectionStrings:DentalLab` with the same Development precedence. `--connection` overrides it where supported (`dotnet ef database update`, `dotnet ef migrations list`, the bundle executable).
+  - The factory never reads the external secrets file that the runtime adds last. Production migrations always pass `--connection` to the bundle (D030). Without any connection string, a design-time command fails with an explicit error and never connects.
 - Production secrets (connection strings, the bootstrap admin secret) live in an external JSON file under the configurable `<DataRoot>\config\`. It is loaded with the standard JSON configuration provider, is outside Git and the webroot, and grants NTFS Read only to the app pool identity plus Administrators.
 - No secrets are ever committed, logged or returned in responses.
 

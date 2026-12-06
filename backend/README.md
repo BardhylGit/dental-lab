@@ -73,7 +73,7 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 
 - **Development:** `appsettings.json` < `appsettings.Development.json` < user-secrets < `appsettings.Local.json` < environment variables < command line.
 - **Every other environment** (Production, Testing, Staging…): `appsettings.json` < `appsettings.{Environment}.json` < environment variables < command line. `appsettings.Local.json` and user-secrets are never read, even if the file exists.
-- **In all environments**, `{DataRoot}/config/appsettings.Secrets.json` is added last when it exists (D028, unchanged).
+- **In all environments**, `{DataRoot}/config/appsettings.Secrets.json` is added last when it exists (D028, unchanged). The EF Core design-time factory and the migration bundle don't read it. See `database/README.md` for the precedence used by `dotnet ef` and the bundle.
 - The environment comes from `ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT` (the ASP.NET Core environment, not the `DEBUG` build symbol). Without either variable, the API runs as Production; the `http`/`https` launch profiles set Development.
 - Local development setup: copy `appsettings.Local.example.json` to `appsettings.Local.json` in `src/DentalLab.Api/` and replace `YOUR_PASSWORD`. A machine-wide `ConnectionStrings__DentalLab` environment variable would override the local file.
 

@@ -1,26 +1,39 @@
-Set-Location "D:\wamp\www\my-projects\dental-lab\backend"
+# Applies the EF Core migrations to the local DEVELOPMENT database.
+#
+# The connection string comes from the configured ConnectionStrings:DentalLab
+# (src/DentalLab.Api/appsettings.Local.json or the API's user-secrets), read by the
+# design-time factory in the Development environment. This script holds no credentials.
+#
+# Usage (from any directory):  powershell -File backend/scripts/update-db.ps1   (or pwsh, if installed)
+# Never use it for production: deployments run the migration bundle with --connection (D030).
 
-dotnet tool restore
+$ErrorActionPreference = 'Stop'
 
-if ($LASTEXITCODE -ne 0) {
-    throw "Tool restore failed."
+$backendDirectory = Split-Path -Parent $PSScriptRoot
+$previousEnvironment = $env:ASPNETCORE_ENVIRONMENT
+
+Push-Location $backendDirectory
+try {
+    dotnet tool restore
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet tool restore failed (exit code $LASTEXITCODE)."
+    }
+
+    $env:ASPNETCORE_ENVIRONMENT = 'Development'
+
+    dotnet ef database update `
+        --project src/DentalLab.Infrastructure `
+        --startup-project src/DentalLab.Api `
+        --context DentalLabDbContext
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet ef database update failed (exit code $LASTEXITCODE)."
+    }
+
+    Write-Host 'Database migrations applied successfully.' -ForegroundColor Green
+}
+finally {
+    $env:ASPNETCORE_ENVIRONMENT = $previousEnvironment
+    Pop-Location
 }
 
-$env:ASPNETCORE_ENVIRONMENT = "Development"
-
-$connectionString = "Host=localhost;Port=5432;Database=dental_lab;Username=postgres;Password=12345"
-
-dotnet ef database update `
-    --project src/DentalLab.Infrastructure `
-    --startup-project src/DentalLab.Api `
-    --context DentalLabDbContext `
-    --connection "$connectionString"
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "Database migration failed." -ForegroundColor Red
-}
-
-Write-Host "Database migrations applied successfully." -ForegroundColor Green
-
-# // press enter to exit
 Read-Host -Prompt "Press Enter to exit"

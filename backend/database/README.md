@@ -24,6 +24,21 @@ psql -U postgres -d postgres -c "\password dentallab"
 - The password is set interactively, so it never appears in files, history or process lists.
 - The script changes no existing role or database. It fails if `dentallab` already exists.
 
+## Local development setup
+
+1. Initialize the database and set the `dentallab` password (above). Use a password of its own, never the superuser's.
+2. Copy `src/DentalLab.Api/appsettings.Local.example.json` to `src/DentalLab.Api/appsettings.Local.json` and replace `YOUR_PASSWORD`. The copy is git-ignored and never published. Never put the connection string in `appsettings.json` or another committed file.
+3. Apply the migrations with `scripts/update-db.ps1`, or the `dotnet ef database update` command below. Both use the Development environment and the configured connection string.
+4. Optionally, check in pgAdmin (connecting as `dentallab`) that the module schemas, the tables and `migrations."__EFMigrationsHistory"` exist.
+
+**Verification record (2026-12-06):** the project owner verified this workflow manually on the Windows development machine with the native PostgreSQL:
+- the `dentallab` user has its own password;
+- the `dentallab` database is reachable as `dentallab`;
+- the migrations were applied;
+- pgAdmin, connected as `dentallab`, shows the schemas, the tables and the migration history.
+
+This doesn't cover the IIS smoke test or the offline LAN check, which remain pending under T33.
+
 ## Migrations
 
 `dotnet-ef` is a local tool pinned in `backend/.config/dotnet-tools.json`. Run from `backend/`:
@@ -34,33 +49,62 @@ dotnet tool restore
 # Add a migration after changing the model (no database needed)
 dotnet ef migrations add <Name> --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext --output-dir Persistence/Migrations
 
-# List migrations (--no-connect: no database needed; without it, the applied/pending status is read from the database)
+# Check that the migrations match the model (no database needed)
+dotnet ef migrations has-pending-model-changes --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext
+
+# List migrations without a database (--no-connect); without it, the applied/pending status is read from the configured database
 dotnet ef migrations list --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext --no-connect
 
 # Generate an idempotent SQL script (no database needed)
 dotnet ef migrations script --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext --idempotent --output ../.tmp/migrations.sql
 
-# Apply migrations to the development database (connection string from appsettings.Local.json or user-secrets)
+# Apply migrations to the development database (connection string from appsettings.Local.json or user-secrets).
+# Development is the default; append "-- --environment Development" if ASPNETCORE_ENVIRONMENT is set to something else.
 dotnet ef database update --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext
 
 # ... or with an explicit connection, which overrides any configured one
 dotnet ef database update --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext --connection "Host=localhost;Database=dentallab;Username=dentallab;Password=..."
 
-# Build the migration bundle used by the backend deployment (D030)
+# Build the migration bundle used by the backend deployment (D030; no database or connection string needed)
 dotnet ef migrations bundle --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext --configuration Release --target-runtime win-x64 --output artifacts/efbundle.exe --force
 
 # Run the bundle (deployment step 3), always with an explicit connection
 artifacts\efbundle.exe --connection "Host=localhost;Database=dentallab;Username=dentallab;Password=..."
 ```
 
-**Design-time factory.** `DentalLabDbContextFactory` lives in `DentalLab.Api` (`Configuration/`), so the startup project is always `src/DentalLab.Api`. The older `--startup-project src/DentalLab.Infrastructure` no longer works.
+`scripts/update-db.ps1` runs `dotnet tool restore` and the `database update` command above in the Development environment, using the configured connection string. It stops at the first failure and holds no credentials.
 
-- It reads `ConnectionStrings:DentalLab` with the API's Development precedence: `appsettings.json` < `appsettings.{Environment}.json` < user-secrets (Development) < `appsettings.Local.json` (Development) < environment variables < command line. `--connection` overrides all of them.
+**Which commands accept `--connection`** (verified with dotnet-ef 9.0.23):
+
+| Command | `--connection` |
+|---|---|
+| `dotnet ef database update` | Yes |
+| `dotnet ef migrations list` | Yes (or `--no-connect` to skip the database) |
+| `efbundle.exe` (the migration bundle) | Yes |
+| `dotnet ef migrations add`, `remove`, `script`, `bundle`, `has-pending-model-changes`; `dbcontext info`, `optimize`; `database drop` | No |
+
+`migrations add`, `script`, `bundle` and `has-pending-model-changes` don't need a database. `migrations remove`, `database drop` and `dbcontext info` use the configured connection string; set it through configuration rather than `--connection`.
+
+**Design-time factory.** `DentalLabDbContextFactory` lives in `DentalLab.Api` (`Configuration/`), so the startup project is always `src/DentalLab.Api`. The older `--startup-project src/DentalLab.Infrastructure` no longer works, and Infrastructure no longer references `Microsoft.EntityFrameworkCore.Design`.
+
 - It finds `src/DentalLab.Api` from the current directory or the build output, so it works from `backend/` or from a project folder.
-- It doesn't read the production secrets file (`{DataRoot}/config/appsettings.Secrets.json`). Production migrations always pass `--connection` to the bundle.
-- Building the context never opens a connection, never migrates and never prints the connection string. Without a connection string, model-only commands (`migrations add`, `migrations list --no-connect`, `migrations script`, `migrations bundle`) still work. A command that needs the database fails with an error that names `ConnectionStrings:DentalLab` and where to set it. There is no fallback to another database.
-- **Environment for design-time commands:** `dotnet ef` doesn't use `launchSettings.json`. The factory takes the environment from, in order: `-- --environment <Name>` after the `dotnet ef` arguments, then `ASPNETCORE_ENVIRONMENT`, then `DOTNET_ENVIRONMENT`, otherwise **Development**. So with no variables set, `appsettings.Local.json` and user-secrets are used. If your shell sets `ASPNETCORE_ENVIRONMENT` to anything else, they're ignored; pass `-- --environment Development` or use `--connection`.
+- Building the context never opens a connection, never migrates and never prints the connection string.
+- **Missing connection string:** model-only commands still work. Any attempt to open a connection fails with an error that names `ConnectionStrings:DentalLab` and where to set it. A guard stops the attempt before Npgsql opens anything, so Npgsql can't fall back to defaults (localhost, or `PG*` environment variables) and reach some other database.
+- **Environment for design-time commands:** `dotnet ef` and the bundle don't use `launchSettings.json`. The factory takes the environment from, in order: `-- --environment <Name>` after the other arguments, then `ASPNETCORE_ENVIRONMENT`, then `DOTNET_ENVIRONMENT`, otherwise **Development**. If your shell sets `ASPNETCORE_ENVIRONMENT` to something else, the local file and user-secrets are ignored; pass `-- --environment Development` or use `--connection`.
 - `dotnet ef` may also try to build the API host and print a warning if that fails (for example, a missing data root outside Development). The warning is harmless, because the factory is used.
+
+### Configuration precedence for `ConnectionStrings:DentalLab`
+
+Later sources override earlier ones. Sources that don't exist are skipped.
+
+| Scenario | Precedence |
+|---|---|
+| **Development runtime** (the API, `ASPNETCORE_ENVIRONMENT=Development`) | `appsettings.json` < `appsettings.Development.json` < user-secrets < `appsettings.Local.json` < environment variables < command line < `{DataRoot}/config/appsettings.Secrets.json` |
+| **Development design-time** (`dotnet ef`, environment Development by default) | `appsettings.json` < `appsettings.Development.json` < user-secrets < `appsettings.Local.json` < environment variables < arguments after `--` < `--connection` (where supported) |
+| **Production runtime** (IIS) | `appsettings.json` < `appsettings.Production.json` < environment variables < command line < `{DataRoot}/config/appsettings.Secrets.json`. The local file and user-secrets are never read |
+| **Production migration bundle** (`efbundle.exe`, deployment step 3) | `--connection`, always passed by the deployment (D030). The bundle runs the same factory, but the API project folder isn't on the server, so no `appsettings*.json` or local file is found. Only environment variables, arguments after `--` and (if the environment is Development) the running account's user-secrets could supply a value, and `--connection` overrides them all |
+
+**The secrets file is the deliberate difference.** At runtime, `{DataRoot}/config/appsettings.Secrets.json` is added **last** in every environment, so it overrides even environment variables and `appsettings.Local.json` (D028, unchanged). The design-time factory and the bundle **never read it**. If a development data root (default `backend/.data`) held a secrets file with a connection string, the API would use that value while `dotnet ef` used the local file or user-secrets. In development, keep the connection string in one place: `appsettings.Local.json` or user-secrets. In production the difference doesn't matter, because the bundle always gets `--connection`.
 
 Other notes:
 

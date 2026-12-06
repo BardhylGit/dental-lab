@@ -147,8 +147,10 @@ dotnet publish src/DentalLab.Api -c Release -p:PublishProfile=IIS-win-x64
 - NuGet versions live only in `backend/Directory.Packages.props` (central package management).
 - **Migrations:** `dotnet ef migrations add <Name> --project src/DentalLab.Infrastructure --startup-project src/DentalLab.Api --context DentalLabDbContext --output-dir Persistence/Migrations`.
   - The design-time factory (`DentalLab.Api/Configuration/DentalLabDbContextFactory`) reads `ConnectionStrings:DentalLab` with the API's Development precedence. `dotnet ef` defaults to Development, and `-- --environment <Name>` or `ASPNETCORE_ENVIRONMENT` change it.
-  - `--connection` overrides the configured value. Production migrations (the bundle) always pass it explicitly.
-  - Model-only commands (`migrations add/list --no-connect/script/bundle`) need no database or connection string.
+  - `--connection` (supported only by `database update`, `migrations list` and the bundle executable) overrides the configured value. Production migrations (the bundle) always pass it explicitly.
+  - The factory never reads the external secrets file, which the runtime adds last. Precedence for runtime, design-time and bundle: `backend/database/README.md`.
+  - Model-only commands (`migrations add`, `list --no-connect`, `script`, `bundle`, `has-pending-model-changes`) need no database or connection string.
+  - `backend/scripts/update-db.ps1` applies migrations to the developer's own database (Development, configured connection string).
   - Claude never runs `database update` or a bundle against a real database.
   - Never call `Migrate()`/`EnsureCreated()` in application code (an architecture test enforces this).
 - **Persistence conventions:**
