@@ -1,4 +1,5 @@
 using DentalLab.Api.Configuration;
+using DentalLab.Application.Identity;
 using DentalLab.Integration.Tests.Api;
 using FluentValidation;
 using Microsoft.AspNetCore.Hosting;
@@ -79,6 +80,13 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            if (_connectionString == UnusedConnectionString)
+            {
+                // Database-free tests sign in synthetic users (TestAuthController); the per-request
+                // account check (T07) then reads this stub instead of PostgreSQL.
+                services.AddScoped<IUserAccessReader, DatabaseFreeUserAccessReader>();
+            }
+
             services.AddControllers().AddApplicationPart(typeof(TestProbeController).Assembly);
             services.AddValidatorsFromAssemblyContaining<TestProbeController>();
             services.AddSingleton<ILogEventSink>(Logs);
@@ -88,5 +96,26 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
         });
 
         _configureWebHost?.Invoke(builder);
+    }
+
+    /// <summary>
+    /// For database-free tests only: every signed-in synthetic user is an active account with
+    /// application access, no pending password change and no permissions (no security stamp, like
+    /// the synthetic cookie).
+    /// </summary>
+    private sealed class DatabaseFreeUserAccessReader : IUserAccessReader
+    {
+        public Task<UserAccess?> FindAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<UserAccess?>(new UserAccess(
+                userId,
+                TestAuthController.UserName,
+                TestAuthController.UserName,
+                SecurityStamp: null,
+                IsActive: true,
+                CanLogin: true,
+                MustChangePassword: false,
+                RoleId: Guid.Empty,
+                RoleName: "test",
+                Permissions: new HashSet<string>(StringComparer.Ordinal)));
     }
 }

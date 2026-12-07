@@ -99,7 +99,12 @@ Never change an approved decision, the backlog or an ADR without explicit approv
   - Authentication failures are 401/403 ProblemDetails, never redirects. Login failures are always the generic `invalid_credentials`.
   - Identity types (`ApplicationUser`, `UserManager`, `SignInManager`) stay in Infrastructure and Api, never in Domain or Application.
   - Keep `SignIn.RequireConfirmedAccount = true`: it's what makes Identity call `ActiveUserConfirmation`, so inactive and login-disabled users can't sign in (`SignInGateTests` guards it).
-  - `IsActive`/`CanLogin` are checked only at sign-in until T07 adds the per-request check. The two-site IIS smoke test is a T33 acceptance criterion (moved from T06).
+  - The two-site IIS smoke test is a T33 acceptance criterion (moved from T06).
+- **Implemented in T07:**
+  - Every action declares `[RequirePermission(Permissions.X)]`, `[Authorize]` or `[AllowAnonymous]`. Undeclared actions are denied, and `AuthorizationPolicyTests` fails on them. When one controller mixes permissions, put them on the actions (class and action policies combine).
+  - `IsActive`, `CanLogin`, the security stamp, the role and its permissions are read from the database on every request (`IUserAccessReader` → `CurrentUserAccess`). Use `CurrentUserAccess.Get(HttpContext)` instead of claims.
+  - `MustChangePassword` returns 403 `password_change_required` except on endpoints marked `[AllowWhilePasswordChangeRequired]`.
+  - Changes that could remove the last eligible administrator go through `AdministratorInvariant` (advisory lock + count, in the same transaction).
 
 ## Production constraints (Windows/IIS)
 - **Two independent IIS sites on one server.** Hostnames are configurable, for example `https://dentallab.lan` and `https://api.dentallab.lan`. They must be subdomains of one private domain; IP-address access isn't supported.

@@ -40,6 +40,9 @@ builder.Services.AddControllers(options =>
 {
     options.Filters.Add<FluentValidationFilter>();
     options.AddDentalLabAntiforgeryFilters();
+
+    // Deny by default (T07): an action without [Authorize], [RequirePermission] or [AllowAnonymous] is never reachable.
+    options.AddDentalLabDefaultDeny();
 });
 builder.Services.AddDentalLabOpenApi();
 builder.Services.AddDentalLabCors(builder.Configuration, builder.Environment);
@@ -60,16 +63,16 @@ app.UseCors(CorsConfiguration.PolicyName);
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Liveness: the process is up; never touches PostgreSQL.
-app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
+// Liveness: the process is up; never touches PostgreSQL. Anonymous by design.
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 
-// Readiness: PostgreSQL is reachable (connect only; never creates or migrates the database).
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains(HealthTags.Ready) });
+// Readiness: PostgreSQL is reachable (connect only; never creates or migrates the database). Anonymous by design.
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains(HealthTags.Ready) }).AllowAnonymous();
 
-// The API contract (OpenAPI 3) at /openapi/v1.json, outside Production.
+// The API contract (OpenAPI 3) at /openapi/v1.json, outside Production. Anonymous by design.
 if (!app.Environment.IsProduction())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.MapControllers();

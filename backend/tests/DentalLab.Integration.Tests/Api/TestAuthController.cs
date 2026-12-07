@@ -51,3 +51,16 @@ public sealed class TestAuthController : ControllerBase
     [AllowAnonymous]
     public IActionResult AnonymousMutation() => NoContent();
 }
+
+/// <summary>
+/// Test-only: an action that declares no authorization at all. Deny by default (T07) must make it
+/// unreachable (401 anonymous, 403 signed in).
+/// </summary>
+[ApiController]
+[Route("api/test-undeclared")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "MVC actions must be instance methods.")]
+public sealed class TestUndeclaredController : ControllerBase
+{
+    [HttpGet]
+    public IActionResult Get() => NoContent();
+}

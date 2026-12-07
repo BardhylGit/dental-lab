@@ -63,8 +63,8 @@ public sealed class LoginTests : IAsyncLifetime, IDisposable
 
         var duplicate = await Assert.ThrowsAsync<PostgresException>(() => Database.ExecuteAsync(
             """
-            INSERT INTO identity.users ("Id", "UserName", "NormalizedUserName", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
-            VALUES (gen_random_uuid(), 'ANA', 'ANA', false, false, false, true, 0)
+            INSERT INTO identity.users ("Id", "UserName", "NormalizedUserName", "FullName", "RoleId", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
+            SELECT gen_random_uuid(), 'ANA', 'ANA', 'Ana', "RoleId", false, false, false, true, 0 FROM identity.users LIMIT 1
             """));
 
         Assert.Equal("23505", duplicate.SqlState);
@@ -264,12 +264,8 @@ public sealed class LoginTests : IAsyncLifetime, IDisposable
 
     private async Task CreateUserAsync(string userName, Action<ApplicationUser>? configure = null)
     {
-        await using var scope = Factory.Services.CreateAsyncScope();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var user = new ApplicationUser { UserName = userName };
-        configure?.Invoke(user);
-        var result = await users.CreateAsync(user, Password);
-        Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(e => e.Description)));
+        var roleId = await IdentityTestData.CreateRoleAsync(Factory.Services, "Staff " + Guid.NewGuid().ToString("N"));
+        await IdentityTestData.CreateUserAsync(Factory.Services, userName, roleId, configure, Password);
     }
 
     private async Task<AdminBootstrapResult> BootstrapAsync(string userName, string password)

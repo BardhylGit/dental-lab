@@ -22,6 +22,21 @@ public static class ErrorCodes
     /// <summary>A state-changing request had a missing, invalid or mismatched antiforgery token (ADR 0003).</summary>
     public const string AntiforgeryValidationFailed = "antiforgery_validation_failed";
 
+    /// <summary>403: the user must change the password before using any other protected endpoint (T07).</summary>
+    public const string PasswordChangeRequired = "password_change_required";
+
+    /// <summary>409: the change would leave no active user holding Users.Manage and Roles.Manage (T07).</summary>
+    public const string LastAdministrator = Application.Identity.AdministrationErrorCodes.LastAdministrator;
+
+    /// <summary>409: a role that still has users can't be deleted (T07).</summary>
+    public const string RoleInUse = Application.Identity.AdministrationErrorCodes.RoleInUse;
+
+    /// <summary>409: another role already has this name (ignoring case) (T07).</summary>
+    public const string RoleNameTaken = Application.Identity.AdministrationErrorCodes.RoleNameTaken;
+
+    /// <summary>409: another user already has this user name (ignoring case) (T07).</summary>
+    public const string UserNameTaken = Application.Identity.AdministrationErrorCodes.UserNameTaken;
+
     public const string PayloadTooLarge = "payload_too_large";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string TooManyRequests = "too_many_requests";

@@ -98,7 +98,22 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
   DentalLab.Api.exe bootstrap-admin                                  # deployed (same configuration as the site)
   ```
 
-  The account must change its password at first sign-in. Remove the environment variables afterwards.
+  The account must change its password at first sign-in. Remove the environment variables afterwards. Since T07 the command also creates (or completes) the `Administrator` role with every permission, in the same transaction.
+
+## Authorization, roles and users (T07)
+
+- **Model:** one role per user; a role grants permissions from the fixed catalog (`Application/Identity/Permissions.cs`, D026). Tables `identity.permissions`, `identity.roles`, `identity.role_permissions`.
+- **Endpoints:** declare `[RequirePermission(Permissions.X)]`, `[Authorize]` or `[AllowAnonymous]` on every action; anything else is denied (and fails `AuthorizationPolicyTests`). Never authorize by role name. Put permissions on the action when a controller mixes permissions, because class and action policies are combined.
+- **Per request:** account state, role and permissions are read from the database once while the cookie is validated (`IUserAccessReader`, `CurrentUserAccess`). Missing, inactive or login-disabled users and changed security stamps get 401. With `MustChangePassword`, everything except `me`, `change-password`, `logout` and the antiforgery token returns 403 `password_change_required`.
+
+| Endpoint | Permission |
+|---|---|
+| `GET /api/permissions` | `Roles.Manage` |
+| `GET /api/roles` | `Roles.Manage` or `Users.Manage` |
+| `GET/PUT/DELETE /api/roles/{id}`, `POST /api/roles` | `Roles.Manage` |
+| `GET /api/users` (`page`, `pageSize`, `search`, `isActive`), `GET/PUT /api/users/{id}`, `POST /api/users`, `POST /api/users/{id}/reset-password` | `Users.Manage` |
+
+- **Errors:** 409 `last_administrator`, `role_in_use`, `role_name_taken`, `user_name_taken`, `concurrency_conflict` (stale `version`); 403 `password_change_required`.
 
 - **Building inside the Linux dev container:** use `--artifacts-path <container-local folder>` with `dotnet build`/`dotnet test`, so the Windows `bin/` and `obj/` folders on the bind mount are left alone. For `dotnet ef`, also set `UseArtifactsOutput=true` and `ArtifactsPath=<folder>`, and pass `--msbuildprojectextensionspath <folder>/obj/DentalLab.Infrastructure/`.
 

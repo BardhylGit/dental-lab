@@ -586,7 +586,33 @@ These fill in values that ADR 0003 required but didn't fix. They are implementat
 - Per-request enforcement of `IsActive` and `CanLogin`, so access is revoked for users who are already signed in. In T06 these flags are enforced only at sign-in, and an existing session ends only when the user's security stamp changes.
 - Atomic bootstrap: the first administrator and its administrator role are created in one transaction.
 
+All three items were implemented in T07 (see below).
+
 **Verification moved to T33 (approved planning decision, 2026-12-04):** the early two-site IIS smoke test and login without internet, originally T06 acceptance criteria, are mandatory acceptance criteria of T33, where the real Windows/IIS deployment is set up. The procedure is `docs/runbooks/t06-windows-verification.md`, Part B. These checks have not been run yet. T06 is complete on the basis of the Windows backend test results (194/194, twice).
+
+## Roles, permissions and user management parameters (T07, 2026-12-07)
+
+Implementation parameters for D003, D026 and ADR 0003. They don't change any business rule. They are pending approval together with T07.
+
+| Parameter | Decision |
+|---|---|
+| Model | `identity.permissions` (the fixed catalog, seeded by the migration with exactly the D026 identifiers), `identity.roles` (unique name, ignoring case; `xmin` version) and `identity.role_permissions` (primary key role + permission, foreign key to the catalog). `identity.users.RoleId` is required. No per-user overrides, hierarchy or inheritance |
+| Permission check | `[RequirePermission(...)]` on controllers or actions; several permissions mean any one of them. The user's account state, role and permissions are read from the database once per request (one query) while the session cookie is validated. No cache |
+| Default deny | An MVC convention adds a deny-all policy to every action that declares neither a policy nor `[AllowAnonymous]`. An architecture test fails the build's tests for such an action. There's no global fallback policy, so unknown routes stay 404 |
+| Session checks | Every authenticated request rejects the session (401, cookie cleared) when the user no longer exists, is inactive, has `CanLogin = false`, or the security stamp in the cookie differs from the database. This replaces the periodic security-stamp check |
+| Session-ending events | Role change, deactivation, revoking `CanLogin` and an administrator password reset renew the security stamp. Permission changes on a role don't end sessions; they apply on the next request. A user's own password change keeps the current session (T06) |
+| Pending password change | With `MustChangePassword`, every protected endpoint returns 403 `password_change_required`, except `GET /api/auth/me` and `POST /api/auth/change-password`. `POST /api/auth/logout` and `GET /api/antiforgery/token` are anonymous. Account-state checks still apply |
+| Eligible administrator | An active user with `CanLogin = true` whose role grants both `Users.Manage` and `Roles.Manage`. Role names are never used |
+| Last administrator | Every user or role change that could reduce the eligible administrators takes one PostgreSQL transaction-level advisory lock (`pg_advisory_xact_lock`), applies the change, counts the eligible administrators, and rolls back with 409 `last_administrator` when none would remain. The lock serializes concurrent changes, so two requests can't each remove one of the last two administrators |
+| Role deletion | Only a role without users can be deleted (409 `role_in_use` otherwise), because every user has exactly one role |
+| Role list | `GET /api/roles` is allowed with `Roles.Manage` or `Users.Manage` (assigning a role needs the list). Everything else on roles and the catalog needs `Roles.Manage` |
+| User name | The login identifier; set at creation and not changed by updates |
+| New users | Active. With `CanLogin` they get an initial password and `MustChangePassword = true`; without it they have no password |
+| Password reset | `Users.Manage` sets a new password (T06 policy). It sets `MustChangePassword`, clears the lockout and ends the user's sessions |
+| Concurrency | Roles and users carry `version` (`xmin`); a stale version returns 409 `concurrency_conflict` |
+| `me` contract | `id`, `userName`, `fullName`, `mustChangePassword`, `role { id, name }`, and `permissions` (catalog order). The UI mirrors permissions only; the API remains the security boundary |
+| Bootstrap | `bootstrap-admin` creates or completes the role `Administrator` with every permission and creates the user in one transaction under the same advisory lock. It still runs only while no user exists |
+| Existing databases | Migration `20261206205851_AddRolesAndPermissions` assigns users that already exist (only the bootstrap administrator can exist after T06) to a new `Administrator` role with every permission, and sets their `FullName` to the user name. An empty database gets the catalog and no role |
 
 ## Engineering requirements (approved with T01)
 

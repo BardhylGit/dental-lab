@@ -1,3 +1,4 @@
+using DentalLab.Application.Identity;
 using DentalLab.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,9 @@ public static class IdentityConfiguration
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddScoped<AdminBootstrapper>();
+        services.AddScoped<IUserAccessReader, UserAccessReader>();
+        services.AddScoped<RoleAdministrationService>();
+        services.AddScoped<UserAdministrationService>();
 
         return services
             .AddIdentityCore<ApplicationUser>(options =>

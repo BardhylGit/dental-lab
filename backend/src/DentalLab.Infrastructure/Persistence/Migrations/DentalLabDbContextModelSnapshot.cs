@@ -47,6 +47,11 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -80,6 +85,9 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
@@ -90,6 +98,12 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("NormalizedEmail")
@@ -99,7 +113,224 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
 
+                    b.HasIndex("RoleId");
+
                     b.ToTable("users", "identity");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Identity.CatalogPermission", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("permissions", "identity");
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "Dashboard.View"
+                        },
+                        new
+                        {
+                            Code = "Customers.View"
+                        },
+                        new
+                        {
+                            Code = "Customers.Manage"
+                        },
+                        new
+                        {
+                            Code = "Products.View"
+                        },
+                        new
+                        {
+                            Code = "Products.Manage"
+                        },
+                        new
+                        {
+                            Code = "Prices.View"
+                        },
+                        new
+                        {
+                            Code = "Prices.Manage"
+                        },
+                        new
+                        {
+                            Code = "Prices.ManageCustomerPrices"
+                        },
+                        new
+                        {
+                            Code = "Prices.Override"
+                        },
+                        new
+                        {
+                            Code = "Orders.View"
+                        },
+                        new
+                        {
+                            Code = "Orders.Create"
+                        },
+                        new
+                        {
+                            Code = "Orders.Edit"
+                        },
+                        new
+                        {
+                            Code = "Orders.UpdateStatus"
+                        },
+                        new
+                        {
+                            Code = "Orders.Assign"
+                        },
+                        new
+                        {
+                            Code = "Orders.Cancel"
+                        },
+                        new
+                        {
+                            Code = "Orders.Reopen"
+                        },
+                        new
+                        {
+                            Code = "Attachments.View"
+                        },
+                        new
+                        {
+                            Code = "Attachments.Manage"
+                        },
+                        new
+                        {
+                            Code = "Quotations.View"
+                        },
+                        new
+                        {
+                            Code = "Quotations.Manage"
+                        },
+                        new
+                        {
+                            Code = "Quotations.Issue"
+                        },
+                        new
+                        {
+                            Code = "Quotations.Cancel"
+                        },
+                        new
+                        {
+                            Code = "Invoices.View"
+                        },
+                        new
+                        {
+                            Code = "Invoices.Create"
+                        },
+                        new
+                        {
+                            Code = "Invoices.Cancel"
+                        },
+                        new
+                        {
+                            Code = "Payments.View"
+                        },
+                        new
+                        {
+                            Code = "Payments.Manage"
+                        },
+                        new
+                        {
+                            Code = "Payments.Reverse"
+                        },
+                        new
+                        {
+                            Code = "Materials.View"
+                        },
+                        new
+                        {
+                            Code = "Materials.Manage"
+                        },
+                        new
+                        {
+                            Code = "Materials.ViewCost"
+                        },
+                        new
+                        {
+                            Code = "Inventory.View"
+                        },
+                        new
+                        {
+                            Code = "Inventory.Manage"
+                        },
+                        new
+                        {
+                            Code = "Reports.View"
+                        },
+                        new
+                        {
+                            Code = "Users.Manage"
+                        },
+                        new
+                        {
+                            Code = "Roles.Manage"
+                        },
+                        new
+                        {
+                            Code = "Settings.Manage"
+                        },
+                        new
+                        {
+                            Code = "Audit.View"
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Identity.Role", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("roles", "identity");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Identity.RolePermission", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Permission")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("RoleId", "Permission");
+
+                    b.HasIndex("Permission");
+
+                    b.ToTable("role_permissions", "identity");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
@@ -166,6 +397,32 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("user_tokens", "identity");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Identity.ApplicationUser", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Identity.Role", "Role")
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Identity.RolePermission", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Identity.CatalogPermission", null)
+                        .WithMany()
+                        .HasForeignKey("Permission")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Identity.Role", null)
+                        .WithMany("Permissions")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
                     b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
@@ -191,6 +448,11 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Identity.Role", b =>
+                {
+                    b.Navigation("Permissions");
                 });
 #pragma warning restore 612, 618
         }

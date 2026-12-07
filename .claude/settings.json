@@ -1,7 +1,5 @@
 {
   "permissions": {
-    "blockReadsOutsideWorkingDirectories": true,
-    "blockWritesOutsideWorkingDirectories": true,
     "additionalDirectories": [],
     "deny": [
       "Bash(git push)",

@@ -360,6 +360,8 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 **Varësitë:** T06
 
+**Statusi:** Implementuar (2026-12-07), në pritje të miratimit. Backend 288/288 teste kaluan (përfshirë PostgreSQL me Testcontainers); build 0 warnings, 0 errors. Migrimi: `20261206205851_AddRolesAndPermissions`. Parametrat e implementimit: `docs/decisions/T01-business-rules.md`, seksioni "Roles, permissions and user management parameters (T07)".
+
 ### Objektivi dhe implementimi
 
 - User ka saktësisht një RoleId.
@@ -378,16 +380,16 @@ Varësitë tregojnë task-et që duhet të përfundojnë më parë. UI dhe backe
 
 ### Acceptance criteria dhe testet
 
-- [ ] API 403 pa permission.
-- [ ] Ndryshimi i permissions, i rolit ose çaktivizimi zbatohet në kërkesën pasuese, edhe për sesione aktive.
-- [ ] Useri i çaktivizuar ose me `CanLogin = false` me sesion aktiv merr 401 në kërkesën pasuese (test integrimi me PostgreSQL).
-- [ ] Me `MustChangePassword = true` endpoint-et e mbrojtura kthejnë 403, ndërsa endpoint-et e lejuara funksionojnë; pas ndryshimit të password-it aksesi rikthehet (test integrimi).
-- [ ] `bootstrap-admin` krijon administratorin me rolin e tij në mënyrë atomike; dështimi i caktimit të rolit nuk lë user pa rol (test integrimi).
-- [ ] Administratori i fundit aktiv nuk mund të çaktivizohet, të humbasë rolin ose permissions administrative (test integrimi, edhe me kërkesa konkurruese).
-- [ ] Role name nuk përdoret për business authorization.
-- [ ] Endpoint pa policy dështon në test.
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] API 403 pa permission: çdo endpoint i administrimit kthen 401 pa sesion dhe 403 `forbidden` pa permission (`AccessControlTests`, `RoleManagementTests`).
+- [x] Ndryshimi i permissions, i rolit ose çaktivizimi zbatohet në kërkesën pasuese, edhe për sesione aktive (`AccessControlTests.PermissionChangesApplyOnTheNextRequestWithoutSigningInAgain`, `AccountChangesEndExistingSessions`).
+- [x] Useri i çaktivizuar ose me `CanLogin = false` me sesion aktiv merr 401 në kërkesën pasuese, edhe kur ndryshimi bëhet direkt në DB (`AccessControlTests`, PostgreSQL me Testcontainers).
+- [x] Me `MustChangePassword = true` endpoint-et e mbrojtura kthejnë 403 `password_change_required`, ndërsa `me`, `change-password`, `logout` dhe `antiforgery/token` funksionojnë; pas ndryshimit të password-it aksesi rikthehet (`AccessControlTests`).
+- [x] `bootstrap-admin` krijon administratorin me rolin e tij dhe të gjitha permissions në një transaksion; dështimi nuk lë as user, as rol; dy ekzekutime paralele krijojnë vetëm një administrator (`BootstrapAdministratorTests`).
+- [x] Administratori i fundit aktiv nuk mund të çaktivizohet, të humbasë `CanLogin`, rolin ose permissions administrative, edhe me kërkesa konkurruese (`LastAdministratorTests`, përfshirë dy teste konkurrence).
+- [x] Role name nuk përdoret për business authorization (`AuthorizationPolicyTests.NothingAuthorizesByRoleName`, `LastAdministratorTests.EligibilityDependsOnPermissionsNotOnTheRoleName`).
+- [x] Endpoint pa policy dështon në test (`AuthorizationPolicyTests.EveryActionDeclaresItsAuthorization`) dhe në runtime refuzohet (default deny: `DefaultDenyTests`).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale: build 0 warnings/0 errors; backend 288/288 teste (Domain 9, Application 10, Architecture 31, Integration 238), 0 skipped (2026-12-07). Frontend-i nuk u ndryshua.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ### Diagram
 

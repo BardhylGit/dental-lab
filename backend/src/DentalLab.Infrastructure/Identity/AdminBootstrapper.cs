@@ -1,38 +1,80 @@
+using DentalLab.Application.Identity;
+using DentalLab.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace DentalLab.Infrastructure.Identity;
 
 /// <summary>
-/// Creates the first administrator account from operator-supplied credentials (ADR 0003, T06).
+/// Creates the first administrator from operator-supplied credentials (ADR 0003, T06, T07).
 /// Runs only through the explicit <c>bootstrap-admin</c> command, never at application startup,
-/// and only while no user exists. The account must change its password on first sign-in.
-/// No password is ever hardcoded. Its administrator role is assigned in T07.
+/// and only while no user exists. No password is ever hardcoded, and the account must change its
+/// password on first sign-in.
 /// </summary>
-public sealed class AdminBootstrapper(UserManager<ApplicationUser> userManager)
+/// <remarks>
+/// Atomic (T07): in one transaction it creates the <see cref="AdministratorRoleName"/> role, or
+/// completes it if it already exists, grants it every catalog permission, and creates the user with
+/// that role. If any step fails, the transaction rolls back and nothing remains. The
+/// identity-administration lock (<see cref="AdministratorInvariant"/>) also makes two concurrent runs
+/// create at most one administrator.
+/// </remarks>
+public sealed class AdminBootstrapper(DentalLabDbContext db, UserManager<ApplicationUser> userManager)
 {
+    /// <summary>The bootstrap role's display name. Only a label: authorization uses the role's permissions.</summary>
+    public const string AdministratorRoleName = "Administrator";
+
+    public const string AdministratorRoleDescription = "Roli fillestar i administratorit, me të gjitha të drejtat.";
+
     public async Task<AdminBootstrapResult> CreateAsync(string userName, string password, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
         ArgumentException.ThrowIfNullOrEmpty(password);
 
-        if (await userManager.Users.AnyAsync(cancellationToken))
+        await using var transaction = await AdministratorInvariant.BeginAsync(db, cancellationToken);
+
+        if (await db.Users.AnyAsync(cancellationToken))
         {
             return AdminBootstrapResult.Failed("Users already exist; the bootstrap administrator can only be created in an empty database.");
         }
 
+        var role = await EnsureAdministratorRoleAsync(cancellationToken);
+
         var admin = new ApplicationUser
         {
             UserName = userName.Trim(),
+            FullName = userName.Trim(),
+            RoleId = role.Id,
             IsActive = true,
             CanLogin = true,
             MustChangePassword = true,
         };
 
         var result = await userManager.CreateAsync(admin, password);
-        return result.Succeeded
-            ? AdminBootstrapResult.Created(admin.Id)
-            : AdminBootstrapResult.Failed(result.Errors.Select(error => error.Description).ToArray());
+        if (!result.Succeeded)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return AdminBootstrapResult.Failed(result.Errors.Select(error => error.Description).ToArray());
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return AdminBootstrapResult.Created(admin.Id);
+    }
+
+    private async Task<Role> EnsureAdministratorRoleAsync(CancellationToken cancellationToken)
+    {
+        var normalizedName = Role.Normalize(AdministratorRoleName);
+        var role = await db.Roles.Include(candidate => candidate.Permissions).SingleOrDefaultAsync(candidate => candidate.NormalizedName == normalizedName, cancellationToken);
+        if (role is null)
+        {
+            role = new Role { Id = Guid.NewGuid(), Name = AdministratorRoleName, NormalizedName = normalizedName, Description = AdministratorRoleDescription };
+            db.Roles.Add(role);
+        }
+
+        var granted = role.Permissions.Select(permission => permission.Permission).ToHashSet(StringComparer.Ordinal);
+        role.Permissions.AddRange(Permissions.All.Where(permission => !granted.Contains(permission)).Select(permission => new RolePermission { RoleId = role.Id, Permission = permission }));
+
+        await db.SaveChangesAsync(cancellationToken);
+        return role;
     }
 }
 

@@ -8,8 +8,34 @@ public sealed record LoginRequest(string UserName, string Password);
 /// <summary>Password change for the signed-in user (<c>POST /api/auth/change-password</c>).</summary>
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
-/// <summary>The signed-in user (<c>GET /api/auth/me</c> and a successful login).</summary>
-public sealed record CurrentUserResponse(Guid Id, string UserName, bool MustChangePassword);
+/// <summary>
+/// The signed-in user (<c>GET /api/auth/me</c> and a successful login), read from the database on
+/// each request. The frontend uses <see cref="Permissions"/> only to shape menus and screens; the API
+/// enforces every permission itself (D026).
+/// </summary>
+public sealed record CurrentUserResponse(
+    Guid Id,
+    string UserName,
+    string FullName,
+    bool MustChangePassword,
+    RoleReference Role,
+    IReadOnlyList<string> Permissions)
+{
+    public static CurrentUserResponse From(UserAccess access)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        return new CurrentUserResponse(
+            access.UserId,
+            access.UserName,
+            access.FullName,
+            access.MustChangePassword,
+            new RoleReference(access.RoleId, access.RoleName),
+            [.. Identity.Permissions.All.Where(access.HasPermission)]);
+    }
+}
+
+/// <summary>A role's identifier and display name.</summary>
+public sealed record RoleReference(Guid Id, string Name);
 
 /// <summary>Only shape checks; the password policy itself is enforced by ASP.NET Core Identity.</summary>
 public sealed class LoginRequestValidator : AbstractValidator<LoginRequest>

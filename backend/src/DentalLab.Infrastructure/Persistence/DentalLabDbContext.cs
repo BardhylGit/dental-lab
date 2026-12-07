@@ -21,11 +21,17 @@ namespace DentalLab.Infrastructure.Persistence;
 /// The database schema is changed only by explicit migrations (D030), never at application startup.
 /// <para>It derives from Identity's user-only context, so ASP.NET Core Identity's user tables live in
 /// this one context (identity schema). There are no Identity role tables: the single application
-/// role per user comes in T07 (D026).</para>
+/// role per user is the application's own <see cref="Role"/> (D026, T07).</para>
 /// </remarks>
 public sealed class DentalLabDbContext(DbContextOptions<DentalLabDbContext> options)
     : IdentityUserContext<ApplicationUser, Guid>(options)
 {
+    public DbSet<Role> Roles => Set<Role>();
+
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+
+    public DbSet<CatalogPermission> CatalogPermissions => Set<CatalogPermission>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

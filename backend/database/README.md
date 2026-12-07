@@ -74,6 +74,12 @@ artifacts\efbundle.exe --connection "Host=localhost;Database=dentallab;Username=
 
 `scripts/update-db.ps1` runs `dotnet tool restore` and the `database update` command above in the Development environment, using the configured connection string. It stops at the first failure and holds no credentials.
 
+**Migrations so far:** `20261130194739_InitialModuleSchemas` (T03), `20261203023500_AddIdentityUsers` (T06), `20261206205851_AddRolesAndPermissions` (T07).
+
+- `AddRolesAndPermissions` creates `identity.permissions` (the seeded catalog), `identity.roles` and `identity.role_permissions`, and adds `FullName` and the required `RoleId` to `identity.users`.
+- On a database that already has users (after T06, only the bootstrap administrator), it creates the `Administrator` role with every permission, assigns it to those users, and sets `FullName` to the user name.
+- It's verified by the Testcontainers tests, including the upgrade from `AddIdentityUsers` and its `Down`. Apply it to your development database yourself with `scripts/update-db.ps1` (back the database up first).
+
 **Which commands accept `--connection`** (verified with dotnet-ef 9.0.23):
 
 | Command | `--connection` |

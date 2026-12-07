@@ -1,7 +1,10 @@
+using System.Security.Claims;
+using DentalLab.Application.Identity;
 using DentalLab.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 
 namespace DentalLab.Api.Identity;
 
@@ -9,6 +12,9 @@ namespace DentalLab.Api.Identity;
 /// Cookie authentication for the REST API (ADR 0003, T06): ASP.NET Core Identity's application
 /// cookie, host-only on the API, HttpOnly, Secure, SameSite=Strict. A browser-session cookie with a
 /// sliding idle timeout and an absolute lifetime. REST semantics: 401/403, never a redirect.
+/// From T07, every request with a session cookie re-reads the account from the database
+/// (<see cref="IUserAccessReader"/>): a missing, inactive or login-disabled user, or a changed
+/// security stamp, ends the session at once (401, cookie removed).
 /// </summary>
 public static class AuthenticationConfiguration
 {
@@ -60,13 +66,11 @@ public static class AuthenticationConfiguration
                 };
             });
 
-        // Cookie expiry, the absolute lifetime and security-stamp checks use the application's clock.
+        // Cookie expiry and the absolute lifetime use the application's clock.
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
             .Configure<TimeProvider>((options, clock) => options.TimeProvider = clock);
-        services.AddOptions<SecurityStampValidatorOptions>()
-            .Configure<TimeProvider>((options, clock) => options.TimeProvider = clock);
 
-        services.AddAuthorization();
+        services.AddDentalLabAuthorization();
         return services;
     }
 
@@ -100,7 +104,45 @@ public static class AuthenticationConfiguration
             return;
         }
 
-        // Identity's standard check: a changed security stamp (password change, T07 role change) ends the session.
-        await SecurityStampValidator.ValidatePrincipalAsync(context);
+        // T07: the account is checked against the database on every request (D026), not periodically.
+        var access = await LoadValidAccessAsync(context);
+        if (access is null)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return;
+        }
+
+        CurrentUserAccess.Set(context.HttpContext, access);
+    }
+
+    /// <summary>
+    /// The user's current access, or null when the session must end: the user no longer exists, is
+    /// inactive, has lost application access (<c>CanLogin</c>), or the security stamp changed
+    /// (password change or reset, role change, deactivation).
+    /// </summary>
+    private static async Task<UserAccess?> LoadValidAccessAsync(CookieValidatePrincipalContext context)
+    {
+        var principal = context.Principal;
+        if (principal is null)
+        {
+            return null;
+        }
+
+        var services = context.HttpContext.RequestServices;
+        var claimTypes = services.GetRequiredService<IOptions<IdentityOptions>>().Value.ClaimsIdentity;
+        if (!Guid.TryParse(principal.FindFirstValue(claimTypes.UserIdClaimType), out var userId))
+        {
+            return null;
+        }
+
+        var access = await services.GetRequiredService<IUserAccessReader>().FindAsync(userId, context.HttpContext.RequestAborted);
+        if (access is null || !access.CanUseSession)
+        {
+            return null;
+        }
+
+        var stamp = principal.FindFirstValue(claimTypes.SecurityStampClaimType);
+        return string.Equals(stamp, access.SecurityStamp, StringComparison.Ordinal) ? access : null;
     }
 }

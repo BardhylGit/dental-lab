@@ -71,6 +71,11 @@ erDiagram
   - There is **no permission cache** in the MVP; one is added only if measurements show it's needed.
   - Periodic SecurityStamp validation is not relied on alone. The SecurityStamp is still updated on password and role changes.
 - The last active user holding `Roles.Manage` + `Users.Manage` can't be deactivated, demoted or have those permissions removed.
+- **Implemented in T07** (parameters: decision log, "Roles, permissions and user management parameters (T07)"):
+  - Policies: `[RequirePermission(...)]` (any one of the listed permissions), resolved against the role's permissions read once per request in the cookie's `OnValidatePrincipal`. That check also rejects missing, inactive and login-disabled users and a changed security stamp, with 401 and a cleared cookie.
+  - Deny by default through an MVC convention (a deny-all policy on undeclared actions) and an architecture test. No fallback policy, so unknown routes remain 404.
+  - `MustChangePassword` blocks every protected endpoint with 403 `password_change_required`, except `me` and `change-password`; `logout` and the antiforgery token endpoint are anonymous.
+  - The last-administrator rule ("active" includes `CanLogin`) is enforced in the changing transaction under one PostgreSQL advisory lock, followed by a count of eligible administrators; violations roll back with 409 `last_administrator`.
 - **Data shaping:** prices, costs, totals and balances are omitted from responses when the caller lacks `Prices.View`, `Materials.ViewCost` or the relevant financial permission. Creating or issuing a financial document also requires `Prices.View`.
 - **IDOR protection:** every resource access checks the permission and that the resource exists. There is a single laboratory, so no tenant checks are needed.
 

@@ -12,13 +12,15 @@ namespace DentalLab.Api.Identity;
 
 /// <summary>
 /// Login, logout, the current user and password change (T06). State-changing calls require the
-/// antiforgery token. User management is T08; roles and permissions are T07.
+/// antiforgery token. The current user includes the role and its permissions, read from the
+/// database on each request (T07).
 /// </summary>
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController(
     SignInManager<ApplicationUser> signInManager,
     UserManager<ApplicationUser> userManager,
+    IUserAccessReader accessReader,
     ProblemDetailsFactory problemDetailsFactory) : ControllerBase
 {
     /// <summary>
@@ -39,7 +41,8 @@ public sealed class AuthController(
         }
 
         var user = await userManager.FindByNameAsync(request.UserName);
-        return user is null ? Problem(StatusCodes.Status401Unauthorized, ErrorCodes.InvalidCredentials) : ToResponse(user);
+        var access = user is null ? null : await accessReader.FindAsync(user.Id, HttpContext.RequestAborted);
+        return access is null ? Problem(StatusCodes.Status401Unauthorized, ErrorCodes.InvalidCredentials) : CurrentUserResponse.From(access);
     }
 
     /// <summary>Ends the session. Idempotent: also succeeds when not signed in.</summary>
@@ -51,13 +54,17 @@ public sealed class AuthController(
         return NoContent();
     }
 
-    /// <summary>The signed-in user; 401 when there is no valid session.</summary>
+    /// <summary>
+    /// The signed-in user with role and permissions; 401 when there is no valid session. Allowed
+    /// while a password change is pending.
+    /// </summary>
     [HttpGet("me")]
     [Authorize]
-    public async Task<ActionResult<CurrentUserResponse>> Me()
+    [AllowWhilePasswordChangeRequired]
+    public ActionResult<CurrentUserResponse> Me()
     {
-        var user = await userManager.GetUserAsync(User);
-        return user is null ? Problem(StatusCodes.Status401Unauthorized, ErrorCodes.Unauthorized) : ToResponse(user);
+        var access = CurrentUserAccess.Get(HttpContext);
+        return access is null ? Problem(StatusCodes.Status401Unauthorized, ErrorCodes.Unauthorized) : CurrentUserResponse.From(access);
     }
 
     /// <summary>
@@ -66,6 +73,7 @@ public sealed class AuthController(
     /// </summary>
     [HttpPost("change-password")]
     [Authorize]
+    [AllowWhilePasswordChangeRequired]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -99,9 +107,6 @@ public sealed class AuthController(
         await signInManager.RefreshSignInAsync(user);
         return NoContent();
     }
-
-    private static CurrentUserResponse ToResponse(ApplicationUser user) =>
-        new(user.Id, user.UserName ?? string.Empty, user.MustChangePassword);
 
     private ObjectResult Problem(int status, string code)
     {

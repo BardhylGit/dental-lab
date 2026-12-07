@@ -1,5 +1,6 @@
 using DentalLab.Application.Common;
 using FluentValidation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,7 @@ namespace DentalLab.Integration.Tests.Api;
 /// </summary>
 [ApiController]
 [Route("api/test-probe")]
+[AllowAnonymous] // Test-only: infrastructure probes; authorization has its own tests (and every action must declare it, T07).
 [IgnoreAntiforgeryToken] // Test-only: these endpoints exercise error handling; antiforgery has its own tests.
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "MVC actions must be instance methods.")]
 public sealed partial class TestProbeController(ILogger<TestProbeController> logger) : ControllerBase
