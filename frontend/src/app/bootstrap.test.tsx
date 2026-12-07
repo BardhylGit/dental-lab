@@ -2,6 +2,9 @@ import { screen, waitFor } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { testUser } from '../test/api';
+import { server } from '../test/server';
 import { startApp } from './bootstrap';
 
 let container: HTMLElement;
@@ -22,6 +25,7 @@ const configResponse = (body: BodyInit | null, init?: ResponseInit) => () => Pro
 
 describe('startApp', () => {
   it('shows the application once the runtime configuration is valid', async () => {
+    server.use(http.get('https://localhost:7230/api/auth/me', () => HttpResponse.json(testUser())));
     await act(() => startApp(root, configResponse(JSON.stringify({ apiBaseUrl: 'https://localhost:7230' }), { headers: { 'Content-Type': 'application/json' } })));
 
     expect(await screen.findByRole('heading', { name: 'Mirë se vini në DentalLab' })).toBeInTheDocument();

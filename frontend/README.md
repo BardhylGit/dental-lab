@@ -58,7 +58,10 @@ src/
   shared/api/               fetch-based API client, ApiError, antiforgery token store
   shared/ui/                loading, empty, error and not-found states; route error boundary
   i18n/                     react-i18next with the Albanian resources (sq.json)
-  features/<module>/        one folder per backend module (home for now)
+  features/auth/            session (AuthProvider, useCan), route guards, login, password change
+  features/identity/        user and role administration (T08)
+  features/<module>/        one folder per backend module
+  shared/forms/             React Hook Form field with Ant Design layout, API validation errors on fields
   test/                     test setup and helpers
 public/web.config           IIS: SPA fallback (URL Rewrite) and cache headers
 dev/config.json             development runtime config, never in dist/
@@ -76,7 +79,18 @@ scripts/verify-dist.mjs     production output checks
 - **Tests never touch the network:** one MSW server runs for every test file (`src/test/server.ts`, started in `setup.ts`) and rejects any request without a handler. Add handlers with `server.use(...)`.
 - **Text:** every user-facing string lives in `src/i18n/sq.json`. Keys are typed, so a missing key is a compile error.
 - **Design:** Ant Design with the theme tokens in `src/app/theme.ts` and the system font stack (no font files, nothing remote).
-- **Menu:** only implemented areas appear. Modules add their entry when their UI exists.
+- **Menu:** only implemented areas appear, filtered by permission. Modules add their entry (with `anyOf`) when their UI exists.
+- **Forms:** React Hook Form with `FormField` (Ant Design layout, label linked to the input). Show API validation errors with `applyServerErrors` and the form's own Albanian messages; never display server text or log form values.
+
+## Authentication and permissions (T08)
+
+- **Session:** the HttpOnly cookie is the only credential. `AuthProvider` reads the user, role and permissions from `GET /api/auth/me` (TanStack Query, memory only). Nothing is stored in localStorage or sessionStorage.
+- **Routes:** `/login` is public; everything else is inside `RequireAuth`, which waits for `me`, sends signed-out users to the login page (remembering the in-app path) and users with `mustChangePassword` to `/change-password`. A network failure shows an error with retry, never the login page.
+- **Session end:** a 401 `unauthorized` from any request, or `me` returning 401, ends the local session once: in-flight requests are cancelled, all user data is removed from the cache, the antiforgery token is dropped, and the login page explains why. Concurrent 401s are handled once; failed mutations are never replayed.
+- **403:** `forbidden` and `password_change_required` refresh `me`, so the menu, routes and password-change redirect follow the backend.
+- **Permissions in the UI:** `useCan()('Users.Manage')` and `<RequirePermission anyOf="Roles.Manage">` with the exact catalog identifiers (`features/auth/permissions.ts`). Never check role names. The UI only mirrors permissions; the API authorizes every request.
+- **Antiforgery:** the token is reset before and after login, after logout and the own password change, and after `antiforgery_validation_failed`.
+- **Administration:** `/users` (Users.Manage) and `/roles`, `/roles/new`, `/roles/:roleId` (Roles.Manage). The permission editor groups the catalog by module with Albanian labels from `sq.json` (`permissions.*`, `permissionGroups.*`).
 - No `console` output in application code (ESLint enforces this), and never log tokens or personal data.
 
 ## Production output

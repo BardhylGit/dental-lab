@@ -39,7 +39,7 @@ Never change an approved decision, the backlog or an ADR without explicit approv
 - **Backend:** .NET 9 (target `net9.0`), ASP.NET Core 9 Web API (controllers), EF Core 9 + Npgsql EF Core provider 9.x, EF Core tools 9.x, PostgreSQL, ASP.NET Core Identity, Serilog.
 - **Dev environment:** Visual Studio 2022 **17.14 or later** (VS 2022 line) + .NET 9 SDK (verified on 2026-11-30: Visual Studio 2022 17.14.45 + .NET SDK 9.0.321). `backend/global.json` accepts any 9.0 SDK from 9.0.100 up (`latestFeature`). The 9.0.3xx SDKs need VS 17.14+. Use the traditional `.sln` format (not `.slnx`). Everything must also build and test with the `dotnet` CLI.
 - **Lifecycle risk:** .NET 9 is STS, not LTS, and has been out of Microsoft support since 2026-11-10. This is an accepted risk. Use the last released 9.0.x patch. Upgrading to a supported LTS release is recommended later as a separate, approved change. Avoid version-specific workarounds that would make that upgrade harder.
-- **Frontend:** React 19 + TypeScript 6 (strict) + Vite 8, React Router 8, Ant Design 6, TanStack Query 5, Zod 4, react-i18next. React Hook Form arrives with the first form (T08). Node.js is used only for frontend development and builds, never on the production server: verified and recommended **26.14.0** (Node 26 LTS, `frontend/.nvmrc`); minimum supported `^22.22.2 || ^24.15.0 || >=26.0.0` (`engines`, derived from the dependencies). Exact versions are pinned in `frontend/package.json`; install with `npm ci`.
+- **Frontend:** React 19 + TypeScript 6 (strict) + Vite 8, React Router 8, Ant Design 6, TanStack Query 5, Zod 4, react-i18next. React Hook Form for forms (since T08). Node.js is used only for frontend development and builds, never on the production server: verified and recommended **26.14.0** (Node 26 LTS, `frontend/.nvmrc`); minimum supported `^22.22.2 || ^24.15.0 || >=26.0.0` (`engines`, derived from the dependencies). Exact versions are pinned in `frontend/package.json`; install with `npm ci`.
 - **PDF library:** **undecided until T19** (QuestPDF if licence-eligible, otherwise PDFsharp + MigraDoc). Don't install one before T19. PDF rendering sits behind `IPdfRenderer`.
 - Use stable versions compatible with .NET 9 (Microsoft packages on 9.0.x). For every new dependency, state its purpose and licence.
 
@@ -180,7 +180,9 @@ npm run dev                         # https://localhost:5173 (needs the exported
 - API calls only through `useApiClient()` inside TanStack Query hooks; paths are relative (`/api/...`). Never call `fetch` directly against the API. The client never follows redirects.
 - Tests: the global MSW server (`src/test/server.ts`) rejects every request without a handler; add handlers with `server.use(...)`.
 - Every user-facing string goes in `src/i18n/sq.json` (typed keys). Errors are shown with `ErrorState`, chosen by the error `code`.
-- The menu lists only implemented areas; add a module's entry with its UI.
+- The menu lists only implemented areas; add a module's entry with its UI and its permission (`anyOf`).
+- Session and permissions (T08): read them with `useAuth()` / `useCan()` (from `GET /api/auth/me`, memory only). Protect pages with `RequirePermission`, using exact catalog identifiers; never role names. Never store session data, tokens or permissions in browser storage.
+- Forms use React Hook Form + `FormField`; show API validation errors with `applyServerErrors` and Albanian messages, never the server's text.
 - Don't add dependencies without approval (state purpose and licence).
 
 ## Task workflow

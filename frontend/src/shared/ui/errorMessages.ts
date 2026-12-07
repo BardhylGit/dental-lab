@@ -12,7 +12,14 @@ type ErrorMessageKey =
   | 'errors.notFound'
   | 'errors.conflict'
   | 'errors.serverError'
-  | 'errors.serviceUnavailable';
+  | 'errors.serviceUnavailable'
+  | 'errors.invalidCredentials'
+  | 'errors.passwordChangeRequired'
+  | 'errors.antiforgery'
+  | 'errors.lastAdministrator'
+  | 'errors.roleInUse'
+  | 'errors.roleNameTaken'
+  | 'errors.userNameTaken';
 
 // Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
 const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
@@ -23,6 +30,13 @@ const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
   not_found: 'errors.notFound',
   conflict: 'errors.conflict',
   concurrency_conflict: 'errors.conflict',
+  invalid_credentials: 'errors.invalidCredentials',
+  password_change_required: 'errors.passwordChangeRequired',
+  antiforgery_validation_failed: 'errors.antiforgery',
+  last_administrator: 'errors.lastAdministrator',
+  role_in_use: 'errors.roleInUse',
+  role_name_taken: 'errors.roleNameTaken',
+  user_name_taken: 'errors.userNameTaken',
   internal_error: 'errors.serverError',
   service_unavailable: 'errors.serviceUnavailable',
 };

@@ -614,6 +614,24 @@ Implementation parameters for D003, D026 and ADR 0003. They don't change any bus
 | Bootstrap | `bootstrap-admin` creates or completes the role `Administrator` with every permission and creates the user in one transaction under the same advisory lock. It still runs only while no user exists |
 | Existing databases | Migration `20261206205851_AddRolesAndPermissions` assigns users that already exist (only the bootstrap administrator can exist after T06) to a new `Administrator` role with every permission, and sets their `FullName` to the user name. An empty database gets the catalog and no role |
 
+## Frontend authentication and administration parameters (T08, 2026-12-07)
+
+Implementation parameters for the SPA. They don't change any business rule or API contract. They are pending approval together with T08.
+
+| Parameter | Decision |
+|---|---|
+| Session source | `GET /api/auth/me` through TanStack Query, in memory only. Nothing about the session, the user or permissions is written to localStorage or sessionStorage; the HttpOnly cookie is the only credential |
+| Initial load | Protected routes wait for `me`. 401 → login page (remembering the in-app path); a network or server failure → error screen with retry, never "signed out" |
+| Session end | Any query or mutation answered with 401 `unauthorized`, or `me` returning 401, ends the local session once: in-flight requests are cancelled, every query except `me` is removed, the antiforgery token is dropped, and the login page shows "session ended". Concurrent 401s don't repeat this |
+| Identity change | After login, logout or a different user in `me`, all previous user data is removed before the new user's pages load |
+| 403 | `forbidden` or `password_change_required` from any request refreshes `me`, so menus, routes and the mandatory password change follow the backend |
+| Antiforgery | The token is dropped before login, after login, logout and the own password change, and after a 400 `antiforgery_validation_failed`. Failed requests are never replayed automatically |
+| Logout failure | A network failure during logout keeps the user signed in (the server session is still valid) and shows the error |
+| Permission UI | `useCan()` and `RequirePermission` check the exact catalog identifiers from `me`, any-of. No role names, no administrator bypass. The menu shows Users (Users.Manage) and Roles (Roles.Manage) |
+| Forms | React Hook Form with Ant Design layout (the T08 backlog item). API validation errors are shown on the matching fields with the form's own Albanian messages; keys are matched case-insensitively, so ASP.NET Core's PascalCase keys (implicit required) also land on the right field |
+| API client | No OpenAPI client generation (the decision deferred from T05). Each feature keeps small hand-written contracts next to its hooks; `me` is validated with Zod. Revisit if the API grows enough to justify generation |
+| Administration UI | Users: paged list with search and status filter, create, edit (name, email, role, active, application access), password reset. Roles: list, create, edit with permissions grouped by module and Albanian labels, delete (only without users). Stale `version` → message with "Reload" |
+
 ## Engineering requirements (approved with T01)
 
 ### Financial integrity

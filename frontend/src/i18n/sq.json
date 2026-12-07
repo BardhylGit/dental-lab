@@ -6,7 +6,9 @@
   "nav": {
     "home": "Kreu",
     "toggle": "Shfaq ose fshih menunë",
-    "label": "Navigimi kryesor"
+    "label": "Navigimi kryesor",
+    "users": "Përdoruesit",
+    "roles": "Rolet"
   },
   "home": {
     "title": "Mirë se vini në DentalLab",
@@ -16,7 +18,13 @@
     "loading": "Duke u ngarkuar…",
     "retry": "Provo përsëri",
     "backHome": "Kthehu te Kreu",
-    "empty": "Nuk ka të dhëna për t'u shfaqur."
+    "empty": "Nuk ka të dhëna për t'u shfaqur.",
+    "cancel": "Anulo",
+    "save": "Ruaj",
+    "reload": "Ringarko",
+    "edit": "Ndrysho",
+    "delete": "Fshi",
+    "actions": "Veprime"
   },
   "notFound": {
     "title": "Faqja nuk u gjet",
@@ -35,7 +43,14 @@
     "conflict": "Të dhënat janë ndryshuar ndërkohë. Rifreskoni faqen dhe provoni përsëri.",
     "serverError": "Ndodhi një gabim në server. Provoni përsëri pas pak.",
     "serviceUnavailable": "Shërbimi nuk është i disponueshëm për momentin. Provoni përsëri pas pak.",
-    "reference": "Kodi i referencës: {{id}}"
+    "reference": "Kodi i referencës: {{id}}",
+    "invalidCredentials": "Emri i përdoruesit ose fjalëkalimi nuk është i saktë, ose llogaria nuk ka akses.",
+    "passwordChangeRequired": "Duhet të ndryshoni fjalëkalimin përpara se të vazhdoni.",
+    "antiforgery": "Kërkesa nuk mund të verifikohet. Provoni përsëri.",
+    "lastAdministrator": "Ndryshimi nuk lejohet: duhet të mbetet të paktën një administrator aktiv që menaxhon përdoruesit dhe rolet.",
+    "roleInUse": "Roli ka përdorues të caktuar dhe nuk mund të fshihet. Caktojuni atyre një rol tjetër më parë.",
+    "roleNameTaken": "Ekziston tashmë një rol me këtë emër.",
+    "userNameTaken": "Ky emër përdoruesi është i zënë."
   },
   "config": {
     "title": "Aplikacioni nuk mund të niset",
@@ -44,6 +59,212 @@
       "missing": "Skedari config.json nuk u gjet në server.",
       "unreadable": "Skedari config.json nuk mund të lexohet.",
       "invalid": "Adresa e shërbimit (apiBaseUrl) në config.json nuk është e vlefshme."
+    }
+  },
+  "auth": {
+    "logout": "Dil",
+    "login": {
+      "description": "Identifikohuni për të vazhduar.",
+      "userName": "Emri i përdoruesit",
+      "password": "Fjalëkalimi",
+      "submit": "Hyr",
+      "userNameRequired": "Shkruani emrin e përdoruesit.",
+      "passwordRequired": "Shkruani fjalëkalimin.",
+      "invalidCredentials": "Emri i përdoruesit ose fjalëkalimi nuk është i saktë, ose llogaria nuk ka akses."
+    },
+    "notice": {
+      "expired": "Sesioni juaj përfundoi ose aksesi juaj u ndryshua. Identifikohuni përsëri.",
+      "loggedOut": "Dolët nga aplikacioni."
+    },
+    "changePassword": {
+      "title": "Ndrysho fjalëkalimin",
+      "link": "Ndrysho fjalëkalimin",
+      "mandatory": "Duhet të vendosni një fjalëkalim të ri përpara se të përdorni aplikacionin.",
+      "currentPassword": "Fjalëkalimi aktual",
+      "newPassword": "Fjalëkalimi i ri",
+      "confirmPassword": "Përsërit fjalëkalimin e ri",
+      "submit": "Ruaj fjalëkalimin",
+      "currentPasswordInvalid": "Fjalëkalimi aktual nuk është i saktë."
+    },
+    "accessDenied": {
+      "title": "Nuk keni akses",
+      "description": "Roli juaj nuk ka leje për këtë faqe. Nëse ju nevojitet, kontaktoni administratorin."
+    }
+  },
+  "validation": {
+    "required": "Kjo fushë është e detyrueshme.",
+    "passwordPolicy": "Fjalëkalimi duhet të ketë të paktën 6 karaktere.",
+    "passwordHint": "Të paktën 6 karaktere.",
+    "passwordMismatch": "Fjalëkalimet nuk përputhen.",
+    "userName": "Emri i përdoruesit nuk është i vlefshëm (lejohen shkronja, shifra dhe . _ - @ +).",
+    "fullName": "Shkruani emrin e plotë (deri në 200 karaktere).",
+    "email": "Adresa e email-it nuk është e vlefshme.",
+    "role": "Zgjidhni një rol.",
+    "roleName": "Shkruani emrin e rolit (deri në 100 karaktere).",
+    "description": "Përshkrimi mund të ketë deri në 500 karaktere.",
+    "permissions": "Lejet e zgjedhura nuk janë të vlefshme."
+  },
+  "identity": {
+    "users": {
+      "title": "Përdoruesit",
+      "create": "Shto përdorues",
+      "createTitle": "Përdorues i ri",
+      "editTitle": "Ndrysho përdoruesin",
+      "search": "Kërko sipas emrit ose përdoruesit",
+      "statusFilter": "Statusi",
+      "filter": {
+        "all": "Të gjithë",
+        "active": "Aktivë",
+        "inactive": "Joaktivë"
+      },
+      "empty": "Nuk u gjet asnjë përdorues.",
+      "fields": {
+        "fullName": "Emri i plotë",
+        "userName": "Emri i përdoruesit",
+        "email": "Email (opsional)",
+        "role": "Roli",
+        "status": "Statusi",
+        "isActive": "Aktiv",
+        "canLogin": "Akses në aplikacion",
+        "initialPassword": "Fjalëkalimi fillestar"
+      },
+      "active": "Aktiv",
+      "inactive": "Joaktiv",
+      "noAppAccess": "Pa akses në aplikacion",
+      "mustChangePassword": "Duhet të ndryshojë fjalëkalimin",
+      "editFor": "Ndrysho {{name}}",
+      "resetFor": "Rivendos fjalëkalimin e {{name}}",
+      "reset": "Rivendos fjalëkalimin",
+      "created": "Përdoruesi u krijua.",
+      "updated": "Ndryshimet u ruajtën.",
+      "userNameFixed": "Emri i përdoruesit nuk ndryshohet.",
+      "selectRole": "Zgjidhni rolin",
+      "isActiveHelp": "Një përdorues joaktiv nuk mund të hyjë dhe nuk caktohet në punë të reja.",
+      "canLoginHelp": "Pa akses, punonjësi nuk ka fjalëkalim dhe nuk hyn në aplikacion, por mund t'i caktohet punë.",
+      "canLoginEditHelp": "Heqja e aksesit e mbyll menjëherë sesionin e përdoruesit. Nëse e jepni për herë të parë, vendosni më pas një fjalëkalim me \"Rivendos fjalëkalimin\".",
+      "initialPasswordHelp": "Përdoruesi do ta ndryshojë në hyrjen e parë.",
+      "resetTitle": "Rivendos fjalëkalimin: {{name}}",
+      "resetSubmit": "Rivendos",
+      "resetDescription": "Përdoruesi do të duhet ta ndryshojë fjalëkalimin në hyrjen e ardhshme dhe sesionet e tij të hapura mbyllen.",
+      "passwordReset": "Fjalëkalimi u rivendos.",
+      "errors": {
+        "userNameTaken": "Ky emër përdoruesi është i zënë."
+      }
+    },
+    "roles": {
+      "title": "Rolet",
+      "create": "Shto rol",
+      "createTitle": "Rol i ri",
+      "editTitle": "Ndrysho rolin",
+      "empty": "Nuk ka role.",
+      "fields": {
+        "name": "Emri",
+        "description": "Përshkrimi"
+      },
+      "permissionCount": "Leje",
+      "userCount": "Përdorues",
+      "editFor": "Ndrysho rolin {{name}}",
+      "deleteFor": "Fshi rolin {{name}}",
+      "deleteConfirm": "Të fshihet roli \"{{name}}\"?",
+      "inUse": "Roli ka përdorues dhe nuk mund të fshihet.",
+      "created": "Roli u krijua.",
+      "updated": "Roli u ruajt.",
+      "deleted": "Roli u fshi.",
+      "permissionsTitle": "Lejet",
+      "permissionsHelp": "Përdoruesit e këtij roli marrin lejet e zgjedhura në kërkesën e tyre të ardhshme.",
+      "errors": {
+        "nameTaken": "Ekziston tashmë një rol me këtë emër."
+      }
+    }
+  },
+  "permissionGroups": {
+    "Dashboard": "Paneli",
+    "Customers": "Klientët",
+    "Products": "Produktet",
+    "Prices": "Çmimet",
+    "Orders": "Porositë",
+    "Attachments": "Bashkëngjitjet",
+    "Quotations": "Ofertat",
+    "Invoices": "Faturat",
+    "Payments": "Pagesat",
+    "Materials": "Materialet",
+    "Inventory": "Inventari",
+    "Reports": "Raportet",
+    "Users": "Përdoruesit",
+    "Roles": "Rolet",
+    "Settings": "Konfigurimet",
+    "Audit": "Auditimi"
+  },
+  "permissions": {
+    "Dashboard": {
+      "View": "Shiko panelin kryesor"
+    },
+    "Customers": {
+      "View": "Shiko klientët",
+      "Manage": "Menaxho klientët"
+    },
+    "Products": {
+      "View": "Shiko produktet",
+      "Manage": "Menaxho produktet"
+    },
+    "Prices": {
+      "View": "Shiko çmimet",
+      "Manage": "Menaxho çmimet standarde",
+      "ManageCustomerPrices": "Menaxho çmimet e klientëve",
+      "Override": "Ndrysho çmimin me dorë në dokumente"
+    },
+    "Orders": {
+      "View": "Shiko porositë",
+      "Create": "Krijo porosi",
+      "Edit": "Ndrysho porositë",
+      "UpdateStatus": "Ndrysho statusin e porosive",
+      "Assign": "Cakto punonjës në porosi",
+      "Cancel": "Anulo porosi",
+      "Reopen": "Rihap porosi të dorëzuara"
+    },
+    "Attachments": {
+      "View": "Shiko bashkëngjitjet",
+      "Manage": "Menaxho bashkëngjitjet"
+    },
+    "Quotations": {
+      "View": "Shiko ofertat",
+      "Manage": "Përgatit ofertat",
+      "Issue": "Lësho oferta",
+      "Cancel": "Anulo oferta"
+    },
+    "Invoices": {
+      "View": "Shiko faturat",
+      "Create": "Krijo dhe lësho fatura",
+      "Cancel": "Anulo fatura"
+    },
+    "Payments": {
+      "View": "Shiko pagesat",
+      "Manage": "Regjistro pagesa",
+      "Reverse": "Kthe pagesa"
+    },
+    "Materials": {
+      "View": "Shiko materialet",
+      "Manage": "Menaxho materialet dhe furnitorët",
+      "ViewCost": "Shiko koston e materialeve"
+    },
+    "Inventory": {
+      "View": "Shiko inventarin",
+      "Manage": "Regjistro lëvizje inventari"
+    },
+    "Reports": {
+      "View": "Shiko raportet"
+    },
+    "Users": {
+      "Manage": "Menaxho përdoruesit"
+    },
+    "Roles": {
+      "Manage": "Menaxho rolet dhe lejet"
+    },
+    "Settings": {
+      "Manage": "Menaxho konfigurimet e laboratorit"
+    },
+    "Audit": {
+      "View": "Shiko regjistrin e auditimit"
     }
   }
 }

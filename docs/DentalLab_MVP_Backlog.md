@@ -406,6 +406,8 @@ erDiagram
 
 **Varësitë:** T05,T07
 
+**Statusi:** Implementuar (2026-12-07), në pritje të miratimit. Frontend: lint, typecheck, 161/161 teste, build dhe verify:dist kaluan. Backend-i nuk u ndryshua. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentication and administration parameters (T08)".
+
 ### Objektivi dhe implementimi
 
 - Login/logout, session handling, lista user, krijim/çaktivizim/reset password, aktivizim/çaktivizim i `CanLogin`, role editor me permissions të grupuara.
@@ -415,17 +417,20 @@ erDiagram
 
 ### Acceptance criteria dhe testet
 
-- [ ] User pa akses nuk sheh menunë dhe nuk kalon API.
+- [x] User pa akses nuk sheh menunë dhe nuk kalon API: menuja dhe rrugët filtrohen sipas permissions nga `GET /api/auth/me`; URL direkte tregon faqen "Nuk keni akses" pa thirrur API-në; 403 nga API-ja rifreskon permissions (`auth.test.tsx`, `users.test.tsx`). API-ja mbetet kufiri i sigurisë (T07).
 
-- [ ] Admin cakton një rol.
+- [x] Admin cakton një rol (forma e userit, me `version` për konkurrencën; `users.test.tsx`).
 
-- [ ] Punonjësi pa login mund të krijohet dhe të jetë i caktueshëm.
+- [x] Punonjësi pa login mund të krijohet dhe të jetë i caktueshëm: `CanLogin = false`, pa fjalëkalim, mbetet aktiv në listë (`users.test.tsx`).
 
-- [ ] Gabimet paraqiten qartë.
+- [x] Gabimet paraqiten qartë: mesazhe shqip sipas `code` (përfshirë `last_administrator`, `role_in_use`, `role_name_taken`, `user_name_taken`, `concurrency_conflict` me "Ringarko", `password_change_required`), gabimet e validimit te fushat përkatëse, gabimi i rrjetit i dalluar nga sesioni i përfunduar.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale: `npm run lint`, `typecheck`, `npm test` (161 teste, 15 skedarë), `build`, `verify:dist`: të gjitha kaluan (2026-12-07). Backend-i nuk u ndryshua.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+
+- Vendime të T08: React Hook Form 7.93.0 (MIT) për format; klienti TypeScript **nuk** gjenerohet nga OpenAPI (kontrata të shkruara me dorë për çdo modul; rishikohet kur API-ja të rritet).
+- Kontrolli manual në IIS dhe pa internet mbetet te T33.
 
 ------------------------------------------------------------------------
 

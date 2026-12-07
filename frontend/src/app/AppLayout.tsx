@@ -1,32 +1,59 @@
-import { HomeOutlined, MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
-import { Button, Layout, Menu, Typography } from 'antd';
+import { HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons';
+import { App, Button, Flex, Layout, Menu, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { useLogoutMutation } from '../features/auth/authApi';
+import { useAuth, useCan } from '../features/auth/AuthProvider';
+import type { Permission } from '../features/auth/permissions';
+import { describeError } from '../shared/ui/errorMessages';
 
 interface NavigationItem {
   readonly path: string;
   readonly label: ReactNode;
   readonly icon: ReactNode;
+  /** Shown only with one of these permissions (the route checks the same ones). */
+  readonly anyOf?: readonly Permission[];
 }
 
 /**
  * The application shell: a collapsible side menu (hidden on small screens until opened), a header
- * and the routed page. The menu lists only implemented areas; modules add their entries when their
- * UI exists, and T08 filters them by permission.
+ * with the signed-in user, and the routed page. The menu lists only implemented areas, filtered by
+ * the user's permissions from `me`.
  */
 export function AppLayout() {
   const { t } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
+  const { message } = App.useApp();
+  const { user, signedOut } = useAuth();
+  const can = useCan();
+  const logout = useLogoutMutation();
   const [collapsed, setCollapsed] = useState(false);
   const [smallScreen, setSmallScreen] = useState(false);
 
-  const navigation: readonly NavigationItem[] = [{ path: '/', label: t('nav.home'), icon: <HomeOutlined /> }];
+  const allItems: readonly NavigationItem[] = [
+    { path: '/', label: t('nav.home'), icon: <HomeOutlined /> },
+    { path: '/users', label: t('nav.users'), icon: <TeamOutlined />, anyOf: ['Users.Manage'] },
+    { path: '/roles', label: t('nav.roles'), icon: <SafetyOutlined />, anyOf: ['Roles.Manage'] },
+  ];
+  const navigation = allItems.filter((item) => item.anyOf === undefined || can(item.anyOf));
 
   const selectedKey =
     navigation.find((item) => item.path !== '/' && location.pathname.startsWith(item.path))?.path ??
     (location.pathname === '/' ? '/' : '');
+
+  const onLogout = () => {
+    logout.mutate(undefined, {
+      onSuccess: () => {
+        void navigate('/login', { replace: true });
+        signedOut('loggedOut');
+      },
+      // The session is still valid on the server when logout didn't arrive: stay signed in.
+      onError: (error) => void message.error(describeError(error, t)),
+    });
+  };
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -72,7 +99,20 @@ export function AppLayout() {
             icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
             onClick={() => setCollapsed((value) => !value)}
           />
-          <Typography.Text type="secondary">{t('app.tagline')}</Typography.Text>
+          <Typography.Text type="secondary" style={{ flex: 1 }} ellipsis>
+            {t('app.tagline')}
+          </Typography.Text>
+          <Flex align="center" gap={4} wrap={false}>
+            <Typography.Text strong ellipsis style={{ maxWidth: 200 }}>
+              {user?.fullName}
+            </Typography.Text>
+            <Link to="/change-password">
+              <Button type="link">{t('auth.changePassword.link')}</Button>
+            </Link>
+            <Button type="text" icon={<LogoutOutlined />} loading={logout.isPending} onClick={onLogout}>
+              {t('auth.logout')}
+            </Button>
+          </Flex>
         </Layout.Header>
         {/* Layout.Content renders the page's single <main> landmark. */}
         <Layout.Content style={{ margin: 16 }}>

@@ -28,3 +28,14 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
     }),
   });
 }
+
+// jsdom lacks ResizeObserver, which Ant Design's Typography ellipsis and tables use.
+if (typeof window !== 'undefined' && (window as { ResizeObserver?: unknown }).ResizeObserver === undefined) {
+  const noop = () => undefined;
+  Object.defineProperty(window, 'ResizeObserver', {
+    writable: true,
+    value: function ResizeObserverStub() {
+      return { observe: noop, unobserve: noop, disconnect: noop };
+    },
+  });
+}
