@@ -12,9 +12,13 @@
 
   <ItemGroup>
     <!-- Development settings never ship to the server. -->
+    <Content Update="appsettings-example.Local.json">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </Content>
     <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
     <!-- Developer-specific local settings (git-ignored) and their template: read from the project folder in Development only; never copied or published. -->
-    <Content Update="appsettings.Local.json;appsettings.Local.example.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <Content Update="appsettings.Local.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>
