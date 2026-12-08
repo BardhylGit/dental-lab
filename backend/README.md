@@ -148,6 +148,22 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 - Retire products with `isActive = false`; `DELETE` only without history (409 `product_has_history`). Document modules check products with `CatalogService.CheckUsableForNewDocumentAsync` (409 `product_inactive`).
 - Every change is audited (`product_category.*`, `product.*`, `product.prices_updated` with old → new amounts).
 
+## Customer prices and price resolution (T13)
+
+| Endpoint | Permission |
+|---|---|
+| `GET /api/customers/{customerId}/prices` (`search` on product code/name, `currency`, paging), `GET .../prices/{id}` | `Customers.View` + `Prices.View` |
+| `POST /api/customers/{customerId}/prices` (`productId`, `currency`, `amount`), `PUT .../prices/{id}` (`amount`, `version`), `DELETE .../prices/{id}` | `Customers.View` + `Prices.ManageCustomerPrices` |
+
+- Table `catalog.customer_prices`: one price per customer, product and currency (unique index, 409 `customer_price_exists`), same scale and non-negative checks as standard prices; explicit `0` is valid. Removing it restores the standard price. Migration `20261208173208_AddCustomerPrices`.
+- Responses include `prices` (`amount`, `standardAmount`) only with `Prices.View`.
+- `PriceResolver` (for the document tasks): customer price → standard price in the **requested** currency → missing (never zero, never the other currency). `PriceResolver.Finalize` builds the line's `PriceSnapshot` (standard, suggested, final, source `Customer`/`Standard`/`Manual`); a manual price needs `Prices.Override` (403 `price_override_forbidden`), a missing price is 409 `price_missing`.
+- Audited as `customer_price.created`/`updated`/`deleted`.
+
+## Audit value protection
+
+`GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.
+
 ## Settings and audit (T09)
 
 | Endpoint | Permission |

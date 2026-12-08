@@ -70,6 +70,15 @@ public static class ErrorCodes
     /// <summary>409: an inactive product can't be used on a new document (T12).</summary>
     public const string ProductInactive = Application.Catalog.CatalogErrorCodes.ProductInactive;
 
+    /// <summary>409: the customer already has a price for the product in the currency (T13).</summary>
+    public const string CustomerPriceExists = Application.Catalog.PricingErrorCodes.CustomerPriceExists;
+
+    /// <summary>409: no customer or standard price in the document currency (T13, price resolution).</summary>
+    public const string PriceMissing = Application.Catalog.PricingErrorCodes.PriceMissing;
+
+    /// <summary>403: a manual unit price needs Prices.Override (T13, price resolution).</summary>
+    public const string PriceOverrideForbidden = Application.Catalog.PricingErrorCodes.PriceOverrideForbidden;
+
     public const string PayloadTooLarge = "payload_too_large";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string TooManyRequests = "too_many_requests";

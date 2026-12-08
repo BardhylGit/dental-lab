@@ -318,6 +318,10 @@ public sealed class CustomerService(DentalLabDbContext db, AuditLog audit)
 
     // ---- Use on new documents (for the order, quotation and invoice modules) -----------------------
 
+    /// <summary>Whether the customer exists, active or not (for modules that keep data per customer, such as customer prices).</summary>
+    public Task<bool> ExistsAsync(Guid customerId, CancellationToken cancellationToken) =>
+        db.Set<Customer>().AnyAsync(customer => customer.Id == customerId, cancellationToken);
+
     /// <summary>
     /// Checks that a customer (and optionally one of its dentist contacts) may be used on a new
     /// document: the customer exists and is active; the dentist belongs to that customer and is active.

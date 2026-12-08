@@ -17,10 +17,16 @@ namespace DentalLab.Api.Audit;
 [RequirePermission(Permissions.AuditView)]
 public sealed class AuditController(AuditQueryService audit) : ControllerBase
 {
-    /// <summary>Entries newest first, filtered by time range (<c>from</c> inclusive, <c>to</c> exclusive), action, entity and actor.</summary>
+    /// <summary>
+    /// Entries newest first, filtered by time range (<c>from</c> inclusive, <c>to</c> exclusive), action, entity and actor.
+    /// Price values are hidden without <c>Prices.View</c> (the caller's permissions on this request).
+    /// </summary>
     [HttpGet]
-    public async Task<ActionResult<PagedResult<AuditEntryResponse>>> List([FromQuery] PageRequest paging, [FromQuery] AuditListFilter filter, CancellationToken cancellationToken) =>
-        Ok(await audit.ListAsync(paging, filter, cancellationToken));
+    public async Task<ActionResult<PagedResult<AuditEntryResponse>>> List([FromQuery] PageRequest paging, [FromQuery] AuditListFilter filter, CancellationToken cancellationToken)
+    {
+        var access = CurrentUserAccess.Get(HttpContext);
+        return Ok(await audit.ListAsync(paging, filter, permission => access?.HasPermission(permission) == true, cancellationToken));
+    }
 }
 
 /// <summary>The audit actor and correlation id of the current HTTP request.</summary>

@@ -63,6 +63,29 @@ public sealed class ProductPrice
     public decimal Amount { get; set; }
 }
 
+/// <summary>
+/// A customer's own price for a product in one currency (T13): at most one per customer, product and
+/// currency; never negative; an ALL amount is a whole number. It is current pricing configuration, not
+/// history: documents keep their own price snapshot. No row means the standard price applies.
+/// </summary>
+public sealed class CustomerProductPrice
+{
+    public Guid Id { get; set; }
+
+    public Guid CustomerId { get; set; }
+
+    public Guid ProductId { get; set; }
+
+    public Product? Product { get; set; }
+
+    public string Currency { get; set; } = string.Empty;
+
+    public decimal Amount { get; set; }
+
+    /// <summary>Optimistic-concurrency token (PostgreSQL <c>xmin</c>).</summary>
+    public uint Version { get; set; }
+}
+
 internal sealed class ProductCategoryConfiguration : IEntityTypeConfiguration<ProductCategory>
 {
     public void Configure(EntityTypeBuilder<ProductCategory> builder)
@@ -115,5 +138,30 @@ internal sealed class ProductPriceConfiguration : IEntityTypeConfiguration<Produ
         builder.HasKey(price => new { price.ProductId, price.Currency });
         builder.Property(price => price.Currency).HasMaxLength(3).IsFixedLength();
         builder.Property(price => price.Amount).HasPrecision(18, 2);
+    }
+}
+
+internal sealed class CustomerProductPriceConfiguration : IEntityTypeConfiguration<CustomerProductPrice>
+{
+    public void Configure(EntityTypeBuilder<CustomerProductPrice> builder)
+    {
+        builder.ToTable("customer_prices", DbSchemas.Catalog, table =>
+        {
+            table.HasCheckConstraint("ck_customer_prices_currency", "\"Currency\" IN ('ALL', 'EUR')");
+            table.HasCheckConstraint("ck_customer_prices_amount_not_negative", "\"Amount\" >= 0");
+            table.HasCheckConstraint("ck_customer_prices_all_whole", "\"Currency\" <> 'ALL' OR \"Amount\" = trunc(\"Amount\")");
+        });
+        builder.HasKey(price => price.Id);
+        builder.Property(price => price.Id).ValueGeneratedNever();
+        builder.Property(price => price.Currency).HasMaxLength(3).IsFixedLength();
+        builder.Property(price => price.Amount).HasPrecision(18, 2);
+        builder.Property(price => price.Version).IsRowVersion();
+
+        builder.HasIndex(price => new { price.CustomerId, price.ProductId, price.Currency }).IsUnique();
+        builder.HasIndex(price => price.ProductId);
+
+        // Pricing configuration goes with its customer or product (both deletable only without history).
+        builder.HasOne<Customers.Customer>().WithMany().HasForeignKey(price => price.CustomerId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(price => price.Product).WithMany().HasForeignKey(price => price.ProductId).OnDelete(DeleteBehavior.Cascade);
     }
 }

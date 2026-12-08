@@ -701,9 +701,9 @@ Approved together with T11, including the financial-section placeholder and the 
 - Deletion always asks for confirmation; a 409 for history explains that the customer or contact should be deactivated instead.
 - The customer page shows a static placeholder for the financial sections (orders, documents, payments) that later tasks add; no amounts are shown.
 
-## Product catalog and standard price parameters (T12, 2026-12-08)
+## Product catalog and standard price parameters (T12, approved 2026-12-08)
 
-Implementation parameters for T12 (D007, D026). They don't change any business rule. Rows marked **(approval)** are interpretations awaiting approval with T12. Customer prices and the price resolver are T13; the catalog UI is T14.
+Implementation parameters for T12 (D007, D026). They don't change any business rule. **Approved together with T12 (2026-12-08)**, including the rows marked **(approval)**: optional category; codes in upper case, unique ignoring case and changeable; category names unique ignoring case; no deletion of a category in use; products created without prices; standard prices through the separate `Prices.Manage` endpoint; price changes advance the product version; `prices` omitted entirely without `Prices.View`; independent ALL/EUR prices; missing price distinct from zero; deactivation instead of deletion for products with history; actual amounts kept in audit storage, with the response correction below. Customer prices and the price resolver are T13; the catalog UI is T14.
 
 | Parameter | Decision |
 |---|---|
@@ -717,19 +717,53 @@ Implementation parameters for T12 (D007, D026). They don't change any business r
 | Price visibility **(approval)** | Without `Prices.View`, product responses (list, detail, and the responses to create and update) omit the `prices` property entirely, not just its values |
 | Lifecycle **(approval)** | `DELETE` only while nothing references the product (later document lines use restricting FKs → 409 `product_has_history`); deactivation (`isActive: false`) is the way to retire it. `CatalogService.CheckUsableForNewDocumentAsync(productId)`: unknown → 400 on `productId`, inactive → 409 `product_inactive` |
 | Endpoints | `GET /api/product-categories`, `GET /api/products` (`search` on code or name, `categoryId`, `isActive`, paging; ordered by name then code), `GET /api/products/{id}`: `Products.View`. `POST`/`PUT`/`DELETE` on categories and products: `Products.Manage`. `PUT /api/products/{id}/prices`: `Prices.Manage` (`Products.Manage` alone is refused). `PUT` carries `version` (stale → 409 `concurrency_conflict`) |
-| Audit **(approval)** | `product_category.created`/`updated`/`deleted` (name, old → new on rename); `product.created` (code, name, unit, category name, active), `product.updated` (only changed fields, old → new), `product.deleted` (code, name); `product.prices_updated` with the old → new amount per changed currency. Price values are therefore visible to `Audit.View` holders. Unchanged saves aren't audited. Same transaction as the change |
+| Audit **(approval)** | `product_category.created`/`updated`/`deleted` (name, old → new on rename); `product.created` (code, name, unit, category name, active), `product.updated` (only changed fields, old → new), `product.deleted` (code, name); `product.prices_updated` with the old → new amount per changed currency, stored in full. Unchanged saves aren't audited. Same transaction as the change |
 | Migration | `20261208152138_AddProductCatalog` (schema `catalog`, three tables, the checks and indexes above) |
+
+### Corrections required with the T12 approval (2026-12-08)
+
+- **Audit price visibility:** `Audit.View` alone must not reveal prices. Audit entries keep their complete values in the database (append-only, never rewritten), and `GET /api/audit` hides them in the response for callers without the needed permission, using their current permissions (`AuditValueProtection`, Application/Audit). A user with `Audit.View` but without `Prices.View` sees that a price change happened (action, entity, actor, time, and the identifying fields `customerId`, `productId`, `productCode`, `currency`), while every other field `x` is replaced by `"xChanged": true`. Unknown fields are hidden by default. `Audit.View` plus `Prices.View` sees everything; `Prices.View` without `Audit.View` gets no audit access. Protected actions: `product.prices_updated` and `customer_price.*`.
+- **Future requirement (Materials.ViewCost):** when inventory or material costs are audited (T28–T30), their actions are added to `AuditValueProtection` with `Materials.ViewCost`, so `Audit.View` alone never reveals costs either.
+- **Local-settings regression:** commit `c15dcbf` replaced the `DentalLab.Api.csproj` exclusion of `appsettings.Local.example.json` with an entry for a different name, so the tracked template (`appsettings.Local.example.json`, placeholder password only) was copied to the build output and would have been published, the tracked `appsettings-example.Local.example.json` was not excluded either, and two `LocalSettingsPolicyTests` failed. Corrected: one `<Content Update>` excludes `appsettings.Local.json`, `appsettings.Local.example.json`, `appsettings-example.Local.json` and `appsettings-example.Local.example.json` from build and publish output; `appsettings.Development.json` is copied to the build output only; `appsettings.json` and `appsettings.Production.json` are unchanged. New tests require an exclusion for every other `appsettings*.json` in the Api folder and check the real build output. A fresh Release publish contains only `appsettings.json` and `appsettings.Production.json`.
 
 ### Requirements for the pricing and document tasks (from T12)
 
-Not implemented yet; they apply to T13, T14, T15, T20 and T23:
+The T13 items are implemented (see the T13 section below); the others apply to T14, T15, T20 and T23:
 
-- **T13:** the resolver uses the standard price of the document currency when there is no customer price. A missing price in that currency is an explicit error (the line can't be priced), never zero, and never taken from the other currency.
-- **T13:** customer prices follow the same per-currency scale, non-negative and uniqueness rules, with their own permission checks.
+- **T13 (done):** the resolver uses the standard price of the document currency when there is no customer price. A missing price in that currency is an explicit error (the line can't be priced), never zero, and never taken from the other currency.
+- **T13 (done):** customer prices follow the same per-currency scale, non-negative and uniqueness rules, with their own permission checks.
 - **Documents (T15, T20, T23):** lines snapshot product code, name, unit, currency and the standard/suggested/final price with its source. Later catalog changes (code, name, prices, deactivation) never alter existing lines or issued documents.
 - **Documents:** creating a line calls `CatalogService.CheckUsableForNewDocumentAsync`, coordinated with the creation transaction like the customer check.
 - **Documents:** line tables reference `catalog.products` with restricting foreign keys (`ON DELETE RESTRICT`). The T12 history test uses a stand-in table; add real document-reference tests once those modules exist.
 - **T14:** Albanian audit labels for `product_category.*` and `product.*` (actions and entity types), prices hidden in the UI without `Prices.View`, price editing only with `Prices.Manage`, and amounts formatted by currency scale from backend values.
+
+## Customer-specific prices and price resolution (T13, 2026-12-08)
+
+Implementation parameters for T13 (D007, D009, D010, D026). They don't change any business rule. Rows marked **(approval)** are interpretations awaiting approval with T13.
+
+| Parameter | Decision |
+|---|---|
+| Model | `catalog.customer_prices`: `Id`, `CustomerId` (FK `customers.customers`), `ProductId` (FK `catalog.products`), `Currency` (`char(3)`, `ALL`/`EUR`), `Amount` (`numeric(18,2)`), `xmin` version. Unique (`CustomerId`, `ProductId`, `Currency`); index on `ProductId`. Checks: currency, `Amount >= 0`, ALL whole. Dentist contacts have no prices. No discounts, percentages, tiers, validity periods or versioned price lists |
+| Validation | Same as standard prices: `Currencies.IsValidAmount` on the request (create: request currency; change: the price's own currency); out-of-scale or negative amounts are rejected (400), never rounded. An explicit `0` is a real price |
+| Lifecycle **(approval)** | Customer prices are current configuration, not history: removing one (`DELETE`, audited) restores the standard-price fallback. They are deleted with their customer or product (cascade), which is only possible while those have no history. Inactive customers and products may keep and change their prices; only their use on new documents is restricted |
+| Resolution | `PriceResolver.ResolveAsync(customerId, currency, productIds)`: one query for all products; per product the customer price in the requested currency, otherwise the standard price in that currency, otherwise missing (`ResolvedPrice.IsMissing`, source null). Never zero for a missing price, never the other currency, never the customer's default currency instead of the requested one. No caching; it uses the shared DbContext, so it runs inside the caller's document transaction |
+| Snapshot | `PriceResolver.Finalize(resolved, manualPrice, canOverride)` → `PriceSnapshot(Currency, StandardPrice, SuggestedPrice, FinalPrice, Source)` with source `Customer`/`Standard`/`Manual`. A manual price needs `Prices.Override` (else 403 `price_override_forbidden`) and the currency scale (else 400); a missing price without a manual one is 409 `price_missing`. **(approval)** An authorized manual price is allowed even when no configured price exists (the backlog diagram checks the manual price first). Quantities, line totals and rounding stay in the document tasks |
+| Endpoints **(approval)** | Under the customer, all needing `Customers.View`: `GET /api/customers/{customerId}/prices` (`search` on product code/name, `currency`, paging; ordered by product name, code, currency) and `GET .../prices/{id}` also need `Prices.View`; `POST .../prices` (`productId`, `currency`, `amount`), `PUT .../prices/{id}` (`amount`, `version`) and `DELETE .../prices/{id}` need `Prices.ManageCustomerPrices` (`Prices.Manage` doesn't suffice). Responses carry a `prices` object (`amount`, `standardAmount` for comparison) only with `Prices.View`; otherwise the property is omitted. There is no public resolution endpoint (not required by T13) |
+| Concurrency | The unique index decides between concurrent creations (one 201, one 409 `customer_price_exists`). Changes and removals carry the row's `xmin` version (stale → 409 `concurrency_conflict`). No advisory locks |
+| Audit | `customer_price.created`/`updated`/`deleted`, entity type `customer_price`, entity id = the price id; changes: `customerId`, `productId`, `productCode`, `currency` and `amount` (old → new on change). Unchanged saves and rejected operations aren't audited. Same transaction as the change. Amounts are hidden from callers without `Prices.View` (T12 correction above) |
+| Migration | `20261208173208_AddCustomerPrices` (one table in schema `catalog`) |
+
+### Requirements for the document tasks (from T13)
+
+Not implemented yet; they apply to T15, T20 and T23:
+
+- Price lines with `PriceResolver` (customer, product, the document's selected currency) and store `PriceResolver.Finalize`'s snapshot (standard, suggested, final price and source) with the product code, name and unit.
+- Keep the selected document currency; never reprice from the customer's default currency or the other currency.
+- Run the customer, dentist and product eligibility checks and price resolution inside the document-creation transaction.
+- A manual price requires `Prices.Override` from the caller's current permissions (`canOverride`), validated to the currency scale.
+- Compute line totals and document totals with the D007 rules from the final price; the snapshot never changes afterwards.
+- Never reprice existing documents automatically when standard or customer prices change.
+- **T14:** Albanian audit labels for `customer_price.*` (actions and entity type) and for the redacted `…Changed` fields (`amountChanged`, `ALLChanged`, `EURChanged`); customer price screens need `Customers.View` plus `Prices.View` to read and `Prices.ManageCustomerPrices` to change.
 
 ## Engineering requirements (approved with T01)
 

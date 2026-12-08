@@ -5,13 +5,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DentalLab.Infrastructure.Audit;
 
-/// <summary>Reads the audit trail, newest first, filtered server-side and paged (T09). Read-only.</summary>
+/// <summary>
+/// Reads the audit trail, newest first, filtered server-side and paged (T09). Read-only. Values the
+/// caller may not see (prices without <c>Prices.View</c>) are hidden by <see cref="AuditValueProtection"/>.
+/// </summary>
 public sealed class AuditQueryService(DentalLabDbContext db)
 {
-    public async Task<PagedResult<AuditEntryResponse>> ListAsync(PageRequest paging, AuditListFilter filter, CancellationToken cancellationToken)
+    /// <param name="hasPermission">The caller's current effective permissions.</param>
+    public async Task<PagedResult<AuditEntryResponse>> ListAsync(PageRequest paging, AuditListFilter filter, Func<string, bool> hasPermission, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(paging);
         ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(hasPermission);
 
         var query = db.Set<AuditEntry>().AsNoTracking();
         if (filter.From is { } from)
@@ -50,12 +55,14 @@ public sealed class AuditQueryService(DentalLabDbContext db)
         }
 
         var total = await query.CountAsync(cancellationToken);
-        var items = await query
+        var entries = await query
             .OrderByDescending(entry => entry.OccurredAt)
             .ThenByDescending(entry => entry.Id)
             .Skip(paging.Skip)
             .Take(paging.PageSize)
-            .Select(entry => new AuditEntryResponse(
+            .ToListAsync(cancellationToken);
+
+        var items = entries.Select(entry => new AuditEntryResponse(
                 entry.Id,
                 entry.OccurredAt,
                 entry.ActorUserId,
@@ -64,8 +71,8 @@ public sealed class AuditQueryService(DentalLabDbContext db)
                 entry.EntityType,
                 entry.EntityId,
                 entry.CorrelationId,
-                entry.Changes))
-            .ToListAsync(cancellationToken);
+                AuditValueProtection.ForCaller(entry.Action, entry.Changes, hasPermission)))
+            .ToList();
 
         return new PagedResult<AuditEntryResponse>(items, paging.Page, paging.PageSize, total);
     }

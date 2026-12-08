@@ -115,11 +115,66 @@ public sealed class ProductsController(CatalogService catalog, ProblemDetailsFac
         result.Succeeded ? result.Value! : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
 }
 
+/// <summary>
+/// A customer's own product prices (T13), under the customer: every action needs <c>Customers.View</c>.
+/// Reading needs <c>Prices.View</c> as well (the resource is prices); changes need
+/// <c>Prices.ManageCustomerPrices</c>, and their responses carry amounts only with <c>Prices.View</c>.
+/// </summary>
+[ApiController]
+[Route("api/customers/{customerId:guid}/prices")]
+[RequirePermission(Permissions.CustomersView)]
+public sealed class CustomerPricesController(CustomerPriceService prices, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
+{
+    /// <summary>The customer's prices ordered by product, filtered server-side (<c>search</c> on product code or name, <c>currency</c>) and paged.</summary>
+    [HttpGet]
+    [RequirePermission(Permissions.PricesView)]
+    public async Task<ActionResult<PagedResult<CustomerPriceResponse>>> List(Guid customerId, [FromQuery] PageRequest paging, [FromQuery] CustomerPriceListFilter filter, CancellationToken cancellationToken) =>
+        Result(await prices.ListAsync(customerId, paging, filter, includePrices: true, cancellationToken));
+
+    [HttpGet("{id:guid}")]
+    [RequirePermission(Permissions.PricesView)]
+    public async Task<ActionResult<CustomerPriceResponse>> Get(Guid customerId, Guid id, CancellationToken cancellationToken) =>
+        Result(await prices.GetAsync(customerId, id, includePrices: true, cancellationToken));
+
+    /// <summary>Sets the customer's price for a product in one currency. 409 <c>customer_price_exists</c> when one is already set.</summary>
+    [HttpPost]
+    [RequirePermission(Permissions.PricesManageCustomerPrices)]
+    public async Task<ActionResult<CustomerPriceResponse>> Create(Guid customerId, CreateCustomerPriceRequest request, CancellationToken cancellationToken)
+    {
+        var result = await prices.CreateAsync(customerId, request, CanSeePrices(), cancellationToken);
+        return result.Succeeded
+            ? CreatedAtAction(nameof(Get), new { customerId, id = result.Value!.Id }, result.Value)
+            : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
+    }
+
+    /// <summary>Changes the amount (price's own currency and scale). 409 <c>concurrency_conflict</c> for a stale <c>version</c>.</summary>
+    [HttpPut("{id:guid}")]
+    [RequirePermission(Permissions.PricesManageCustomerPrices)]
+    public async Task<ActionResult<CustomerPriceResponse>> Update(Guid customerId, Guid id, UpdateCustomerPriceRequest request, CancellationToken cancellationToken) =>
+        Result(await prices.UpdateAsync(customerId, id, request, CanSeePrices(), cancellationToken));
+
+    /// <summary>Removes the customer's price; the standard price in that currency applies again.</summary>
+    [HttpDelete("{id:guid}")]
+    [RequirePermission(Permissions.PricesManageCustomerPrices)]
+    public async Task<IActionResult> Delete(Guid customerId, Guid id, CancellationToken cancellationToken)
+    {
+        var result = await prices.DeleteAsync(customerId, id, cancellationToken);
+        return result.Succeeded ? NoContent() : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
+    }
+
+    private bool CanSeePrices() => CurrentUserAccess.Get(HttpContext)?.HasPermission(Permissions.PricesView) == true;
+
+    private ActionResult<T> Result<T>(AdministrationResult<T> result) =>
+        result.Succeeded ? result.Value! : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
+}
+
 public static class CatalogConfiguration
 {
     public static IServiceCollection AddDentalLabCatalog(this IServiceCollection services)
     {
         services.AddScoped<CatalogService>();
+        services.AddScoped<CustomerPriceService>();
+        services.AddScoped<PriceResolver>();
         return services;
     }
 }

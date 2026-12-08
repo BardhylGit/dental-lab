@@ -54,6 +54,10 @@ public static class AuditActions
     public const string ProductDeleted = "product.deleted";
     public const string ProductPricesUpdated = "product.prices_updated";
 
+    public const string CustomerPriceCreated = "customer_price.created";
+    public const string CustomerPriceUpdated = "customer_price.updated";
+    public const string CustomerPriceDeleted = "customer_price.deleted";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
@@ -64,6 +68,7 @@ public static class AuditActions
         DentistCreated, DentistUpdated, DentistDeleted,
         ProductCategoryCreated, ProductCategoryUpdated, ProductCategoryDeleted,
         ProductCreated, ProductUpdated, ProductDeleted, ProductPricesUpdated,
+        CustomerPriceCreated, CustomerPriceUpdated, CustomerPriceDeleted,
     ];
 }
 
@@ -77,8 +82,67 @@ public static class AuditEntityTypes
     public const string Dentist = "dentist";
     public const string ProductCategory = "product_category";
     public const string Product = "product";
+    public const string CustomerPrice = "customer_price";
 
-    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product];
+    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice];
+}
+
+/// <summary>
+/// Audit values that need a permission beyond <c>Audit.View</c> (T12 correction): the database keeps the
+/// complete entry, and the API response hides the protected values from callers without that permission,
+/// using the caller's current permissions. Today only prices (<c>Prices.View</c>); inventory costs reuse
+/// this for <c>Materials.ViewCost</c> when they are audited.
+/// </summary>
+public static class AuditValueProtection
+{
+    /// <summary>Identifying, non-monetary fields that stay visible in a protected entry.</summary>
+    private static readonly HashSet<string> VisibleFields = new(StringComparer.Ordinal) { "customerId", "productId", "productCode", "currency" };
+
+    /// <summary>The permission needed to see the values of <paramref name="action"/>, or null when Audit.View suffices.</summary>
+    public static string? RequiredPermission(string action) => action switch
+    {
+        AuditActions.ProductPricesUpdated
+            or AuditActions.CustomerPriceCreated
+            or AuditActions.CustomerPriceUpdated
+            or AuditActions.CustomerPriceDeleted => Identity.Permissions.PricesView,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The changes as the caller may see them. When the caller lacks the required permission, only the
+    /// identifying fields keep their values; every other field <c>x</c> becomes <c>"xChanged": true</c>
+    /// (the convention for values recorded only as "changed"), so the event stays visible without amounts.
+    /// Unknown fields are hidden by default.
+    /// </summary>
+    public static string? ForCaller(string action, string? changes, Func<string, bool> hasPermission)
+    {
+        ArgumentNullException.ThrowIfNull(hasPermission);
+
+        if (changes is null || RequiredPermission(action) is not { } permission || hasPermission(permission))
+        {
+            return changes;
+        }
+
+        if (System.Text.Json.Nodes.JsonNode.Parse(changes) is not System.Text.Json.Nodes.JsonObject original)
+        {
+            return null;
+        }
+
+        var redacted = new System.Text.Json.Nodes.JsonObject();
+        foreach (var (key, value) in original)
+        {
+            if (VisibleFields.Contains(key) && value is System.Text.Json.Nodes.JsonValue)
+            {
+                redacted[key] = value.DeepClone();
+            }
+            else
+            {
+                redacted[key + "Changed"] = true;
+            }
+        }
+
+        return redacted.ToJsonString();
+    }
 }
 
 /// <summary>Filters for <c>GET /api/audit</c> (bound from the query string next to the paging parameters).</summary>

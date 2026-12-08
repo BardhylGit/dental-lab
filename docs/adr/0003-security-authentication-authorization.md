@@ -126,6 +126,7 @@ erDiagram
   - Covered so far: sign-in success and failure, sign-out, own password change, user create/update (role, activation, `CanLogin`), admin password reset, role create/update/delete (permission changes), settings and logo changes. Later tasks add prices, documents, payments and stock (T32 completes the list).
   - Database protection: triggers reject `UPDATE`, `DELETE` and `TRUNCATE`. Not tamper-proof against the database owner (D029).
   - Read with `Audit.View` through `GET /api/audit` (filtered, paged).
+- **Protected values (T12 correction, 2026-12-08):** `Audit.View` never bypasses a data permission. Entries keep their complete values in the database, and the API response hides values the caller may not see, using the caller's current permissions (`AuditValueProtection`). The event itself stays visible: identifying fields keep their values and every other field `x` becomes `"xChanged": true`. Prices (`product.prices_updated`, `customer_price.*`) need `Prices.View`; inventory costs will need `Materials.ViewCost` in the same way.
 
 ### Logging
 - Serilog logs structured events with a correlation ID. Redaction covers passwords, cookies, antiforgery tokens, connection strings and patient references.

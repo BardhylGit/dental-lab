@@ -74,6 +74,50 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("entries", "audit");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Catalog.CustomerProductPrice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("CustomerId", "ProductId", "Currency")
+                        .IsUnique();
+
+                    b.ToTable("customer_prices", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_prices_all_whole", "\"Currency\" <> 'ALL' OR \"Amount\" = trunc(\"Amount\")");
+
+                            t.HasCheckConstraint("ck_customer_prices_amount_not_negative", "\"Amount\" >= 0");
+
+                            t.HasCheckConstraint("ck_customer_prices_currency", "\"Currency\" IN ('ALL', 'EUR')");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Catalog.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -755,6 +799,23 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("user_tokens", "identity");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Catalog.CustomerProductPrice", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Customers.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("DentalLab.Infrastructure.Catalog.Product", b =>

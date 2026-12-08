@@ -531,7 +531,7 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 **Varësitë:** T07,T09
 
-**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Migrimi: `20261208152138_AddProductCatalog`. Parametrat: `docs/decisions/T01-business-rules.md`, seksionet "Product catalog and standard price parameters (T12)" dhe "Requirements for the pricing and document tasks (from T12)". Pa ndryshime në frontend.
+**Statusi:** Miratuar (2026-12-08), me dy korrigjime të detyrueshme të implementuara më 2026-12-08 (fshehja e çmimeve në përgjigjet e auditimit pa `Prices.View`; përjashtimi i skedarëve lokalë të konfigurimit nga build/publish). Migrimi: `20261208152138_AddProductCatalog`. Parametrat: `docs/decisions/T01-business-rules.md`, seksionet "Product catalog and standard price parameters (T12)" dhe "Requirements for the pricing and document tasks (from T12)". Pa ndryshime në frontend.
 
 ### Objektivi dhe implementimi
 
@@ -549,7 +549,7 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 - [x] Historiku i dokumenteve nuk preket: ndryshimet e katalogut nuk prekin rreshtat ekzistues (test me tabelë zëvendësuese me FK restrictive dhe snapshot); produkt me histori nuk fshihet (409 `product_has_history`), çaktivizohet; produkt joaktiv nuk përdoret në dokument të ri (`CatalogService.CheckUsableForNewDocumentAsync`, 409 `product_inactive`).
 
-- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-08): backend build 0 warnings/0 errors; 434/436 teste kaluan (Domain 33, Application 57, Integration 315, Architecture 29/31), 0 skipped. Dy dështimet (`LocalSettingsPolicyTests` për `appsettings.Local.example.json`) vijnë nga ndryshimi i `DentalLab.Api.csproj` në commit `c15dcbf`, jo nga T12. Frontend-i nuk u ndryshua.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-08): backend build 0 warnings/0 errors; 434/436 teste kaluan (Domain 33, Application 57, Integration 315, Architecture 29/31), 0 skipped. Dy dështimet (`LocalSettingsPolicyTests` për `appsettings.Local.example.json`) vinin nga ndryshimi i `DentalLab.Api.csproj` në commit `c15dcbf`; u korrigjuan me T13 (shih raportin e T13). Frontend-i nuk u ndryshua.
 
 - [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip të auditimit për `product_category.*`/`product.*` mbeten për T14.
 
@@ -558,6 +558,8 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 ## T13 — Çmime individuale dhe resolver
 
 **Varësitë:** T10,T12
+
+**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Migrimi: `20261208173208_AddCustomerPrices`. Parametrat: `docs/decisions/T01-business-rules.md`, seksionet "Customer-specific prices and price resolution (T13)" dhe "Requirements for the document tasks (from T13)". Pa ndryshime në frontend.
 
 ### Objektivi dhe implementimi
 
@@ -570,10 +572,10 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 ### Acceptance criteria dhe testet
 
-- [ ] Teste për fallback, monedhë të munguar, zero të qëllimshme, override të paautorizuar.
-- [ ] Ndryshimi i çmimit nuk prek snapshot.
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Teste për fallback, monedhë të munguar, zero të qëllimshme, override të paautorizuar: `PriceResolver` (çmim individual → standard në të njëjtën monedhë → `price_missing`, kurrë zero, kurrë monedha tjetër ose monedha e paracaktuar e klientit); override manual pa `Prices.Override` → 403 `price_override_forbidden` (`CustomerPricingTests`, `PricingTests`).
+- [x] Ndryshimi i çmimit nuk prek snapshot: `PriceSnapshot` (standard/suggested/final/source) i ruajtur në tabelë zëvendësuese mbetet i pandryshuar pas ndryshimit/fshirjes së çmimit individual dhe ndryshimit të çmimit standard (`CustomerPricingTests.PriceChangesNeverTouchExistingSnapshots`).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-08): backend build 0 warnings/0 errors; 486/486 teste (Domain 44, Application 73, Architecture 37, Integration 332), 0 skipped; publish Release i verifikuar pa skedarë lokalë/shembull. Frontend-i nuk u ndryshua.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip të auditimit për `customer_price.*` mbeten për T14.
 
 ### Diagram
 

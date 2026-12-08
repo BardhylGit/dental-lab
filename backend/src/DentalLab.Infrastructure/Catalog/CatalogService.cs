@@ -421,6 +421,6 @@ public sealed class CatalogService(DentalLabDbContext db, AuditLog audit)
             ? decimal.Round(price.Amount, Currencies.Scale(currency), MidpointRounding.AwayFromZero)
             : null;
 
-    private static string EscapeLike(string value) =>
+    internal static string EscapeLike(string value) =>
         value.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("%", @"\%", StringComparison.Ordinal).Replace("_", @"\_", StringComparison.Ordinal);
 }

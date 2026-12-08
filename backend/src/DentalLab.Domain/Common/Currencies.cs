@@ -38,4 +38,10 @@ public static class Currencies
         && amount >= 0
         && amount <= MaxAmount
         && decimal.Round(amount, Scale(code!), MidpointRounding.AwayFromZero) == amount;
+
+    /// <summary>
+    /// A stored amount written at the currency's scale (a <c>numeric(18,2)</c> ALL value 15000.00 becomes
+    /// 15000). Only for presenting valid amounts; input amounts are validated, never rounded.
+    /// </summary>
+    public static decimal AtScale(string code, decimal amount) => decimal.Round(amount, Scale(code), MidpointRounding.AwayFromZero);
 }
