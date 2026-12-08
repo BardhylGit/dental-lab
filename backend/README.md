@@ -131,6 +131,23 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 - Document modules check a customer (and optional dentist) with `CustomerService.CheckUsableForNewDocumentAsync`: 409 `customer_inactive` / `dentist_inactive`.
 - Every change is audited (`customer.*`, `dentist.*`); names and contact data are recorded only as "changed".
 
+## Product catalog and standard prices (T12)
+
+| Endpoint | Permission |
+|---|---|
+| `GET /api/product-categories` | `Products.View` |
+| `GET /api/products` (`search` on code/name, `categoryId`, `isActive`, paging), `GET /api/products/{id}` | `Products.View` |
+| `POST /api/product-categories`, `PUT/DELETE /api/product-categories/{id}` | `Products.Manage` |
+| `POST /api/products`, `PUT/DELETE /api/products/{id}` | `Products.Manage` |
+| `PUT /api/products/{id}/prices` (`all`, `eur`, `version`) | `Prices.Manage` |
+
+- Tables in schema `catalog`: `product_categories`, `products`, `product_prices` (one row per product and currency). Migration `20261208152138_AddProductCatalog`.
+- Product codes are stored in upper case and unique (409 `product_code_taken`); category names are unique ignoring case (409 `category_name_taken`); a category with products can't be deleted (409 `category_in_use`).
+- Standard prices: `ALL` whole numbers, `EUR` two decimals, never negative (validator and check constraints); nothing is converted. A missing price is `null`, never zero; `null` in the prices request removes that currency's price. A price change advances the product `version`.
+- Without `Prices.View` the `prices` property is omitted from every product response.
+- Retire products with `isActive = false`; `DELETE` only without history (409 `product_has_history`). Document modules check products with `CatalogService.CheckUsableForNewDocumentAsync` (409 `product_inactive`).
+- Every change is audited (`product_category.*`, `product.*`, `product.prices_updated` with old → new amounts).
+
 ## Settings and audit (T09)
 
 | Endpoint | Permission |

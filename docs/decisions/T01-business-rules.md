@@ -692,12 +692,44 @@ Not implemented yet; they apply to the order, quotation and invoice tasks (T15, 
 - The T10 history tests use a stand-in table; add real document-reference integration tests once those modules exist.
 - Changing a customer's `DefaultCurrency` never modifies existing documents or converts historical amounts.
 
-### Customer management UI (T11, 2026-12-08)
+### Customer management UI (T11, approved 2026-12-08)
+
+Approved together with T11, including the financial-section placeholder and the requirements for the document tasks above.
 
 - Routes: `/customers` (`Customers.View`), `/customers/new` (`Customers.Manage`), `/customers/:id` (`Customers.View`; read-only without `Customers.Manage`). Code-split pages behind the permission check; menu entry "Klientët" with `Customers.View`.
 - Dentist contacts are managed only inside their customer's page; there is no separate dentist module or menu entry.
 - Deletion always asks for confirmation; a 409 for history explains that the customer or contact should be deactivated instead.
 - The customer page shows a static placeholder for the financial sections (orders, documents, payments) that later tasks add; no amounts are shown.
+
+## Product catalog and standard price parameters (T12, 2026-12-08)
+
+Implementation parameters for T12 (D007, D026). They don't change any business rule. Rows marked **(approval)** are interpretations awaiting approval with T12. Customer prices and the price resolver are T13; the catalog UI is T14.
+
+| Parameter | Decision |
+|---|---|
+| Categories | `catalog.product_categories`: name (required, ≤ 100, not blank), unique ignoring case (`NormalizedName`, 409 `category_name_taken`), `xmin` version. **(approval)** A category can't be deleted while products use it (409 `category_in_use`); it is renamed or emptied first |
+| Products | `catalog.products`: code (required, ≤ 30, letters, digits, `.`, `_`, `-`, starting with a letter or digit), name (≤ 200), unit (free text, ≤ 20, e.g. "copë"), optional category (restricting FK), `IsActive`, `xmin` version. **(approval)** The category is optional |
+| Product code **(approval)** | Trimmed and stored in upper case, so codes are unique ignoring case (unique index plus check constraint `Code = upper(btrim(Code))`; 409 `product_code_taken`). The code may be changed later; documents keep their own snapshot of it |
+| Standard prices | `catalog.product_prices`: primary key (`ProductId`, `Currency`), so at most one price per currency; `Currency` `char(3)` limited to `ALL`/`EUR`; `Amount` `numeric(18,2)`, check `>= 0`, and ALL amounts must be whole (`ck_product_prices_all_whole`). Prices are deleted with their product (only possible without history) |
+| Currency scale | Validator: `Currencies.IsValidAmount` (ALL 0 decimals, EUR 2, non-negative, ≤ the `numeric(18,2)` maximum); out-of-scale values are rejected (400), never rounded. Responses render ALL without decimals |
+| Missing price | No row means "no price in this currency" and is returned as `null`; it is never treated as zero. An explicit `0` is a real price. ALL and EUR are independent; nothing is converted |
+| Price changes **(approval)** | Products are created without prices. Prices are set only through `PUT /api/products/{id}/prices` (`all`, `eur`, `version`; `null` removes that currency's price). The product row is locked and its version checked, so a price change advances the product version and concurrent changes give one success and one 409 `concurrency_conflict` |
+| Price visibility **(approval)** | Without `Prices.View`, product responses (list, detail, and the responses to create and update) omit the `prices` property entirely, not just its values |
+| Lifecycle **(approval)** | `DELETE` only while nothing references the product (later document lines use restricting FKs → 409 `product_has_history`); deactivation (`isActive: false`) is the way to retire it. `CatalogService.CheckUsableForNewDocumentAsync(productId)`: unknown → 400 on `productId`, inactive → 409 `product_inactive` |
+| Endpoints | `GET /api/product-categories`, `GET /api/products` (`search` on code or name, `categoryId`, `isActive`, paging; ordered by name then code), `GET /api/products/{id}`: `Products.View`. `POST`/`PUT`/`DELETE` on categories and products: `Products.Manage`. `PUT /api/products/{id}/prices`: `Prices.Manage` (`Products.Manage` alone is refused). `PUT` carries `version` (stale → 409 `concurrency_conflict`) |
+| Audit **(approval)** | `product_category.created`/`updated`/`deleted` (name, old → new on rename); `product.created` (code, name, unit, category name, active), `product.updated` (only changed fields, old → new), `product.deleted` (code, name); `product.prices_updated` with the old → new amount per changed currency. Price values are therefore visible to `Audit.View` holders. Unchanged saves aren't audited. Same transaction as the change |
+| Migration | `20261208152138_AddProductCatalog` (schema `catalog`, three tables, the checks and indexes above) |
+
+### Requirements for the pricing and document tasks (from T12)
+
+Not implemented yet; they apply to T13, T14, T15, T20 and T23:
+
+- **T13:** the resolver uses the standard price of the document currency when there is no customer price. A missing price in that currency is an explicit error (the line can't be priced), never zero, and never taken from the other currency.
+- **T13:** customer prices follow the same per-currency scale, non-negative and uniqueness rules, with their own permission checks.
+- **Documents (T15, T20, T23):** lines snapshot product code, name, unit, currency and the standard/suggested/final price with its source. Later catalog changes (code, name, prices, deactivation) never alter existing lines or issued documents.
+- **Documents:** creating a line calls `CatalogService.CheckUsableForNewDocumentAsync`, coordinated with the creation transaction like the customer check.
+- **Documents:** line tables reference `catalog.products` with restricting foreign keys (`ON DELETE RESTRICT`). The T12 history test uses a stand-in table; add real document-reference tests once those modules exist.
+- **T14:** Albanian audit labels for `product_category.*` and `product.*` (actions and entity types), prices hidden in the UI without `Prices.View`, price editing only with `Prices.Manage`, and amounts formatted by currency scale from backend values.
 
 ## Engineering requirements (approved with T01)
 

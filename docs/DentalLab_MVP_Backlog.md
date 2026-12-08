@@ -506,7 +506,7 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 **Varësitë:** T08,T10
 
-**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Pa ndryshime në backend.
+**Statusi:** Miratuar (2026-12-08). Pa ndryshime në backend. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Customer management UI (T11)".
 
 ### Objektivi dhe implementimi
 
@@ -531,6 +531,8 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 **Varësitë:** T07,T09
 
+**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Migrimi: `20261208152138_AddProductCatalog`. Parametrat: `docs/decisions/T01-business-rules.md`, seksionet "Product catalog and standard price parameters (T12)" dhe "Requirements for the pricing and document tasks (from T12)". Pa ndryshime në frontend.
+
 ### Objektivi dhe implementimi
 
 - ProductCategory, Product me code unik, emër, njësi, aktiv.
@@ -541,15 +543,15 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 ### Acceptance criteria dhe testet
 
-- [ ] Constraints për çmime jo negative dhe unikësi.
+- [x] Constraints për çmime jo negative dhe unikësi: check constraints `Amount >= 0`, ALL pa decimale, monedha vetëm `ALL`/`EUR`; çelës primar (`ProductId`, `Currency`); kod produkti unik (indeks unik, ruajtur me shkronja të mëdha); emër kategorie unik pa dallim shkronjash. Validatori refuzon vlera negative dhe jashtë shkallës (ALL 0, EUR 2) pa rrumbullakim (`CatalogTests.TheDatabaseEnforcesPriceConstraints`, `PricesOutsideTheCurrencyScaleOrNegativeAreRejected`, `ProductCodesAreUniqueIgnoringCase`).
 
-- [ ] Çmimet nuk dalin te user pa akses.
+- [x] Çmimet nuk dalin te user pa akses: pa `Prices.View` fusha `prices` mungon plotësisht në listë, detaje dhe përgjigjet e ndryshimit; çmimet vendosen vetëm me `Prices.Manage` (`Products.Manage` nuk mjafton); 401/403 për çdo endpoint (`CatalogTests.PricesAreNeverReturnedWithoutPricesView`, `CatalogEndpointsRequireTheirPermissions`). Çmimi që mungon kthehet `null`, kurrë zero.
 
-- [ ] Historiku i dokumenteve nuk preket.
+- [x] Historiku i dokumenteve nuk preket: ndryshimet e katalogut nuk prekin rreshtat ekzistues (test me tabelë zëvendësuese me FK restrictive dhe snapshot); produkt me histori nuk fshihet (409 `product_has_history`), çaktivizohet; produkt joaktiv nuk përdoret në dokument të ri (`CatalogService.CheckUsableForNewDocumentAsync`, 409 `product_inactive`).
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-08): backend build 0 warnings/0 errors; 434/436 teste kaluan (Domain 33, Application 57, Integration 315, Architecture 29/31), 0 skipped. Dy dështimet (`LocalSettingsPolicyTests` për `appsettings.Local.example.json`) vijnë nga ndryshimi i `DentalLab.Api.csproj` në commit `c15dcbf`, jo nga T12. Frontend-i nuk u ndryshua.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip të auditimit për `product_category.*`/`product.*` mbeten për T14.
 
 ------------------------------------------------------------------------
 

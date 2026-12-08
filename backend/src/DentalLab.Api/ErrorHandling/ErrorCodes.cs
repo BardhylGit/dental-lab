@@ -55,6 +55,21 @@ public static class ErrorCodes
     /// <summary>409: an inactive dentist contact can't be used on a new document (T10).</summary>
     public const string DentistInactive = Application.Customers.CustomerErrorCodes.DentistInactive;
 
+    /// <summary>409: another product already has this code (T12).</summary>
+    public const string ProductCodeTaken = Application.Catalog.CatalogErrorCodes.ProductCodeTaken;
+
+    /// <summary>409: another product category already has this name (T12).</summary>
+    public const string CategoryNameTaken = Application.Catalog.CatalogErrorCodes.CategoryNameTaken;
+
+    /// <summary>409: the category still has products (T12).</summary>
+    public const string CategoryInUse = Application.Catalog.CatalogErrorCodes.CategoryInUse;
+
+    /// <summary>409: the product is referenced by other records and can't be deleted (T12).</summary>
+    public const string ProductHasHistory = Application.Catalog.CatalogErrorCodes.ProductHasHistory;
+
+    /// <summary>409: an inactive product can't be used on a new document (T12).</summary>
+    public const string ProductInactive = Application.Catalog.CatalogErrorCodes.ProductInactive;
+
     public const string PayloadTooLarge = "payload_too_large";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string TooManyRequests = "too_many_requests";

@@ -1,4 +1,5 @@
 using DentalLab.Api.Audit;
+using DentalLab.Api.Catalog;
 using DentalLab.Api.Configuration;
 using DentalLab.Api.Customers;
 using DentalLab.Api.Settings;
@@ -41,6 +42,7 @@ builder.Services.AddDentalLabAntiforgery();
 builder.Services.AddDentalLabAudit();
 builder.Services.AddDentalLabSettings(builder.Configuration, builder.Environment);
 builder.Services.AddDentalLabCustomers();
+builder.Services.AddDentalLabCatalog();
 
 builder.Services.AddDentalLabProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<PageRequestValidator>();

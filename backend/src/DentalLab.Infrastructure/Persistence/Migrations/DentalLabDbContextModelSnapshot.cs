@@ -74,6 +74,115 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("entries", "audit");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Catalog.Product", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("Name");
+
+                    b.ToTable("products", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_products_code_upper", "\"Code\" = upper(btrim(\"Code\")) AND \"Code\" <> ''");
+
+                            t.HasCheckConstraint("ck_products_name_not_blank", "btrim(\"Name\") <> ''");
+
+                            t.HasCheckConstraint("ck_products_unit_not_blank", "btrim(\"Unit\") <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Catalog.ProductCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("product_categories", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_product_categories_name_not_blank", "btrim(\"Name\") <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Catalog.ProductPrice", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("ProductId", "Currency");
+
+                    b.ToTable("product_prices", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_product_prices_all_whole", "\"Currency\" <> 'ALL' OR \"Amount\" = trunc(\"Amount\")");
+
+                            t.HasCheckConstraint("ck_product_prices_amount_not_negative", "\"Amount\" >= 0");
+
+                            t.HasCheckConstraint("ck_product_prices_currency", "\"Currency\" IN ('ALL', 'EUR')");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Customers.Customer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -648,6 +757,25 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("user_tokens", "identity");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Catalog.Product", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Catalog.ProductCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Catalog.ProductPrice", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Catalog.Product", null)
+                        .WithMany("Prices")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Customers.Dentist", b =>
                 {
                     b.HasOne("DentalLab.Infrastructure.Customers.Customer", null)
@@ -708,6 +836,11 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Catalog.Product", b =>
+                {
+                    b.Navigation("Prices");
                 });
 
             modelBuilder.Entity("DentalLab.Infrastructure.Customers.Customer", b =>

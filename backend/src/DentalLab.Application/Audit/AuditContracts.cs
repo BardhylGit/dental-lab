@@ -45,6 +45,15 @@ public static class AuditActions
     public const string DentistUpdated = "dentist.updated";
     public const string DentistDeleted = "dentist.deleted";
 
+    public const string ProductCategoryCreated = "product_category.created";
+    public const string ProductCategoryUpdated = "product_category.updated";
+    public const string ProductCategoryDeleted = "product_category.deleted";
+
+    public const string ProductCreated = "product.created";
+    public const string ProductUpdated = "product.updated";
+    public const string ProductDeleted = "product.deleted";
+    public const string ProductPricesUpdated = "product.prices_updated";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
@@ -53,6 +62,8 @@ public static class AuditActions
         SettingsUpdated, SettingsLogoChanged, SettingsLogoRemoved,
         CustomerCreated, CustomerUpdated, CustomerDeleted,
         DentistCreated, DentistUpdated, DentistDeleted,
+        ProductCategoryCreated, ProductCategoryUpdated, ProductCategoryDeleted,
+        ProductCreated, ProductUpdated, ProductDeleted, ProductPricesUpdated,
     ];
 }
 
@@ -64,8 +75,10 @@ public static class AuditEntityTypes
     public const string Settings = "settings";
     public const string Customer = "customer";
     public const string Dentist = "dentist";
+    public const string ProductCategory = "product_category";
+    public const string Product = "product";
 
-    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist];
+    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product];
 }
 
 /// <summary>Filters for <c>GET /api/audit</c> (bound from the query string next to the paging parameters).</summary>
