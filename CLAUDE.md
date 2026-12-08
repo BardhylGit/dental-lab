@@ -107,6 +107,7 @@ Never change an approved decision, the backlog or an ADR without explicit approv
   - Changes that could remove the last eligible administrator go through `AdministratorInvariant` (advisory lock + count, in the same transaction).
 - **Permission-subset rule (T08 fix):** role and user administration only touches roles whose permissions are all held by the caller (`PermissionDelegation`, checked under the `AdministratorInvariant` lock); otherwise 403 `permission_delegation_forbidden`. Pass the actor id (`CurrentUserAccess.RequiredUserId`) to such services.
 - **Audit (T09):** record critical changes with `AuditLog.Add(...)` before the change's own `SaveChanges`, so entry and change share one transaction. Keep values minimal; never passwords, hashes, stamps, tokens or secrets (the writer refuses such field names). `audit.entries` is append-only (triggers reject UPDATE/DELETE/TRUNCATE).
+- **Customers (T10):** new documents check their customer and optional dentist with `CustomerService.CheckUsableForNewDocumentAsync` (inactive → 409, dentist of another customer → 400). Reference customers and dentists with restricting foreign keys; customers with history are deactivated, never deleted.
 
 ## Production constraints (Windows/IIS)
 - **Two independent IIS sites on one server.** Hostnames are configurable, for example `https://dentallab.lan` and `https://api.dentallab.lan`. They must be subdomains of one private domain; IP-address access isn't supported.

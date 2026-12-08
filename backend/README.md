@@ -116,6 +116,21 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 - **Errors:** 409 `last_administrator`, `role_in_use`, `role_name_taken`, `user_name_taken`, `concurrency_conflict` (stale `version`); 403 `password_change_required`, `permission_delegation_forbidden`.
 - **Permission-subset rule (T08 fix):** role and user administration (create, update, delete, assign, password reset) only touches roles whose permissions are all held by the caller. The check runs under the `AdministratorInvariant` advisory lock, in the same transaction (`PermissionDelegation`).
 
+## Customers and dentist contacts (T10)
+
+| Endpoint | Permission |
+|---|---|
+| `GET /api/customers` (`search`, `isActive`, `currency`, paging), `GET /api/customers/{id}` (with contacts) | `Customers.View` |
+| `GET /api/customers/{id}/dentists` (`isActive`), `GET /api/customers/{id}/dentists/{dentistId}` | `Customers.View` |
+| `POST /api/customers`, `PUT/DELETE /api/customers/{id}` | `Customers.Manage` |
+| `POST /api/customers/{id}/dentists`, `PUT/DELETE /api/customers/{id}/dentists/{dentistId}` | `Customers.Manage` |
+
+- The customer is the billing party (D001); dentist contacts belong to one customer and are reached only through it (another customer's id gives 404).
+- `defaultCurrency` is `ALL` or `EUR` (validator and check constraint). The NIPT is unique when present (409 `customer_business_identifier_taken`). `PUT` carries `version` (409 `concurrency_conflict`).
+- Retire customers and contacts with `isActive = false`. `DELETE` works only while nothing references them; otherwise 409 `customer_has_history` / `dentist_has_history`.
+- Document modules check a customer (and optional dentist) with `CustomerService.CheckUsableForNewDocumentAsync`: 409 `customer_inactive` / `dentist_inactive`.
+- Every change is audited (`customer.*`, `dentist.*`); names and contact data are recorded only as "changed".
+
 ## Settings and audit (T09)
 
 | Endpoint | Permission |

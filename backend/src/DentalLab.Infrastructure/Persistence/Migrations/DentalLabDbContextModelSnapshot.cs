@@ -74,6 +74,103 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("entries", "audit");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Customers.Customer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("BusinessIdentifier")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("DefaultCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessIdentifier")
+                        .IsUnique()
+                        .HasFilter("\"BusinessIdentifier\" IS NOT NULL");
+
+                    b.HasIndex("Name");
+
+                    b.ToTable("customers", "customers", t =>
+                        {
+                            t.HasCheckConstraint("ck_customers_default_currency", "\"DefaultCurrency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_customers_name_not_blank", "btrim(\"Name\") <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Customers.Dentist", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "FullName");
+
+                    b.ToTable("dentists", "customers", t =>
+                        {
+                            t.HasCheckConstraint("ck_dentists_full_name_not_blank", "btrim(\"FullName\") <> ''");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -551,6 +648,15 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("user_tokens", "identity");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Customers.Dentist", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Customers.Customer", null)
+                        .WithMany("Dentists")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.HasOne("DentalLab.Infrastructure.Identity.Role", "Role")
@@ -602,6 +708,11 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Customers.Customer", b =>
+                {
+                    b.Navigation("Dentists");
                 });
 
             modelBuilder.Entity("DentalLab.Infrastructure.Identity.Role", b =>

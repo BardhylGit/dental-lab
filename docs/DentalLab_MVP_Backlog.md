@@ -442,7 +442,7 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 **Varësitë:** T07
 
-**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Migrimi: `20261208071246_AddSettingsAndAudit`. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Laboratory settings and audit parameters (T09)".
+**Statusi:** Miratuar (2026-12-08). Migrimi: `20261208071246_AddSettingsAndAudit`. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Laboratory settings and audit parameters (T09)".
 
 ### Objektivi dhe implementimi
 
@@ -477,6 +477,8 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 **Varësitë:** T07,T09
 
+**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Migrimi: `20261208083151_AddCustomers`. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Customer and dentist-contact parameters (T10)". UI-ja mbetet te T11.
+
 ### Objektivi dhe implementimi
 
 - Customer (klinikë ose dentist i pavarur) me emër, kontakte, adresë, NIPT opsional, DefaultCurrency ALL/EUR, aktiv/joaktiv.
@@ -486,17 +488,17 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 ### Acceptance criteria dhe testet
 
-- [ ] CRUD me permissions.
+- [x] CRUD me permissions: `Customers.View` për leximin, `Customers.Manage` për ndryshimet; 401/403 për çdo endpoint, pa ndryshime dhe pa audit (`CustomerTests.CustomerEndpointsRequireTheirPermissions`). Dentistët arrihen vetëm përmes klientit të tyre (404 për klient tjetër).
 
-- [ ] Klient joaktiv nuk përdoret në dokument të ri.
+- [x] Klient joaktiv nuk përdoret në dokument të ri: `CustomerService.CheckUsableForNewDocumentAsync` kthen 409 `customer_inactive`/`dentist_inactive` dhe refuzon dentistin e një klienti tjetër; modulet e dokumenteve (T15, T20, T23) e thërrasin (`CustomerTests.InactiveCustomersAndDentistsCantBeUsedOnNewDocuments`).
 
-- [ ] Historiku ruhet.
+- [x] Historiku ruhet: çaktivizim në vend të fshirjes; `DELETE` lejohet vetëm pa referenca, përndryshe 409 `customer_has_history`/`dentist_has_history` (`CustomerTests.CustomersAndDentistsWithHistoryAreNeverDeleted`); çdo ndryshim auditohet në të njëjtin transaksion.
 
-- [ ] Validim currency.
+- [x] Validim currency: vetëm `ALL`/`EUR` (validator, check constraint në DB, filtri i listës), test unit dhe integrimi.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-08): backend build 0 warnings/0 errors; 385/385 teste (Domain 19, Application 39, Architecture 31, Integration 296), 0 skipped. Frontend-i nuk u ndryshua.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

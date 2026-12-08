@@ -40,6 +40,21 @@ public static class ErrorCodes
     /// <summary>403: the change involves permissions the caller doesn't hold (permission-subset rule, T08 security fix).</summary>
     public const string PermissionDelegationForbidden = Application.Identity.AdministrationErrorCodes.PermissionDelegationForbidden;
 
+    /// <summary>409: another customer already has this business identifier (NIPT) (T10).</summary>
+    public const string CustomerBusinessIdentifierTaken = Application.Customers.CustomerErrorCodes.BusinessIdentifierTaken;
+
+    /// <summary>409: the customer is referenced by other records and can't be deleted (T10).</summary>
+    public const string CustomerHasHistory = Application.Customers.CustomerErrorCodes.CustomerHasHistory;
+
+    /// <summary>409: the dentist contact is referenced by other records and can't be deleted (T10).</summary>
+    public const string DentistHasHistory = Application.Customers.CustomerErrorCodes.DentistHasHistory;
+
+    /// <summary>409: an inactive customer can't be used on a new document (T10).</summary>
+    public const string CustomerInactive = Application.Customers.CustomerErrorCodes.CustomerInactive;
+
+    /// <summary>409: an inactive dentist contact can't be used on a new document (T10).</summary>
+    public const string DentistInactive = Application.Customers.CustomerErrorCodes.DentistInactive;
+
     public const string PayloadTooLarge = "payload_too_large";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string TooManyRequests = "too_many_requests";

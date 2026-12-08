@@ -37,12 +37,22 @@ public static class AuditActions
     public const string SettingsLogoChanged = "settings.logo_changed";
     public const string SettingsLogoRemoved = "settings.logo_removed";
 
+    public const string CustomerCreated = "customer.created";
+    public const string CustomerUpdated = "customer.updated";
+    public const string CustomerDeleted = "customer.deleted";
+
+    public const string DentistCreated = "dentist.created";
+    public const string DentistUpdated = "dentist.updated";
+    public const string DentistDeleted = "dentist.deleted";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
         UserCreated, UserUpdated, UserPasswordReset,
         RoleCreated, RoleUpdated, RoleDeleted,
         SettingsUpdated, SettingsLogoChanged, SettingsLogoRemoved,
+        CustomerCreated, CustomerUpdated, CustomerDeleted,
+        DentistCreated, DentistUpdated, DentistDeleted,
     ];
 }
 
@@ -52,8 +62,10 @@ public static class AuditEntityTypes
     public const string User = "user";
     public const string Role = "role";
     public const string Settings = "settings";
+    public const string Customer = "customer";
+    public const string Dentist = "dentist";
 
-    public static IReadOnlyList<string> All { get; } = [User, Role, Settings];
+    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist];
 }
 
 /// <summary>Filters for <c>GET /api/audit</c> (bound from the query string next to the paging parameters).</summary>

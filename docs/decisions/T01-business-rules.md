@@ -648,7 +648,7 @@ Fixes two privilege-escalation paths found during T08: `Users.Manage` alone coul
 
 ## Laboratory settings and audit parameters (T09, 2026-12-08)
 
-Implementation parameters for T09 (D002, D015, D029, ADR 0003). They don't change any business rule. Pending approval together with T09.
+Implementation parameters for T09 (D002, D015, D029, ADR 0003). They don't change any business rule. Approved together with T09 (2026-12-08).
 
 | Parameter | Decision |
 |---|---|
@@ -664,6 +664,23 @@ Implementation parameters for T09 (D002, D015, D029, ADR 0003). They don't chang
 | Database protection | Triggers on `audit.entries` reject `UPDATE`, `DELETE` and `TRUNCATE` (SQLSTATE 42501). The application has no write endpoint. The database owner `dentallab` could still drop the triggers (accepted, D029); this is not tamper-proofing against the owner |
 | Reading | `GET /api/audit` with `Audit.View`: newest first, paged, filters `from` (inclusive), `to` (exclusive), `action`, `entityType`, `entityId`, `actorUserId` |
 | Retention | Kept indefinitely in the MVP; no purge job |
+
+## Customer and dentist-contact parameters (T10, 2026-12-08)
+
+Implementation parameters for T10 (D001, D007). They don't change any business rule. Pending approval together with T10; the rows marked **(approval)** are interpretations of the backlog.
+
+| Parameter | Decision |
+|---|---|
+| Customer model | `customers.customers`: name (required, ≤ 200, not blank), optional business identifier (NIPT, letters and digits, upper-cased, ≤ 20), phone, email, address, `DefaultCurrency` (`ALL`/`EUR`, check constraint), `IsActive`, `xmin` version. No clinic/dentist type field: a customer is simply the billing party (D001) |
+| Dentist contacts | `customers.dentists`: customer id (FK, required), full name (required, ≤ 200), phone, email, `IsActive`, `xmin` version. Not billing parties; no prices or balances. A contact never moves to another customer |
+| Ownership | Contacts are reached only as `/api/customers/{customerId}/dentists/{dentistId}`; a contact under another customer's id is 404 and nothing changes |
+| Unique NIPT **(approval)** | A business identifier belongs to one customer only (partial unique index, 409 `customer_business_identifier_taken`), so one taxpayer can't be split across two billing parties. Customers without NIPT are unrestricted |
+| Default currency | Only proposes the currency of new documents; changing it never touches existing data and converts nothing. Exact codes only (`eur` is rejected) |
+| Deactivation | `PUT` with `isActive`; customers and contacts keep all history. An inactive customer or contact can't be used on a new document: `CustomerService.CheckUsableForNewDocumentAsync(customerId, dentistId?)` returns 409 `customer_inactive`/`dentist_inactive`, and 400 on `customerId`/`dentistId` for an unknown customer or a dentist of another customer. Order, quotation and invoice tasks call it when creating documents |
+| Deletion **(approval)** | `DELETE` is allowed only while nothing references the customer or contact (for example one created by mistake); the contacts are deleted with their customer. Later document tables reference them with restricting foreign keys, so a customer or contact with history returns 409 `customer_has_history`/`dentist_has_history` and stays. Deactivation is the way to retire it |
+| Endpoints | `GET /api/customers` (`search`, `isActive`, `currency`, paging), `GET /api/customers/{id}` (with contacts), `GET /api/customers/{id}/dentists` (`isActive`), `GET /api/customers/{id}/dentists/{dentistId}`: `Customers.View`. `POST`/`PUT`/`DELETE` on the same resources: `Customers.Manage`. `PUT` carries `version` (stale → 409 `concurrency_conflict`) |
+| Search | Case-insensitive "contains" on name, NIPT, phone, email and the names of the customer's contacts; wildcards are literal. Ordered by name |
+| Audit | `customer.created` (currency, active), `customer.updated` (currency and `isActive` old → new; name, NIPT, phone, email, address only as "changed"), `customer.deleted` (number of contacts); `dentist.created`/`updated`/`deleted` (customer id; `isActive` old → new; name, phone, email only as "changed"). Saving unchanged values isn't audited. Same transaction as the change |
 
 ## Engineering requirements (approved with T01)
 
