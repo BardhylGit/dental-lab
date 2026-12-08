@@ -60,6 +60,7 @@ src/
   i18n/                     react-i18next with the Albanian resources (sq.json)
   features/auth/            session (AuthProvider, useCan), route guards, login, password change
   features/identity/        user and role administration (T08)
+  features/customers/       customers and dentist contacts (T11)
   features/<module>/        one folder per backend module
   shared/forms/             React Hook Form field with Ant Design layout, API validation errors on fields
   test/                     test setup and helpers
@@ -94,6 +95,13 @@ scripts/verify-dist.mjs     production output checks
 - No `console` output in application code (ESLint enforces this), and never log tokens or personal data.
 - **Lazy routes:** protected feature pages are `React.lazy` chunks registered with `guarded(permission, <Page />)` in `app/routes.tsx`; the permission is checked before the chunk loads.
 - **Delegation:** the role editor disables permissions the current user doesn't hold and blocks saving roles beyond the user's own permissions (the API enforces it with 403 `permission_delegation_forbidden`).
+
+## Customers (T11)
+
+- `/customers` (Customers.View): server-side search (name, NIPT, phone, email, dentist), status and currency filters, paging. `/customers/new` (Customers.Manage) and `/customers/:id` with the customer form, activation, deletion (with confirmation) and the customer's dentist contacts.
+- Without Customers.Manage everything is read-only and no change action is shown; the API remains the authority.
+- A taken NIPT is shown on the NIPT field; `customer_has_history` / `dentist_has_history` explain that deactivation keeps the history; a stale `version` offers "Ringarko".
+- Financial sections are a placeholder until the order and billing modules exist.
 
 ## Settings and audit (T09)
 

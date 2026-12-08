@@ -667,7 +667,7 @@ Implementation parameters for T09 (D002, D015, D029, ADR 0003). They don't chang
 
 ## Customer and dentist-contact parameters (T10, 2026-12-08)
 
-Implementation parameters for T10 (D001, D007). They don't change any business rule. Pending approval together with T10; the rows marked **(approval)** are interpretations of the backlog.
+Implementation parameters for T10 (D001, D007). They don't change any business rule. **Approved together with T10 (2026-12-08)**, including the rows marked **(approval)**. Approved in particular: optional but unique NIPT, normalized to upper case; deletion only without historical business references; deactivation as the normal way to retire customers and contacts; no customer type field (clinic vs. individual dentist); the customer as the only billing party; contacts never move between customers; `DefaultCurrency` only proposes the currency of new documents; minimal transactional audit.
 
 | Parameter | Decision |
 |---|---|
@@ -681,6 +681,23 @@ Implementation parameters for T10 (D001, D007). They don't change any business r
 | Endpoints | `GET /api/customers` (`search`, `isActive`, `currency`, paging), `GET /api/customers/{id}` (with contacts), `GET /api/customers/{id}/dentists` (`isActive`), `GET /api/customers/{id}/dentists/{dentistId}`: `Customers.View`. `POST`/`PUT`/`DELETE` on the same resources: `Customers.Manage`. `PUT` carries `version` (stale → 409 `concurrency_conflict`) |
 | Search | Case-insensitive "contains" on name, NIPT, phone, email and the names of the customer's contacts; wildcards are literal. Ordered by name |
 | Audit | `customer.created` (currency, active), `customer.updated` (currency and `isActive` old → new; name, NIPT, phone, email, address only as "changed"), `customer.deleted` (number of contacts); `dentist.created`/`updated`/`deleted` (customer id; `isActive` old → new; name, phone, email only as "changed"). Saving unchanged values isn't audited. Same transaction as the change |
+
+### Requirements for the document tasks (from T10, approved 2026-12-08)
+
+Not implemented yet; they apply to the order, quotation and invoice tasks (T15, T20, T23):
+
+- Creating an order, quotation or invoice calls `CustomerService.CheckUsableForNewDocumentAsync` for its customer and, where applicable, its dentist.
+- The eligibility check runs in the document-creation transaction and is coordinated with it (for example by locking the customer and dentist rows), so a concurrent deactivation can't slip in between check and creation.
+- Document tables reference customers and dentists with restricting foreign keys (`ON DELETE RESTRICT`), never cascading.
+- The T10 history tests use a stand-in table; add real document-reference integration tests once those modules exist.
+- Changing a customer's `DefaultCurrency` never modifies existing documents or converts historical amounts.
+
+### Customer management UI (T11, 2026-12-08)
+
+- Routes: `/customers` (`Customers.View`), `/customers/new` (`Customers.Manage`), `/customers/:id` (`Customers.View`; read-only without `Customers.Manage`). Code-split pages behind the permission check; menu entry "Klientët" with `Customers.View`.
+- Dentist contacts are managed only inside their customer's page; there is no separate dentist module or menu entry.
+- Deletion always asks for confirmation; a 409 for history explains that the customer or contact should be deactivated instead.
+- The customer page shows a static placeholder for the financial sections (orders, documents, payments) that later tasks add; no amounts are shown.
 
 ## Engineering requirements (approved with T01)
 

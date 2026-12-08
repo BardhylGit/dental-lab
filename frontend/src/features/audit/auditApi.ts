@@ -17,11 +17,17 @@ export const auditActions = [
   'settings.updated',
   'settings.logo_changed',
   'settings.logo_removed',
+  'customer.created',
+  'customer.updated',
+  'customer.deleted',
+  'dentist.created',
+  'dentist.updated',
+  'dentist.deleted',
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];
 
-export const auditEntityTypes = ['user', 'role', 'settings'] as const;
+export const auditEntityTypes = ['user', 'role', 'settings', 'customer', 'dentist'] as const;
 
 export type AuditEntityType = (typeof auditEntityTypes)[number];
 

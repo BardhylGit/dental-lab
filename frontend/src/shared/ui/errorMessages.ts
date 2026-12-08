@@ -21,7 +21,12 @@ type ErrorMessageKey =
   | 'errors.roleNameTaken'
   | 'errors.userNameTaken'
   | 'errors.permissionDelegationForbidden'
-  | 'errors.payloadTooLarge';
+  | 'errors.payloadTooLarge'
+  | 'errors.customerBusinessIdentifierTaken'
+  | 'errors.customerHasHistory'
+  | 'errors.dentistHasHistory'
+  | 'errors.customerInactive'
+  | 'errors.dentistInactive';
 
 // Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
 const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
@@ -41,6 +46,11 @@ const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
   user_name_taken: 'errors.userNameTaken',
   permission_delegation_forbidden: 'errors.permissionDelegationForbidden',
   payload_too_large: 'errors.payloadTooLarge',
+  customer_business_identifier_taken: 'errors.customerBusinessIdentifierTaken',
+  customer_has_history: 'errors.customerHasHistory',
+  dentist_has_history: 'errors.dentistHasHistory',
+  customer_inactive: 'errors.customerInactive',
+  dentist_inactive: 'errors.dentistInactive',
   internal_error: 'errors.serverError',
   service_unavailable: 'errors.serviceUnavailable',
 };

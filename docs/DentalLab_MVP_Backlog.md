@@ -477,7 +477,7 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 **Varësitë:** T07,T09
 
-**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Migrimi: `20261208083151_AddCustomers`. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Customer and dentist-contact parameters (T10)". UI-ja mbetet te T11.
+**Statusi:** Miratuar (2026-12-08). Migrimi: `20261208083151_AddCustomers`. Parametrat: `docs/decisions/T01-business-rules.md`, seksionet "Customer and dentist-contact parameters (T10)" dhe "Requirements for the document tasks (from T10)".
 
 ### Objektivi dhe implementimi
 
@@ -506,6 +506,8 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 **Varësitë:** T08,T10
 
+**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Pa ndryshime në backend.
+
 ### Objektivi dhe implementimi
 
 - Listë, kërkim, formë, detaje dhe dentistë sipas modelit të miratuar (D001).
@@ -513,15 +515,15 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 ### Acceptance criteria dhe testet
 
-- [ ] CRUD funksional.
+- [x] CRUD funksional: `/customers` (listë me kërkim, filtër statusi dhe monedhe, faqosje në server), `/customers/new`, `/customers/:id` (formë, aktivizim/çaktivizim, fshirje me konfirmim) dhe dentistët kontaktues brenda klientit (shto, ndrysho, çaktivizo, fshi me konfirmim). `Customers.View` sheh gjithçka vetëm për lexim; veprimet e ndryshimit kërkojnë `Customers.Manage`; URL direkte mbrohen (`customers.test.tsx`).
 
-- [ ] Validim dhe error states.
+- [x] Validim dhe error states: kontrolle në formë, gabimet e serverit te fushat (NIPT i zënë te fusha NIPT), mesazhe shqip për `customer_has_history`/`dentist_has_history` (këshillon çaktivizimin), `concurrency_conflict` me "Ringarko" pa ripërsëritur ndryshimin, gabime ngarkimi me "Provo përsëri".
 
-- [ ] Klientët joaktivë dallohen.
+- [x] Klientët joaktivë dallohen: etiketa "Joaktiv" në listë dhe te dentistët, filtri i statusit, njoftim në faqen e klientit që historiku ruhet.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale: shih raportin e T11 (2026-12-08). Backend-i nuk u ndryshua.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Seksioni financiar është vetëm placeholder; etiketat shqip të auditimit për `customer.*`/`dentist.*` u shtuan.
 
 ------------------------------------------------------------------------
 
