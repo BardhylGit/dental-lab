@@ -37,6 +37,9 @@ public static class ErrorCodes
     /// <summary>409: another user already has this user name (ignoring case) (T07).</summary>
     public const string UserNameTaken = Application.Identity.AdministrationErrorCodes.UserNameTaken;
 
+    /// <summary>403: the change involves permissions the caller doesn't hold (permission-subset rule, T08 security fix).</summary>
+    public const string PermissionDelegationForbidden = Application.Identity.AdministrationErrorCodes.PermissionDelegationForbidden;
+
     public const string PayloadTooLarge = "payload_too_large";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string TooManyRequests = "too_many_requests";

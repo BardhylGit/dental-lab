@@ -616,7 +616,7 @@ Implementation parameters for D003, D026 and ADR 0003. They don't change any bus
 
 ## Frontend authentication and administration parameters (T08, 2026-12-07)
 
-Implementation parameters for the SPA. They don't change any business rule or API contract. They are pending approval together with T08.
+Implementation parameters for the SPA. They don't change any business rule. Approved 2026-12-08 together with T08, subject to the permission-subset rule and route-level code splitting below (both implemented).
 
 | Parameter | Decision |
 |---|---|
@@ -631,6 +631,39 @@ Implementation parameters for the SPA. They don't change any business rule or AP
 | Forms | React Hook Form with Ant Design layout (the T08 backlog item). API validation errors are shown on the matching fields with the form's own Albanian messages; keys are matched case-insensitively, so ASP.NET Core's PascalCase keys (implicit required) also land on the right field |
 | API client | No OpenAPI client generation (the decision deferred from T05). Each feature keeps small hand-written contracts next to its hooks; `me` is validated with Zod. Revisit if the API grows enough to justify generation |
 | Administration UI | Users: paged list with search and status filter, create, edit (name, email, role, active, application access), password reset. Roles: list, create, edit with permissions grouped by module and Albanian labels, delete (only without users). Stale `version` → message with "Reload" |
+| Code splitting | Administration pages (users, roles, role editor, settings, audit) are `React.lazy` route chunks inside `RequirePermission` with `Suspense` + `LoadingState`. Auth and route guards stay in the main bundle and run first, so a user without the permission or without a session never downloads the page. All chunks are hashed local assets (`verify:dist`); no manual chunking |
+
+## Permission-subset rule (T08 security fix, approved 2026-12-08)
+
+Fixes two privilege-escalation paths found during T08: `Users.Manage` alone could assign any role, create privileged users or reset an administrator's password; `Roles.Manage` alone could add any permission to its own role. No new permissions, hierarchy or role-name checks.
+
+| Parameter | Decision |
+|---|---|
+| Rule | A caller may act only on roles whose permissions are all among the caller's own (current, from the database). Roles: create → requested set ⊆ caller; update → existing set ⊆ caller **and** requested set ⊆ caller; delete → existing set ⊆ caller. Users: create → assigned role ⊆ caller; update (including activation, deactivation, `CanLogin`, name and email) → current role ⊆ caller **and** requested role ⊆ caller; admin password reset → target's role ⊆ caller |
+| Self-management | No exception: the same rule applies to the caller's own role and account. Narrowing one's own role is allowed (the requested set is still a subset) |
+| Response | 403 ProblemDetails `permission_delegation_forbidden`. Existing checks keep their order and codes (`not_found`, `role_in_use`, `last_administrator`, `concurrency_conflict`) |
+| Consistency | Checked inside the transaction that holds the identity-administration advisory lock (`AdministratorInvariant`). Role creation and the admin password reset now take that lock too. A caller who is no longer active or lost application access has no permissions for the check |
+| Administrators | A role holding the whole catalog satisfies every check, so full administrators keep every capability |
+| UI | The role editor disables permissions the user doesn't hold and makes a role with permissions beyond the user's own read-only. The user form can't pre-filter roles without exposing role permissions, so the API's 403 is shown with an Albanian message. The backend stays authoritative |
+
+## Laboratory settings and audit parameters (T09, 2026-12-08)
+
+Implementation parameters for T09 (D002, D015, D029, ADR 0003). They don't change any business rule. Pending approval together with T09.
+
+| Parameter | Decision |
+|---|---|
+| Settings model | One typed row `settings.laboratory_settings` (`Id = 1`, check constraint; created by the migration), `xmin` version. Fields: name, address, phone, email, website, business identifier (NIPT, letters and digits, upper-cased), ALL and EUR bank accounts (bank name, IBAN, SWIFT; each optional), print patient reference on quotations, print patient reference on invoices, logo metadata. No key-value store; infrastructure configuration stays in configuration files |
+| Defaults | Empty name; both patient-reference print settings **off** (privacy by default, D002); no logo |
+| Validation | Name required (≤ 200). IBAN: ISO 13616 shape + mod-97 check digits, stored without spaces in upper case. SWIFT/BIC: 8 or 11 characters. A bank account with a bank name or SWIFT needs an IBAN |
+| Endpoints | `GET`/`PUT /api/settings`, `PUT`/`GET`/`DELETE /api/settings/logo`, all `Settings.Manage`. `PUT` carries `version` (stale → 409 `concurrency_conflict`) |
+| Logo | PNG or JPEG identified by signature bytes (declared type and name ignored; SVG rejected), ≤ 1 MiB (413 `payload_too_large`; request limit 1 MiB + 64 KiB). Stored write-once as `{DataRoot}\files\settings\logo-{guid}.{png|jpg}`: temporary file, flush, rename without overwrite, then the database reference (with SHA-256, size, type, time) is committed. Replacing or removing the logo never deletes a file. Without a configured data root (Development only) the upload returns 503 |
+| Audit model | `audit.entries`: identity id, UTC time, actor user id and user name (snapshot; null for failed logins and `bootstrap-admin`), action, entity type, entity id, correlation id, `changes` (jsonb). No foreign key to users |
+| Audited events | `auth.login_succeeded`, `auth.login_failed` (reason; for an unknown user name nothing identifying is stored), `auth.logout`, `auth.password_changed`; `user.created`, `user.updated` (role, `isActive`, `canLogin` with old → new; name and email only as "changed"), `user.password_reset`; `role.created`, `role.updated` (name, description, permissions added/removed), `role.deleted`; `settings.updated` (changed fields old → new), `settings.logo_changed`, `settings.logo_removed` |
+| Never recorded | Passwords, hashes, security stamps, cookies, tokens, connection strings, secrets, typed login names that match no user. The writer refuses field names that look like secrets |
+| Atomicity | The entry is added to the shared DbContext and saved by the change's own `SaveChanges` inside the same transaction, so a rolled-back change (403, 409, validation) leaves no entry. Authentication events are saved on their own; logout signs out first and only logs a warning if its entry can't be saved |
+| Database protection | Triggers on `audit.entries` reject `UPDATE`, `DELETE` and `TRUNCATE` (SQLSTATE 42501). The application has no write endpoint. The database owner `dentallab` could still drop the triggers (accepted, D029); this is not tamper-proofing against the owner |
+| Reading | `GET /api/audit` with `Audit.View`: newest first, paged, filters `from` (inclusive), `to` (exclusive), `action`, `entityType`, `entityId`, `actorUserId` |
+| Retention | Kept indefinitely in the MVP; no purge job |
 
 ## Engineering requirements (approved with T01)
 

@@ -1,4 +1,13 @@
-import { HomeOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons';
+import {
+  AuditOutlined,
+  HomeOutlined,
+  LogoutOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  SafetyOutlined,
+  SettingOutlined,
+  TeamOutlined,
+} from '@ant-design/icons';
 import { App, Button, Flex, Layout, Menu, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
@@ -37,6 +46,8 @@ export function AppLayout() {
     { path: '/', label: t('nav.home'), icon: <HomeOutlined /> },
     { path: '/users', label: t('nav.users'), icon: <TeamOutlined />, anyOf: ['Users.Manage'] },
     { path: '/roles', label: t('nav.roles'), icon: <SafetyOutlined />, anyOf: ['Roles.Manage'] },
+    { path: '/settings', label: t('nav.settings'), icon: <SettingOutlined />, anyOf: ['Settings.Manage'] },
+    { path: '/audit', label: t('nav.audit'), icon: <AuditOutlined />, anyOf: ['Audit.View'] },
   ];
   const navigation = allItems.filter((item) => item.anyOf === undefined || can(item.anyOf));
 

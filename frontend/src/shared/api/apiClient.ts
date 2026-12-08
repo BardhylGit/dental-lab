@@ -7,7 +7,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface ApiRequestOptions {
   readonly method?: HttpMethod;
-  /** Serialized as JSON when present. */
+  /** Serialized as JSON when present; a FormData body is sent as multipart/form-data. */
   readonly body?: unknown;
   readonly signal?: AbortSignal | undefined;
   readonly headers?: Readonly<Record<string, string>>;
@@ -107,8 +107,11 @@ export function createApiClient(
       headers.set('Accept', 'application/json, application/problem+json');
     }
 
-    let body: string | undefined;
-    if (options.body !== undefined) {
+    let body: string | FormData | undefined;
+    if (options.body instanceof FormData) {
+      // Multipart upload (files): the browser sets Content-Type with the boundary.
+      body = options.body;
+    } else if (options.body !== undefined) {
       headers.set('Content-Type', 'application/json');
       body = JSON.stringify(options.body);
     }

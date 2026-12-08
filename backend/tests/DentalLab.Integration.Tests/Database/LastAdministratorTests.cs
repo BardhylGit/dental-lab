@@ -99,24 +99,24 @@ public sealed class LastAdministratorTests(PostgresServerFixture server) : Ident
     [Fact]
     public async Task ConcurrentDeactivationsLeaveOneAdministrator()
     {
+        // Since the permission-subset rule (T08 fix) only an administrator can change an administrator,
+        // so the two administrators deactivate each other at the same time.
         var firstId = await CreateAdministratorAsync("first");
         var secondId = await CreateAdministratorAsync("second");
-        var managerRole = await CreateRoleAsync("Personeli", Permissions.UsersManage);
-        await CreateUserAsync("hr", managerRole);
-        var hr = await SignInAsync("hr");
-        var hrOther = await SignInAsync("hr");
-        var firstBody = await DeactivationAsync(hr, firstId);
-        var secondBody = await DeactivationAsync(hrOther, secondId);
+        var first = await SignInAsync("first");
+        var second = await SignInAsync("second");
+        var secondDeactivation = await DeactivationAsync(first, secondId);
+        var firstDeactivation = await DeactivationAsync(second, firstId);
 
         // Two different requests, each valid on its own, that would together remove every administrator.
         var responses = await Task.WhenAll(
-            SendAsync(hr, HttpMethod.Put, $"/api/users/{firstId}", firstBody),
-            SendAsync(hrOther, HttpMethod.Put, $"/api/users/{secondId}", secondBody));
+            SendAsync(first, HttpMethod.Put, $"/api/users/{secondId}", secondDeactivation),
+            SendAsync(second, HttpMethod.Put, $"/api/users/{firstId}", firstDeactivation));
 
         try
         {
             Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
-            await ProblemDetailsAssert.IsProblemAsync(responses.Single(response => response.StatusCode != HttpStatusCode.OK), HttpStatusCode.Conflict, "last_administrator");
+            await AssertLoserIsRejectedAsync(responses.Single(response => response.StatusCode != HttpStatusCode.OK));
             Assert.Equal(1L, await Database.ScalarAsync<long>(EligibleAdministrators));
         }
         finally
@@ -131,25 +131,24 @@ public sealed class LastAdministratorTests(PostgresServerFixture server) : Ident
     [Fact]
     public async Task ConcurrentPermissionRemovalsLeaveOneAdministrator()
     {
+        // Each administrator removes the administration permissions from the other's role at the same time.
         var firstId = await CreateAdministratorAsync("first");
         var secondId = await CreateAdministratorAsync("second");
-        var managerRole = await CreateRoleAsync("Rolet", Permissions.RolesManage); // not an eligible administrator itself
-        await CreateUserAsync("manager", managerRole);
-        var manager = await SignInAsync("manager");
-        var managerOther = await SignInAsync("manager");
+        var first = await SignInAsync("first");
+        var second = await SignInAsync("second");
         var firstRole = await Database.ScalarAsync<Guid>($"SELECT \"RoleId\" FROM identity.users WHERE \"Id\" = '{firstId}'");
         var secondRole = await Database.ScalarAsync<Guid>($"SELECT \"RoleId\" FROM identity.users WHERE \"Id\" = '{secondId}'");
-        var firstBody = await PermissionRemovalAsync(manager, firstRole);
-        var secondBody = await PermissionRemovalAsync(managerOther, secondRole);
+        var secondRoleRemoval = await PermissionRemovalAsync(first, secondRole);
+        var firstRoleRemoval = await PermissionRemovalAsync(second, firstRole);
 
         var responses = await Task.WhenAll(
-            SendAsync(manager, HttpMethod.Put, $"/api/roles/{firstRole}", firstBody),
-            SendAsync(managerOther, HttpMethod.Put, $"/api/roles/{secondRole}", secondBody));
+            SendAsync(first, HttpMethod.Put, $"/api/roles/{secondRole}", secondRoleRemoval),
+            SendAsync(second, HttpMethod.Put, $"/api/roles/{firstRole}", firstRoleRemoval));
 
         try
         {
             Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
-            await ProblemDetailsAssert.IsProblemAsync(responses.Single(response => response.StatusCode != HttpStatusCode.OK), HttpStatusCode.Conflict, "last_administrator");
+            await AssertLoserIsRejectedAsync(responses.Single(response => response.StatusCode != HttpStatusCode.OK));
             Assert.Equal(1L, await Database.ScalarAsync<long>(EligibleAdministrators));
         }
         finally
@@ -158,6 +157,24 @@ public sealed class LastAdministratorTests(PostgresServerFixture server) : Ident
             {
                 response.Dispose();
             }
+        }
+    }
+
+    /// <summary>
+    /// The request that lost the race is serialized after the winner, so its actor is no longer an
+    /// administrator: 401 (session ended before authentication), 403 permission_delegation_forbidden
+    /// (checked under the lock) or 409 last_administrator. Never a second success.
+    /// </summary>
+    private static async Task AssertLoserIsRejectedAsync(HttpResponseMessage response)
+    {
+        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.Conflict });
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+        {
+            await ProblemDetailsAssert.IsProblemAsync(response, HttpStatusCode.Forbidden, "permission_delegation_forbidden");
+        }
+        else if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            await ProblemDetailsAssert.IsProblemAsync(response, HttpStatusCode.Conflict, "last_administrator");
         }
     }
 

@@ -92,6 +92,14 @@ scripts/verify-dist.mjs     production output checks
 - **Antiforgery:** the token is reset before and after login, after logout and the own password change, and after `antiforgery_validation_failed`.
 - **Administration:** `/users` (Users.Manage) and `/roles`, `/roles/new`, `/roles/:roleId` (Roles.Manage). The permission editor groups the catalog by module with Albanian labels from `sq.json` (`permissions.*`, `permissionGroups.*`).
 - No `console` output in application code (ESLint enforces this), and never log tokens or personal data.
+- **Lazy routes:** protected feature pages are `React.lazy` chunks registered with `guarded(permission, <Page />)` in `app/routes.tsx`; the permission is checked before the chunk loads.
+- **Delegation:** the role editor disables permissions the current user doesn't hold and blocks saving roles beyond the user's own permissions (the API enforces it with 403 `permission_delegation_forbidden`).
+
+## Settings and audit (T09)
+
+- `/settings` (Settings.Manage): laboratory data, ALL/EUR bank accounts (IBAN/SWIFT checked), the patient-reference print flags and the logo (PNG/JPEG, max 1 MiB, multipart upload). Saving sends the loaded `version`; a stale version shows `concurrency_conflict`.
+- `/audit` (Audit.View): read-only, server-filtered and paginated list (date range, action, entity type) with a compact description of the changes.
+- If Vitest reports "failed to find the runner" after a build, clear its cache with `npx vitest --clearCache`.
 
 ## Production output
 

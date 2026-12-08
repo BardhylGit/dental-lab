@@ -113,7 +113,19 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 | `GET/PUT/DELETE /api/roles/{id}`, `POST /api/roles` | `Roles.Manage` |
 | `GET /api/users` (`page`, `pageSize`, `search`, `isActive`), `GET/PUT /api/users/{id}`, `POST /api/users`, `POST /api/users/{id}/reset-password` | `Users.Manage` |
 
-- **Errors:** 409 `last_administrator`, `role_in_use`, `role_name_taken`, `user_name_taken`, `concurrency_conflict` (stale `version`); 403 `password_change_required`.
+- **Errors:** 409 `last_administrator`, `role_in_use`, `role_name_taken`, `user_name_taken`, `concurrency_conflict` (stale `version`); 403 `password_change_required`, `permission_delegation_forbidden`.
+- **Permission-subset rule (T08 fix):** role and user administration (create, update, delete, assign, password reset) only touches roles whose permissions are all held by the caller. The check runs under the `AdministratorInvariant` advisory lock, in the same transaction (`PermissionDelegation`).
+
+## Settings and audit (T09)
+
+| Endpoint | Permission |
+|---|---|
+| `GET/PUT /api/settings` (laboratory data, ALL/EUR bank accounts, patient-reference print flags; `version` = xmin) | `Settings.Manage` |
+| `GET/PUT/DELETE /api/settings/logo` (PNG/JPEG, max 1 MiB, multipart field `file`) | `Settings.Manage` |
+| `GET /api/audit` (`from`, `to`, `action`, `entityType`, `entityId`, `actorUserId`, paging) | `Audit.View` |
+
+- **Settings:** a single row `settings.laboratory_settings` (`Id = 1`, enforced by a check constraint). The logo is written once under `{Storage:DataRoot}/files/settings` (temp file + rename, SHA-256, never overwritten or deleted); without a data root the upload returns 503, over the limit 413 `payload_too_large`.
+- **Audit:** `AuditLog.Add(...)` adds the entry to the shared DbContext before the change's `SaveChanges`, so entry and change commit together. Covered: login success/failure, logout, own password change, user create/update/password reset, role create/update/delete, settings update and logo change/removal. Field names that look like secrets are refused. `audit.entries` is append-only: database triggers reject UPDATE, DELETE and TRUNCATE. There are no write endpoints.
 
 - **Building inside the Linux dev container:** use `--artifacts-path <container-local folder>` with `dotnet build`/`dotnet test`, so the Windows `bin/` and `obj/` folders on the bind mount are left alone. For `dotnet ef`, also set `UseArtifactsOutput=true` and `ArtifactsPath=<folder>`, and pass `--msbuildprojectextensionspath <folder>/obj/DentalLab.Infrastructure/`.
 

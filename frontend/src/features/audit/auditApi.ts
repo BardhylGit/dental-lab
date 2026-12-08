@@ -1,0 +1,83 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useApiClient } from '../../shared/api/ApiClientProvider';
+import type { PagedResult } from '../identity/identityApi';
+
+/** Contracts of the T09 audit API (read-only; there are no write endpoints). */
+export const auditActions = [
+  'auth.login_succeeded',
+  'auth.login_failed',
+  'auth.logout',
+  'auth.password_changed',
+  'user.created',
+  'user.updated',
+  'user.password_reset',
+  'role.created',
+  'role.updated',
+  'role.deleted',
+  'settings.updated',
+  'settings.logo_changed',
+  'settings.logo_removed',
+] as const;
+
+export type AuditAction = (typeof auditActions)[number];
+
+export const auditEntityTypes = ['user', 'role', 'settings'] as const;
+
+export type AuditEntityType = (typeof auditEntityTypes)[number];
+
+export interface AuditEntry {
+  readonly id: number;
+  readonly occurredAt: string;
+  readonly actorUserId: string | null;
+  readonly actorUserName: string | null;
+  readonly action: string;
+  readonly entityType: string;
+  readonly entityId: string | null;
+  readonly correlationId: string | null;
+  /** A JSON object with the necessary values only (never secrets). */
+  readonly changes: string | null;
+}
+
+export interface AuditListParams {
+  readonly page: number;
+  readonly pageSize: number;
+  /** Inclusive lower bound, ISO 8601. */
+  readonly from: string | undefined;
+  /** Exclusive upper bound, ISO 8601. */
+  readonly to: string | undefined;
+  readonly action: AuditAction | undefined;
+  readonly entityType: AuditEntityType | undefined;
+}
+
+export function isAuditAction(value: string): value is AuditAction {
+  return (auditActions as readonly string[]).includes(value);
+}
+
+export function isAuditEntityType(value: string): value is AuditEntityType {
+  return (auditEntityTypes as readonly string[]).includes(value);
+}
+
+export function auditListPath(params: AuditListParams): string {
+  const query = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
+  for (const [key, value] of [
+    ['from', params.from],
+    ['to', params.to],
+    ['action', params.action],
+    ['entityType', params.entityType],
+  ] as const) {
+    if (value !== undefined) {
+      query.set(key, value);
+    }
+  }
+
+  return `/api/audit?${query.toString()}`;
+}
+
+export function useAuditQuery(params: AuditListParams) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['audit', 'list', params],
+    queryFn: ({ signal }) => api.get<PagedResult<AuditEntry>>(auditListPath(params), { signal }),
+    placeholderData: keepPreviousData,
+  });
+}

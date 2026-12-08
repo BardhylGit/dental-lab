@@ -19,7 +19,9 @@ type ErrorMessageKey =
   | 'errors.lastAdministrator'
   | 'errors.roleInUse'
   | 'errors.roleNameTaken'
-  | 'errors.userNameTaken';
+  | 'errors.userNameTaken'
+  | 'errors.permissionDelegationForbidden'
+  | 'errors.payloadTooLarge';
 
 // Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
 const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
@@ -37,6 +39,8 @@ const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
   role_in_use: 'errors.roleInUse',
   role_name_taken: 'errors.roleNameTaken',
   user_name_taken: 'errors.userNameTaken',
+  permission_delegation_forbidden: 'errors.permissionDelegationForbidden',
+  payload_too_large: 'errors.payloadTooLarge',
   internal_error: 'errors.serverError',
   service_unavailable: 'errors.serviceUnavailable',
 };

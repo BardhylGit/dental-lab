@@ -8,7 +8,9 @@
     "toggle": "Shfaq ose fshih menunë",
     "label": "Navigimi kryesor",
     "users": "Përdoruesit",
-    "roles": "Rolet"
+    "roles": "Rolet",
+    "settings": "Konfigurimet",
+    "audit": "Auditimi"
   },
   "home": {
     "title": "Mirë se vini në DentalLab",
@@ -50,7 +52,9 @@
     "lastAdministrator": "Ndryshimi nuk lejohet: duhet të mbetet të paktën një administrator aktiv që menaxhon përdoruesit dhe rolet.",
     "roleInUse": "Roli ka përdorues të caktuar dhe nuk mund të fshihet. Caktojuni atyre një rol tjetër më parë.",
     "roleNameTaken": "Ekziston tashmë një rol me këtë emër.",
-    "userNameTaken": "Ky emër përdoruesi është i zënë."
+    "userNameTaken": "Ky emër përdoruesi është i zënë.",
+    "permissionDelegationForbidden": "Nuk mund ta bëni këtë ndryshim: roli ose përdoruesi përfshin leje që ju vetë nuk i keni.",
+    "payloadTooLarge": "Skedari është shumë i madh."
   },
   "config": {
     "title": "Aplikacioni nuk mund të niset",
@@ -171,9 +175,151 @@
       "updated": "Roli u ruajt.",
       "deleted": "Roli u fshi.",
       "permissionsTitle": "Lejet",
-      "permissionsHelp": "Përdoruesit e këtij roli marrin lejet e zgjedhura në kërkesën e tyre të ardhshme.",
+      "permissionsHelp": "Përdoruesit e këtij roli marrin lejet e zgjedhura në kërkesën e tyre të ardhshme. Mund të jepni vetëm leje që keni vetë.",
+      "beyondOwn": "Ky rol ka leje që ju nuk i keni, prandaj nuk mund ta ndryshoni ose fshini.",
       "errors": {
         "nameTaken": "Ekziston tashmë një rol me këtë emër."
+      }
+    }
+  },
+  "settings": {
+    "title": "Konfigurimet e laboratorit",
+    "identity": "Identifikimi dhe kontaktet",
+    "banking": "Llogaritë bankare (opsionale)",
+    "printing": "Printimi i referencës së pacientit",
+    "printingHelp": "Përcakton nëse referenca e pacientit shfaqet në PDF-të e ofertave dhe të faturave.",
+    "fields": {
+      "name": "Emri i laboratorit",
+      "address": "Adresa",
+      "phone": "Telefoni",
+      "email": "Email",
+      "website": "Faqja e internetit",
+      "businessIdentifier": "NIPT (opsional)",
+      "bankName": "Banka",
+      "iban": "IBAN",
+      "swift": "SWIFT/BIC",
+      "printOnQuotations": "Printo referencën e pacientit në oferta",
+      "printOnInvoices": "Printo referencën e pacientit në fatura"
+    },
+    "allAccount": "Llogaria në ALL",
+    "eurAccount": "Llogaria në EUR",
+    "saved": "Konfigurimet u ruajtën.",
+    "logo": {
+      "title": "Logo",
+      "help": "PNG ose JPEG, deri në 1 MB. Logoja e re nuk ndryshon dokumentet e lëshuara më parë.",
+      "none": "Nuk ka logo.",
+      "upload": "Ngarko logo",
+      "replace": "Zëvendëso logon",
+      "remove": "Hiq logon",
+      "uploaded": "Logoja u ruajt.",
+      "removed": "Logoja u hoq.",
+      "alt": "Logoja e laboratorit",
+      "invalid": "Logoja duhet të jetë imazh PNG ose JPEG.",
+      "tooLarge": "Logoja duhet të jetë deri në 1 MB."
+    },
+    "validation": {
+      "name": "Shkruani emrin e laboratorit (deri në 200 karaktere).",
+      "businessIdentifier": "NIPT-i mund të ketë vetëm shkronja dhe shifra (deri në 20).",
+      "iban": "IBAN-i nuk është i vlefshëm.",
+      "swift": "Kodi SWIFT/BIC nuk është i vlefshëm.",
+      "ibanRequired": "Shkruani IBAN-in e llogarisë.",
+      "tooLong": "Teksti është shumë i gjatë."
+    }
+  },
+  "audit": {
+    "title": "Auditimi",
+    "description": "Regjistri i ndryshimeve të rëndësishme. Regjistrimet nuk mund të ndryshohen as të fshihen.",
+    "filters": {
+      "period": "Periudha",
+      "from": "nga data",
+      "to": "deri në datën",
+      "action": "Veprimi",
+      "entityType": "Objekti",
+      "all": "Të gjitha",
+      "apply": "Filtro",
+      "clear": "Pastro"
+    },
+    "columns": {
+      "occurredAt": "Koha",
+      "actor": "Përdoruesi",
+      "action": "Veprimi",
+      "entity": "Objekti",
+      "changes": "Ndryshimet",
+      "correlationId": "Kodi i kërkesës"
+    },
+    "system": "Sistemi",
+    "anonymous": "I panjohur",
+    "noChanges": "—",
+    "yes": "Po",
+    "no": "Jo",
+    "emptyValue": "(bosh)",
+    "changed": "u ndryshua",
+    "reasons": {
+      "unknown_user": "përdorues i panjohur",
+      "invalid_credentials": "fjalëkalim i gabuar",
+      "locked_out": "llogari e bllokuar",
+      "not_allowed": "llogari joaktive ose pa akses"
+    },
+    "fields": {
+      "name": "Emri",
+      "description": "Përshkrimi",
+      "permissions": "Lejet",
+      "permissionsAdded": "Leje të shtuara",
+      "permissionsRemoved": "Leje të hequra",
+      "userName": "Përdoruesi",
+      "role": "Roli",
+      "isActive": "Aktiv",
+      "canLogin": "Akses në aplikacion",
+      "fullNameChanged": "Emri i plotë",
+      "emailChanged": "Email",
+      "mustChangeAtNextSignIn": "Ndryshim fjalëkalimi në hyrjen e ardhshme",
+      "sessionsEnded": "Sesionet u mbyllën",
+      "source": "Burimi",
+      "reason": "Arsyeja",
+      "address": "Adresa",
+      "phone": "Telefoni",
+      "email": "Email",
+      "website": "Faqja e internetit",
+      "businessIdentifier": "NIPT",
+      "allBankName": "Banka (ALL)",
+      "allIban": "IBAN (ALL)",
+      "allSwift": "SWIFT (ALL)",
+      "eurBankName": "Banka (EUR)",
+      "eurIban": "IBAN (EUR)",
+      "eurSwift": "SWIFT (EUR)",
+      "printPatientReferenceOnQuotations": "Referenca e pacientit në oferta",
+      "printPatientReferenceOnInvoices": "Referenca e pacientit në fatura",
+      "contentType": "Lloji",
+      "sizeBytes": "Madhësia (bajt)",
+      "sha256": "Kontrolli SHA-256"
+    },
+    "empty": "Nuk ka regjistrime për këto filtra.",
+    "entityTypes": {
+      "user": "Përdorues",
+      "role": "Rol",
+      "settings": "Konfigurime"
+    },
+    "actions": {
+      "auth": {
+        "login_succeeded": "Hyrje e suksesshme",
+        "login_failed": "Hyrje e dështuar",
+        "logout": "Dalje",
+        "password_changed": "Ndryshim fjalëkalimi"
+      },
+      "user": {
+        "created": "Krijim përdoruesi",
+        "updated": "Ndryshim përdoruesi",
+        "password_reset": "Rivendosje fjalëkalimi"
+      },
+      "role": {
+        "created": "Krijim roli",
+        "updated": "Ndryshim roli",
+        "deleted": "Fshirje roli"
+      },
+      "settings": {
+        "updated": "Ndryshim konfigurimesh",
+        "logo_changed": "Ndryshim logoje",
+        "logo_removed": "Heqje logoje"
       }
     }
   },

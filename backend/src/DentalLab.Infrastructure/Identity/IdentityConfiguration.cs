@@ -1,4 +1,5 @@
 using DentalLab.Application.Identity;
+using DentalLab.Infrastructure.Audit;
 using DentalLab.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,7 @@ public static class IdentityConfiguration
         services.AddScoped<IUserAccessReader, UserAccessReader>();
         services.AddScoped<RoleAdministrationService>();
         services.AddScoped<UserAdministrationService>();
+        services.AddScoped<AuditLog>();
 
         return services
             .AddIdentityCore<ApplicationUser>(options =>

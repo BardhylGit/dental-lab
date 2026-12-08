@@ -1,20 +1,45 @@
+import type { ComponentType, ReactNode } from 'react';
+import { lazy, Suspense } from 'react';
 import type { RouteObject } from 'react-router';
 import { ChangePasswordPage } from '../features/auth/ChangePasswordPage';
 import { PublicOnly, RequireAuth, RequirePermission } from '../features/auth/guards';
 import { LoginPage } from '../features/auth/LoginPage';
+import type { Permission } from '../features/auth/permissions';
 import { HomePage } from '../features/home/HomePage';
-import { RoleEditorPage } from '../features/identity/RoleEditorPage';
-import { RolesPage } from '../features/identity/RolesPage';
-import { UsersPage } from '../features/identity/UsersPage';
 import { RouteErrorBoundary } from '../shared/ui/RouteErrorBoundary';
-import { NotFoundPage } from '../shared/ui/States';
+import { LoadingState, NotFoundPage } from '../shared/ui/States';
 import { AppLayout } from './AppLayout';
+
+/** A route-level code-split page: a separate local chunk, fetched the first time it renders. */
+function lazyPage<TModule>(load: () => Promise<TModule>, pick: (module: TModule) => ComponentType) {
+  return lazy(() => load().then((module) => ({ default: pick(module) })));
+}
+
+const UsersPage = lazyPage(() => import('../features/identity/UsersPage'), (module) => module.UsersPage);
+const RolesPage = lazyPage(() => import('../features/identity/RolesPage'), (module) => module.RolesPage);
+const RoleEditorPage = lazyPage(() => import('../features/identity/RoleEditorPage'), (module) => module.RoleEditorPage);
+const SettingsPage = lazyPage(() => import('../features/settings/SettingsPage'), (module) => module.SettingsPage);
+const AuditPage = lazyPage(() => import('../features/audit/AuditPage'), (module) => module.AuditPage);
+
+/**
+ * A protected, lazily loaded page. The permission check runs first, so a user without the
+ * permission (or without a session: the whole branch sits under RequireAuth) never downloads the
+ * page's code. While the chunk loads the shared loading state is shown.
+ */
+function guarded(anyOf: Permission | readonly Permission[], page: ReactNode) {
+  return (
+    <RequirePermission anyOf={anyOf}>
+      <Suspense fallback={<LoadingState />}>{page}</Suspense>
+    </RequirePermission>
+  );
+}
 
 /**
  * Application routes.
  * - `/login` is public (a signed-in user is sent on); everything else requires a session.
  * - With a pending password change, every protected route leads to `/change-password`.
  * - Pages that need a permission show the access-denied page without it (the API also refuses).
+ * - Administration pages are code-split (separate local chunks, no CDN).
  * Page errors render inside the layout (the inner errorElement); a failure of the layout itself
  * falls back to the outer one.
  */
@@ -41,38 +66,12 @@ export const appRoutes: RouteObject[] = [
             errorElement: <RouteErrorBoundary />,
             children: [
               { index: true, element: <HomePage /> },
-              {
-                path: 'users',
-                element: (
-                  <RequirePermission anyOf="Users.Manage">
-                    <UsersPage />
-                  </RequirePermission>
-                ),
-              },
-              {
-                path: 'roles',
-                element: (
-                  <RequirePermission anyOf="Roles.Manage">
-                    <RolesPage />
-                  </RequirePermission>
-                ),
-              },
-              {
-                path: 'roles/new',
-                element: (
-                  <RequirePermission anyOf="Roles.Manage">
-                    <RoleEditorPage />
-                  </RequirePermission>
-                ),
-              },
-              {
-                path: 'roles/:roleId',
-                element: (
-                  <RequirePermission anyOf="Roles.Manage">
-                    <RoleEditorPage />
-                  </RequirePermission>
-                ),
-              },
+              { path: 'users', element: guarded('Users.Manage', <UsersPage />) },
+              { path: 'roles', element: guarded('Roles.Manage', <RolesPage />) },
+              { path: 'roles/new', element: guarded('Roles.Manage', <RoleEditorPage />) },
+              { path: 'roles/:roleId', element: guarded('Roles.Manage', <RoleEditorPage />) },
+              { path: 'settings', element: guarded('Settings.Manage', <SettingsPage />) },
+              { path: 'audit', element: guarded('Audit.View', <AuditPage />) },
               { path: '*', element: <NotFoundPage /> },
             ],
           },

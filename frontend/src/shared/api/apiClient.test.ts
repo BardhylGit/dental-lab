@@ -59,6 +59,32 @@ describe('requests', () => {
     },
   );
 
+  it('sends a FormData body as multipart with the antiforgery token', async () => {
+    let seen: { type: string | null; token: string | null; name: string | undefined } | undefined;
+    server.use(
+      tokenEndpoint(),
+      http.put(`${base}/api/upload`, async ({ request }) => {
+        const form = await request.formData();
+        const file = form.get('file');
+        seen = {
+          type: request.headers.get('Content-Type'),
+          token: request.headers.get(antiforgeryHeader),
+          name: file instanceof File ? file.name : undefined,
+        };
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const { client } = recordingClient();
+    const form = new FormData();
+    form.append('file', new File([new Uint8Array([1, 2, 3])], 'logo.png', { type: 'image/png' }));
+
+    await expect(client.send('/api/upload', { method: 'PUT', body: form })).resolves.toBeInstanceOf(Response);
+
+    expect(seen?.type).toMatch(/^multipart\/form-data; boundary=/);
+    expect(seen?.token).toBe('token-1');
+    expect(seen?.name).toBe('logo.png');
+  });
+
   it('returns undefined for 204 No Content and for empty bodies', async () => {
     server.use(
       tokenEndpoint(),

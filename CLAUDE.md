@@ -105,6 +105,8 @@ Never change an approved decision, the backlog or an ADR without explicit approv
   - `IsActive`, `CanLogin`, the security stamp, the role and its permissions are read from the database on every request (`IUserAccessReader` → `CurrentUserAccess`). Use `CurrentUserAccess.Get(HttpContext)` instead of claims.
   - `MustChangePassword` returns 403 `password_change_required` except on endpoints marked `[AllowWhilePasswordChangeRequired]`.
   - Changes that could remove the last eligible administrator go through `AdministratorInvariant` (advisory lock + count, in the same transaction).
+- **Permission-subset rule (T08 fix):** role and user administration only touches roles whose permissions are all held by the caller (`PermissionDelegation`, checked under the `AdministratorInvariant` lock); otherwise 403 `permission_delegation_forbidden`. Pass the actor id (`CurrentUserAccess.RequiredUserId`) to such services.
+- **Audit (T09):** record critical changes with `AuditLog.Add(...)` before the change's own `SaveChanges`, so entry and change share one transaction. Keep values minimal; never passwords, hashes, stamps, tokens or secrets (the writer refuses such field names). `audit.entries` is append-only (triggers reject UPDATE/DELETE/TRUNCATE).
 
 ## Production constraints (Windows/IIS)
 - **Two independent IIS sites on one server.** Hostnames are configurable, for example `https://dentallab.lan` and `https://api.dentallab.lan`. They must be subdomains of one private domain; IP-address access isn't supported.
@@ -181,6 +183,8 @@ npm run dev                         # https://localhost:5173 (needs the exported
 - Tests: the global MSW server (`src/test/server.ts`) rejects every request without a handler; add handlers with `server.use(...)`.
 - Every user-facing string goes in `src/i18n/sq.json` (typed keys). Errors are shown with `ErrorState`, chosen by the error `code`.
 - The menu lists only implemented areas; add a module's entry with its UI and its permission (`anyOf`).
+- Protected feature pages are route-level `React.lazy` chunks wrapped as `guarded(permission, <Page />)` in `routes.tsx` (permission check before the chunk loads).
+- Persistent files (logo, later documents and attachments) go under `{DataRoot}/files/<area>`, write-once (temp file + rename, never overwritten or deleted), with a server-generated name and SHA-256.
 - Session and permissions (T08): read them with `useAuth()` / `useCan()` (from `GET /api/auth/me`, memory only). Protect pages with `RequirePermission`, using exact catalog identifiers; never role names. Never store session data, tokens or permissions in browser storage.
 - Forms use React Hook Form + `FormField`; show API validation errors with `applyServerErrors` and Albanian messages, never the server's text.
 - Don't add dependencies without approval (state purpose and licence).
@@ -227,3 +231,21 @@ npm run dev                         # https://localhost:5173 (needs the exported
 - Avoid combining directory changes, variable assignments,
   builds, tests and output processing into a single command.
 - Never execute git push.
+- **Backend commands:** run restore, build and test as separate Bash tool calls with the absolute solution path. Never use `cd`, `&&`, pipes, output redirection, `grep`, `tail` or `head` with them:
+
+  ```
+  dotnet restore "D:/wamp/www/my-projects/dental-lab/backend/DentalLab.sln"
+  dotnet build "D:/wamp/www/my-projects/dental-lab/backend/DentalLab.sln" --no-restore -nologo
+  dotnet test "D:/wamp/www/my-projects/dental-lab/backend/DentalLab.sln" --no-build
+  ```
+- Run build and test commands directly, using project or solution paths relative to the repository root.
+
+Avoid cd, output redirection, grep, sort and head pipelines when executing dotnet or npm commands.
+
+Preserve the original command exit code.
+
+For example, use:
+
+`dotnet build backend/DentalLab.sln -v q -nologo`
+
+instead of changing directories and filtering build output through shell pipelines.

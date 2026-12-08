@@ -8,7 +8,9 @@ namespace DentalLab.Api.Identity;
 
 /// <summary>
 /// User (employee) management (T07, D003): requires <c>Users.Manage</c>. Responses never contain
-/// password hashes, security stamps or tokens.
+/// password hashes, security stamps or tokens. Create, update and password reset follow the
+/// permission-subset rule: 403 <c>permission_delegation_forbidden</c> when the user's current or
+/// requested role grants a permission the caller doesn't hold.
 /// </summary>
 [ApiController]
 [Route("api/users")]
@@ -34,7 +36,7 @@ public sealed class UsersController(UserAdministrationService users, ProblemDeta
     [HttpPost]
     public async Task<ActionResult<UserResponse>> Create(CreateUserRequest request, CancellationToken cancellationToken)
     {
-        var result = await users.CreateAsync(request, cancellationToken);
+        var result = await users.CreateAsync(CurrentUserAccess.RequiredUserId(HttpContext), request, cancellationToken);
         return result.Succeeded
             ? CreatedAtAction(nameof(Get), new { id = result.Value!.Id }, result.Value)
             : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
@@ -48,7 +50,7 @@ public sealed class UsersController(UserAdministrationService users, ProblemDeta
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<UserResponse>> Update(Guid id, UpdateUserRequest request, CancellationToken cancellationToken)
     {
-        var result = await users.UpdateAsync(id, request, cancellationToken);
+        var result = await users.UpdateAsync(CurrentUserAccess.RequiredUserId(HttpContext), id, request, cancellationToken);
         return result.Succeeded ? result.Value! : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
     }
 
@@ -56,7 +58,7 @@ public sealed class UsersController(UserAdministrationService users, ProblemDeta
     [HttpPost("{id:guid}/reset-password")]
     public async Task<IActionResult> ResetPassword(Guid id, ResetPasswordRequest request, CancellationToken cancellationToken)
     {
-        var result = await users.ResetPasswordAsync(id, request, cancellationToken);
+        var result = await users.ResetPasswordAsync(CurrentUserAccess.RequiredUserId(HttpContext), id, request, cancellationToken);
         return result.Succeeded ? NoContent() : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
     }
 }

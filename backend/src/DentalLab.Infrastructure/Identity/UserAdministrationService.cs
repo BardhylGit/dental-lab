@@ -1,5 +1,7 @@
+using DentalLab.Application.Audit;
 using DentalLab.Application.Common;
 using DentalLab.Application.Identity;
+using DentalLab.Infrastructure.Audit;
 using DentalLab.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +19,7 @@ namespace DentalLab.Infrastructure.Identity;
 /// user's existing sessions end at their next request (401). Changes that could leave no eligible
 /// administrator are rolled back (<see cref="AdministratorInvariant"/>).
 /// </remarks>
-public sealed class UserAdministrationService(DentalLabDbContext db, UserManager<ApplicationUser> userManager)
+public sealed class UserAdministrationService(DentalLabDbContext db, UserManager<ApplicationUser> userManager, AuditLog audit)
 {
     public async Task<PagedResult<UserSummaryResponse>> ListAsync(PageRequest paging, UserListFilter filter, CancellationToken cancellationToken)
     {
@@ -63,16 +65,27 @@ public sealed class UserAdministrationService(DentalLabDbContext db, UserManager
         return response is null ? AdministrationResult.NotFound<UserResponse>() : AdministrationResult.Ok<UserResponse>(response);
     }
 
-    public async Task<AdministrationResult<UserResponse>> CreateAsync(CreateUserRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Creates a user. 403 <c>permission_delegation_forbidden</c> when the role grants a permission
+    /// the caller (<paramref name="actorId"/>) doesn't hold.
+    /// </summary>
+    public async Task<AdministrationResult<UserResponse>> CreateAsync(Guid actorId, CreateUserRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         Guid id;
         await using (var transaction = await AdministratorInvariant.BeginAsync(db, cancellationToken))
         {
-            if (!await db.Roles.AnyAsync(role => role.Id == request.RoleId, cancellationToken))
+            var role = await db.Roles.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == request.RoleId, cancellationToken);
+            if (role is null)
             {
                 return AdministrationResult.Invalid<UserResponse>("roleId", "The role doesn't exist.");
+            }
+
+            var actor = await PermissionDelegation.ActorPermissionsAsync(db, actorId, cancellationToken);
+            if (!PermissionDelegation.Covers(actor, await PermissionDelegation.RolePermissionsAsync(db, role.Id, cancellationToken)))
+            {
+                return AdministrationResult.Forbidden<UserResponse>();
             }
 
             var user = new ApplicationUser
@@ -94,6 +107,15 @@ public sealed class UserAdministrationService(DentalLabDbContext db, UserManager
                 return Failure<UserResponse>(result, passwordField: "password");
             }
 
+            audit.Add(AuditActions.UserCreated, AuditEntityTypes.User, user.Id.ToString(), new Dictionary<string, object?>
+            {
+                ["userName"] = user.UserName,
+                ["role"] = RoleValue(role.Id, role.Name),
+                ["isActive"] = user.IsActive,
+                ["canLogin"] = user.CanLogin,
+            });
+            await db.SaveChangesAsync(cancellationToken);
+
             await transaction.CommitAsync(cancellationToken);
             id = user.Id;
         }
@@ -102,7 +124,12 @@ public sealed class UserAdministrationService(DentalLabDbContext db, UserManager
         return AdministrationResult.Ok<UserResponse>((await FindResponseAsync(id, cancellationToken))!);
     }
 
-    public async Task<AdministrationResult<UserResponse>> UpdateAsync(Guid id, UpdateUserRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Updates a user. 403 <c>permission_delegation_forbidden</c> unless the caller holds every
+    /// permission of both the user's current role and the requested role. This also covers
+    /// activation, deactivation and application-access changes, and applies to the caller's own account.
+    /// </summary>
+    public async Task<AdministrationResult<UserResponse>> UpdateAsync(Guid actorId, Guid id, UpdateUserRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -114,9 +141,45 @@ public sealed class UserAdministrationService(DentalLabDbContext db, UserManager
                 return AdministrationResult.NotFound<UserResponse>();
             }
 
-            if (!await db.Roles.AnyAsync(role => role.Id == request.RoleId, cancellationToken))
+            var newRole = await db.Roles.AsNoTracking().SingleOrDefaultAsync(role => role.Id == request.RoleId, cancellationToken);
+            if (newRole is null)
             {
                 return AdministrationResult.Invalid<UserResponse>("roleId", "The role doesn't exist.");
+            }
+
+            var actor = await PermissionDelegation.ActorPermissionsAsync(db, actorId, cancellationToken);
+            if (!PermissionDelegation.Covers(actor, await PermissionDelegation.RolePermissionsAsync(db, user.RoleId, cancellationToken))
+                || !PermissionDelegation.Covers(actor, await PermissionDelegation.RolePermissionsAsync(db, newRole.Id, cancellationToken)))
+            {
+                return AdministrationResult.Forbidden<UserResponse>();
+            }
+
+            var changes = new Dictionary<string, object?>();
+            if (user.RoleId != newRole.Id)
+            {
+                var oldRoleName = await db.Roles.Where(role => role.Id == user.RoleId).Select(role => role.Name).SingleAsync(cancellationToken);
+                changes["role"] = AuditLog.Change(RoleValue(user.RoleId, oldRoleName), RoleValue(newRole.Id, newRole.Name));
+            }
+
+            if (user.IsActive != request.IsActive)
+            {
+                changes["isActive"] = AuditLog.Change(user.IsActive, request.IsActive);
+            }
+
+            if (user.CanLogin != request.CanLogin)
+            {
+                changes["canLogin"] = AuditLog.Change(user.CanLogin, request.CanLogin);
+            }
+
+            // Personal fields are recorded as changed, without their values (D002 minimisation).
+            if (!string.Equals(user.FullName, request.FullName.Trim(), StringComparison.Ordinal))
+            {
+                changes["fullNameChanged"] = true;
+            }
+
+            if (!string.Equals(user.Email, Clean(request.Email), StringComparison.Ordinal))
+            {
+                changes["emailChanged"] = true;
             }
 
             // The client's version is the expected xmin. Identity's store re-attaches the user (Update),
@@ -134,6 +197,9 @@ public sealed class UserAdministrationService(DentalLabDbContext db, UserManager
             user.RoleId = request.RoleId;
             user.IsActive = request.IsActive;
             user.CanLogin = request.CanLogin;
+
+            // Added before Identity saves, so the entry is written by the same SaveChanges as the user row.
+            audit.Add(AuditActions.UserUpdated, AuditEntityTypes.User, user.Id.ToString(), changes);
 
             var result = endsSessions ? await userManager.UpdateSecurityStampAsync(user) : await userManager.UpdateAsync(user);
             if (!result.Succeeded)
@@ -158,14 +224,26 @@ public sealed class UserAdministrationService(DentalLabDbContext db, UserManager
     /// Sets a new password chosen by an administrator. The user must change it at the next sign-in,
     /// failed-login counters and lockout are cleared, and every existing session of the user ends.
     /// </summary>
-    public async Task<AdministrationResult<Done>> ResetPasswordAsync(Guid id, ResetPasswordRequest request, CancellationToken cancellationToken)
+    /// <remarks>
+    /// 403 <c>permission_delegation_forbidden</c> unless the caller holds every permission of the
+    /// user's role, so nobody can take over a more privileged account by resetting its password.
+    /// </remarks>
+    public async Task<AdministrationResult<Done>> ResetPasswordAsync(Guid actorId, Guid id, ResetPasswordRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        await using var transaction = await AdministratorInvariant.BeginAsync(db, cancellationToken);
 
         var user = await db.Users.SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         if (user is null)
         {
             return AdministrationResult.NotFound<Done>();
+        }
+
+        var actor = await PermissionDelegation.ActorPermissionsAsync(db, actorId, cancellationToken);
+        if (!PermissionDelegation.Covers(actor, await PermissionDelegation.RolePermissionsAsync(db, user.RoleId, cancellationToken)))
+        {
+            return AdministrationResult.Forbidden<Done>();
         }
 
         foreach (var validator in userManager.PasswordValidators)
@@ -182,10 +260,21 @@ public sealed class UserAdministrationService(DentalLabDbContext db, UserManager
         user.AccessFailedCount = 0;
         user.LockoutEnd = null;
 
-        // Saves the changes above together with the new security stamp.
+        // The entry records only that a reset happened; never the password or its hash.
+        audit.Add(AuditActions.UserPasswordReset, AuditEntityTypes.User, user.Id.ToString(), new Dictionary<string, object?> { ["mustChangeAtNextSignIn"] = true, ["sessionsEnded"] = true });
+
+        // Saves the changes above together with the new security stamp and the audit entry.
         var result = await userManager.UpdateSecurityStampAsync(user);
-        return result.Succeeded ? AdministrationResult.Ok<Done>(default) : Failure<Done>(result, passwordField: "newPassword");
+        if (!result.Succeeded)
+        {
+            return Failure<Done>(result, passwordField: "newPassword");
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return AdministrationResult.Ok<Done>(default);
     }
+
+    private static Dictionary<string, object?> RoleValue(Guid id, string name) => new() { ["id"] = id, ["name"] = name };
 
     private async Task<UserResponse?> FindResponseAsync(Guid id, CancellationToken cancellationToken) =>
         await db.Users

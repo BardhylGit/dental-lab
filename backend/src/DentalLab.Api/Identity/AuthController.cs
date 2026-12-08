@@ -1,5 +1,7 @@
 using DentalLab.Api.ErrorHandling;
+using DentalLab.Application.Audit;
 using DentalLab.Application.Identity;
+using DentalLab.Infrastructure.Audit;
 using DentalLab.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -17,12 +19,17 @@ namespace DentalLab.Api.Identity;
 /// </summary>
 [ApiController]
 [Route("api/auth")]
-public sealed class AuthController(
+public sealed partial class AuthController(
     SignInManager<ApplicationUser> signInManager,
     UserManager<ApplicationUser> userManager,
     IUserAccessReader accessReader,
+    AuditLog audit,
+    ILogger<AuthController> logger,
     ProblemDetailsFactory problemDetailsFactory) : ControllerBase
 {
+    [LoggerMessage(EventId = 1001, Level = LogLevel.Warning, Message = "The sign-out was completed but its audit entry could not be saved.")]
+    private static partial void LogLogoutAuditFailed(ILogger logger, Exception exception);
+
     /// <summary>
     /// Signs in with user name and password (browser-session cookie). Every failure, including an
     /// unknown user, an inactive or login-disabled user and a locked-out account, returns the same
@@ -35,14 +42,37 @@ public sealed class AuthController(
         ArgumentNullException.ThrowIfNull(request);
 
         var result = await signInManager.PasswordSignInAsync(request.UserName, request.Password, isPersistent: false, lockoutOnFailure: true);
+        var user = await userManager.FindByNameAsync(request.UserName);
         if (!result.Succeeded)
+        {
+            await AuditLoginFailureAsync(user, result);
+            return Problem(StatusCodes.Status401Unauthorized, ErrorCodes.InvalidCredentials);
+        }
+
+        var access = user is null ? null : await accessReader.FindAsync(user.Id, HttpContext.RequestAborted);
+        if (access is null)
         {
             return Problem(StatusCodes.Status401Unauthorized, ErrorCodes.InvalidCredentials);
         }
 
-        var user = await userManager.FindByNameAsync(request.UserName);
-        var access = user is null ? null : await accessReader.FindAsync(user.Id, HttpContext.RequestAborted);
-        return access is null ? Problem(StatusCodes.Status401Unauthorized, ErrorCodes.InvalidCredentials) : CurrentUserResponse.From(access);
+        audit.Add(AuditActions.LoginSucceeded, AuditEntityTypes.User, access.UserId.ToString(), actorUserId: access.UserId, actorUserName: access.UserName);
+        await audit.SaveAsync(HttpContext.RequestAborted);
+        return CurrentUserResponse.From(access);
+    }
+
+    /// <summary>
+    /// Records a failed sign-in (T09). For an existing account the entry names the account and the
+    /// reason; for an unknown user name nothing identifying is stored, because the typed text may be
+    /// a mistyped password. The response stays the generic 401 either way.
+    /// </summary>
+    private async Task AuditLoginFailureAsync(ApplicationUser? user, Microsoft.AspNetCore.Identity.SignInResult result)
+    {
+        var reason = user is null ? "unknown_user"
+            : result.IsLockedOut ? "locked_out"
+            : result.IsNotAllowed ? "not_allowed"
+            : "invalid_credentials";
+        audit.Add(AuditActions.LoginFailed, AuditEntityTypes.User, user?.Id.ToString(), new Dictionary<string, object?> { ["reason"] = reason });
+        await audit.SaveAsync(HttpContext.RequestAborted);
     }
 
     /// <summary>Ends the session. Idempotent: also succeeds when not signed in.</summary>
@@ -50,7 +80,22 @@ public sealed class AuthController(
     [AllowAnonymous]
     public async Task<IActionResult> Logout()
     {
+        // Ending the session never depends on the audit write: sign out first, then record it.
+        var access = CurrentUserAccess.Get(HttpContext);
         await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+        if (access is not null)
+        {
+            try
+            {
+                audit.Add(AuditActions.Logout, AuditEntityTypes.User, access.UserId.ToString());
+                await audit.SaveAsync(HttpContext.RequestAborted);
+            }
+            catch (Exception exception) when (exception is Microsoft.EntityFrameworkCore.DbUpdateException or System.Data.Common.DbException or InvalidOperationException)
+            {
+                LogLogoutAuditFailed(logger, exception);
+            }
+        }
+
         return NoContent();
     }
 
@@ -84,9 +129,18 @@ public sealed class AuthController(
             return Problem(StatusCodes.Status401Unauthorized, ErrorCodes.Unauthorized);
         }
 
+        // The flag and the audit entry (which records only that the password changed, never a
+        // password or hash) are saved by the same SaveChanges as the new password hash.
+        var mustChangePassword = user.MustChangePassword;
+        user.MustChangePassword = false;
+        var entry = audit.Add(AuditActions.PasswordChanged, AuditEntityTypes.User, user.Id.ToString());
+
         var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
+            user.MustChangePassword = mustChangePassword;
+            audit.Discard(entry);
+
             var errors = new ModelStateDictionary();
             foreach (var error in result.Errors)
             {
@@ -96,12 +150,6 @@ public sealed class AuthController(
 
             var problem = problemDetailsFactory.CreateValidationProblemDetails(HttpContext, errors, StatusCodes.Status400BadRequest);
             return new ObjectResult(problem) { StatusCode = StatusCodes.Status400BadRequest };
-        }
-
-        if (user.MustChangePassword)
-        {
-            user.MustChangePassword = false;
-            await userManager.UpdateAsync(user);
         }
 
         await signInManager.RefreshSignInAsync(user);

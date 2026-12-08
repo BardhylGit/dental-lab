@@ -9,6 +9,8 @@ namespace DentalLab.Api.Identity;
 /// Role management (T07, D026). Requires <c>Roles.Manage</c>; listing roles is also allowed with
 /// <c>Users.Manage</c>, because assigning a role to a user needs the list. Each action declares its
 /// permission (a class-level policy would be combined with the action's, not replaced).
+/// Changes follow the permission-subset rule: 403 <c>permission_delegation_forbidden</c> when the
+/// role's current or requested permissions include one the caller doesn't hold.
 /// </summary>
 [ApiController]
 [Route("api/roles")]
@@ -32,7 +34,7 @@ public sealed class RolesController(RoleAdministrationService roles, ProblemDeta
     [RequirePermission(Permissions.RolesManage)]
     public async Task<ActionResult<RoleResponse>> Create(CreateRoleRequest request, CancellationToken cancellationToken)
     {
-        var result = await roles.CreateAsync(request, cancellationToken);
+        var result = await roles.CreateAsync(CurrentUserAccess.RequiredUserId(HttpContext), request, cancellationToken);
         return result.Succeeded
             ? CreatedAtAction(nameof(Get), new { id = result.Value!.Id }, result.Value)
             : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
@@ -46,7 +48,7 @@ public sealed class RolesController(RoleAdministrationService roles, ProblemDeta
     [RequirePermission(Permissions.RolesManage)]
     public async Task<ActionResult<RoleResponse>> Update(Guid id, UpdateRoleRequest request, CancellationToken cancellationToken)
     {
-        var result = await roles.UpdateAsync(id, request, cancellationToken);
+        var result = await roles.UpdateAsync(CurrentUserAccess.RequiredUserId(HttpContext), id, request, cancellationToken);
         return result.Succeeded ? result.Value! : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
     }
 
@@ -55,7 +57,7 @@ public sealed class RolesController(RoleAdministrationService roles, ProblemDeta
     [RequirePermission(Permissions.RolesManage)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var result = await roles.DeleteAsync(id, cancellationToken);
+        var result = await roles.DeleteAsync(CurrentUserAccess.RequiredUserId(HttpContext), id, cancellationToken);
         return result.Succeeded ? NoContent() : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
     }
 }

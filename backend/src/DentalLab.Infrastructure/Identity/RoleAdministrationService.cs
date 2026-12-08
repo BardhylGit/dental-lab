@@ -1,4 +1,6 @@
+using DentalLab.Application.Audit;
 using DentalLab.Application.Identity;
+using DentalLab.Infrastructure.Audit;
 using DentalLab.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -11,7 +13,11 @@ namespace DentalLab.Infrastructure.Identity;
 /// administrator are rejected (<see cref="AdministratorInvariant"/>). Permission changes apply on the
 /// users' next request, because permissions are read from the database on every request.
 /// </summary>
-public sealed class RoleAdministrationService(DentalLabDbContext db)
+/// <remarks>
+/// Every change follows the permission-subset rule (<see cref="PermissionDelegation"/>) and is
+/// audited in the same transaction (<see cref="AuditLog"/>).
+/// </remarks>
+public sealed class RoleAdministrationService(DentalLabDbContext db, AuditLog audit)
 {
     public async Task<IReadOnlyList<RoleSummaryResponse>> ListAsync(CancellationToken cancellationToken)
     {
@@ -33,39 +39,75 @@ public sealed class RoleAdministrationService(DentalLabDbContext db)
         return response is null ? AdministrationResult.NotFound<RoleResponse>() : AdministrationResult.Ok<RoleResponse>(response);
     }
 
-    public async Task<AdministrationResult<RoleResponse>> CreateAsync(CreateRoleRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Creates a role. 403 <c>permission_delegation_forbidden</c> when it would grant a permission the
+    /// caller (<paramref name="actorId"/>) doesn't hold.
+    /// </summary>
+    public async Task<AdministrationResult<RoleResponse>> CreateAsync(Guid actorId, CreateRoleRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var name = request.Name.Trim();
-        var normalizedName = Role.Normalize(name);
-        if (await db.Roles.AnyAsync(role => role.NormalizedName == normalizedName, cancellationToken))
+        var requested = request.Permissions ?? [];
+        Guid id;
+        await using (var transaction = await AdministratorInvariant.BeginAsync(db, cancellationToken))
         {
-            return AdministrationResult.Conflict<RoleResponse>(AdministrationErrorCodes.RoleNameTaken);
+            var actor = await PermissionDelegation.ActorPermissionsAsync(db, actorId, cancellationToken);
+            if (!PermissionDelegation.Covers(actor, requested))
+            {
+                return AdministrationResult.Forbidden<RoleResponse>();
+            }
+
+            var name = request.Name.Trim();
+            var normalizedName = Role.Normalize(name);
+            if (await db.Roles.AnyAsync(role => role.NormalizedName == normalizedName, cancellationToken))
+            {
+                return AdministrationResult.Conflict<RoleResponse>(AdministrationErrorCodes.RoleNameTaken);
+            }
+
+            var role = new Role { Id = Guid.NewGuid(), Name = name, NormalizedName = normalizedName, Description = Clean(request.Description) };
+            role.Permissions.AddRange(requested.Select(permission => new RolePermission { RoleId = role.Id, Permission = permission }));
+            db.Roles.Add(role);
+            audit.Add(AuditActions.RoleCreated, AuditEntityTypes.Role, role.Id.ToString(), new Dictionary<string, object?>
+            {
+                ["name"] = role.Name,
+                ["permissions"] = Ordered(requested),
+            });
+
+            if (!await TrySaveAsync(cancellationToken))
+            {
+                return AdministrationResult.Conflict<RoleResponse>(AdministrationErrorCodes.RoleNameTaken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            id = role.Id;
         }
 
-        var role = new Role { Id = Guid.NewGuid(), Name = name, NormalizedName = normalizedName, Description = Clean(request.Description) };
-        role.Permissions.AddRange((request.Permissions ?? []).Select(permission => new RolePermission { RoleId = role.Id, Permission = permission }));
-        db.Roles.Add(role);
-
-        if (!await TrySaveAsync(cancellationToken))
-        {
-            return AdministrationResult.Conflict<RoleResponse>(AdministrationErrorCodes.RoleNameTaken);
-        }
-
-        return AdministrationResult.Ok<RoleResponse>((await FindResponseAsync(role.Id, cancellationToken))!);
+        db.ChangeTracker.Clear();
+        return AdministrationResult.Ok<RoleResponse>((await FindResponseAsync(id, cancellationToken))!);
     }
 
-    public async Task<AdministrationResult<RoleResponse>> UpdateAsync(Guid id, UpdateRoleRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Replaces name, description and permissions. 403 <c>permission_delegation_forbidden</c> unless
+    /// the caller holds every permission of the role, both before and after the change.
+    /// </summary>
+    public async Task<AdministrationResult<RoleResponse>> UpdateAsync(Guid actorId, Guid id, UpdateRoleRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        var requested = request.Permissions ?? [];
         await using (var transaction = await AdministratorInvariant.BeginAsync(db, cancellationToken))
         {
             var role = await db.Roles.Include(candidate => candidate.Permissions).SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
             if (role is null)
             {
                 return AdministrationResult.NotFound<RoleResponse>();
+            }
+
+            var before = role.Permissions.Select(permission => permission.Permission).ToList();
+            var actor = await PermissionDelegation.ActorPermissionsAsync(db, actorId, cancellationToken);
+            if (!PermissionDelegation.Covers(actor, before) || !PermissionDelegation.Covers(actor, requested))
+            {
+                return AdministrationResult.Forbidden<RoleResponse>();
             }
 
             var name = request.Name.Trim();
@@ -75,10 +117,31 @@ public sealed class RoleAdministrationService(DentalLabDbContext db)
                 return AdministrationResult.Conflict<RoleResponse>(AdministrationErrorCodes.RoleNameTaken);
             }
 
+            var changes = new Dictionary<string, object?>();
+            if (!string.Equals(role.Name, name, StringComparison.Ordinal))
+            {
+                changes["name"] = AuditLog.Change(role.Name, name);
+            }
+
+            var description = Clean(request.Description);
+            if (!string.Equals(role.Description, description, StringComparison.Ordinal))
+            {
+                changes["description"] = AuditLog.Change(role.Description, description);
+            }
+
+            var added = Ordered(requested.Except(before, StringComparer.Ordinal));
+            var removed = Ordered(before.Except(requested, StringComparer.Ordinal));
+            if (added.Count > 0 || removed.Count > 0)
+            {
+                changes["permissionsAdded"] = added;
+                changes["permissionsRemoved"] = removed;
+            }
+
             role.Name = name;
             role.NormalizedName = normalizedName;
-            role.Description = Clean(request.Description);
-            ReplacePermissions(role, request.Permissions ?? []);
+            role.Description = description;
+            ReplacePermissions(role, requested);
+            audit.Add(AuditActions.RoleUpdated, AuditEntityTypes.Role, role.Id.ToString(), changes);
 
             // The role row is always written, with the client's version as the expected xmin: a stale
             // version is a 409 even when only the permission set changed.
@@ -108,14 +171,21 @@ public sealed class RoleAdministrationService(DentalLabDbContext db)
     /// Deletes a role that has no users. Users always have exactly one role, so a role in use must
     /// first be replaced on its users (409 <c>role_in_use</c>).
     /// </summary>
-    public async Task<AdministrationResult<Done>> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<AdministrationResult<Done>> DeleteAsync(Guid actorId, Guid id, CancellationToken cancellationToken)
     {
         await using var transaction = await AdministratorInvariant.BeginAsync(db, cancellationToken);
 
-        var role = await db.Roles.SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+        var role = await db.Roles.Include(candidate => candidate.Permissions).SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         if (role is null)
         {
             return AdministrationResult.NotFound<Done>();
+        }
+
+        var permissions = role.Permissions.Select(permission => permission.Permission).ToList();
+        var actor = await PermissionDelegation.ActorPermissionsAsync(db, actorId, cancellationToken);
+        if (!PermissionDelegation.Covers(actor, permissions))
+        {
+            return AdministrationResult.Forbidden<Done>();
         }
 
         if (await db.Users.AnyAsync(user => user.RoleId == id, cancellationToken))
@@ -124,6 +194,11 @@ public sealed class RoleAdministrationService(DentalLabDbContext db)
         }
 
         db.Roles.Remove(role);
+        audit.Add(AuditActions.RoleDeleted, AuditEntityTypes.Role, role.Id.ToString(), new Dictionary<string, object?>
+        {
+            ["name"] = role.Name,
+            ["permissions"] = Ordered(permissions),
+        });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return AdministrationResult.Ok<Done>(default);
@@ -177,4 +252,11 @@ public sealed class RoleAdministrationService(DentalLabDbContext db)
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Permissions in catalog order (for stable audit values).</summary>
+    private static List<string> Ordered(IEnumerable<string> permissions)
+    {
+        var set = permissions.ToHashSet(StringComparer.Ordinal);
+        return [.. Permissions.All.Where(set.Contains)];
+    }
 }

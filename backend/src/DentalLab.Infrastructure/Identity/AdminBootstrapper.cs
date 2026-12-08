@@ -1,4 +1,6 @@
+using DentalLab.Application.Audit;
 using DentalLab.Application.Identity;
+using DentalLab.Infrastructure.Audit;
 using DentalLab.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +20,7 @@ namespace DentalLab.Infrastructure.Identity;
 /// identity-administration lock (<see cref="AdministratorInvariant"/>) also makes two concurrent runs
 /// create at most one administrator.
 /// </remarks>
-public sealed class AdminBootstrapper(DentalLabDbContext db, UserManager<ApplicationUser> userManager)
+public sealed class AdminBootstrapper(DentalLabDbContext db, UserManager<ApplicationUser> userManager, AuditLog audit)
 {
     /// <summary>The bootstrap role's display name. Only a label: authorization uses the role's permissions.</summary>
     public const string AdministratorRoleName = "Administrator";
@@ -55,6 +57,17 @@ public sealed class AdminBootstrapper(DentalLabDbContext db, UserManager<Applica
             await transaction.RollbackAsync(cancellationToken);
             return AdminBootstrapResult.Failed(result.Errors.Select(error => error.Description).ToArray());
         }
+
+        // No actor: the command runs outside any user session (T09).
+        audit.Add(AuditActions.UserCreated, AuditEntityTypes.User, admin.Id.ToString(), new Dictionary<string, object?>
+        {
+            ["userName"] = admin.UserName,
+            ["role"] = new Dictionary<string, object?> { ["id"] = role.Id, ["name"] = role.Name },
+            ["isActive"] = true,
+            ["canLogin"] = true,
+            ["source"] = "bootstrap-admin",
+        });
+        await db.SaveChangesAsync(cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         return AdminBootstrapResult.Created(admin.Id);

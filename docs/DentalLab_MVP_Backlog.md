@@ -406,7 +406,11 @@ erDiagram
 
 **Varësitë:** T05,T07
 
-**Statusi:** Implementuar (2026-12-07), në pritje të miratimit. Frontend: lint, typecheck, 161/161 teste, build dhe verify:dist kaluan. Backend-i nuk u ndryshua. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentication and administration parameters (T08)".
+**Statusi:** Miratuar (2026-12-08) me dy përmirësime të detyrueshme, të implementuara më 2026-12-08:
+- **Rregulli i nënbashkësisë së lejeve (rregullim sigurie):** `Users.Manage` vetëm nuk cakton më role më të fuqishme, nuk krijon përdorues të privilegjuar dhe nuk rivendos fjalëkalimin e administratorit; `Roles.Manage` vetëm nuk i shton më vetes leje. 403 `permission_delegation_forbidden`; kontrolli bëhet nën të njëjtin advisory lock (`PermissionDelegationTests`, `LastAdministratorTests`). Parametrat: seksioni "Permission-subset rule".
+- **Code splitting:** faqet e administrimit ngarkohen me `React.lazy` pas kontrollit të lejes; bundle-i kryesor 1 138,59 kB (365,38 kB gzip), më parë 1,44 MB.
+
+Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentication and administration parameters (T08)".
 
 ### Objektivi dhe implementimi
 
@@ -438,6 +442,8 @@ erDiagram
 
 **Varësitë:** T07
 
+**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Migrimi: `20261208071246_AddSettingsAndAudit`. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Laboratory settings and audit parameters (T09)".
+
 ### Objektivi dhe implementimi
 
 - **LaboratorySettings singleton:**
@@ -451,19 +457,19 @@ erDiagram
 
 ### Acceptance criteria dhe testet
 
-- [ ] Konfigurimi dhe logo ruhen lokalisht.
+- [x] Konfigurimi dhe logo ruhen lokalisht: rreshti i vetëm `settings.laboratory_settings` (me `xmin`); logoja PNG/JPEG ≤ 1 MiB ruhet write-once nën `{DataRoot}\files\settings` me SHA-256 (`SettingsTests`).
 
-- [ ] Audit nuk përmban password.
+- [x] Audit nuk përmban password: as fjalëkalime, hash, security stamp, token apo emra të shtypur gabim në login (`AuditTrailTests`, përfshirë kontrollin e gjithë tabelës).
 
-- [ ] Regjistrimet e audit nuk mund të ndryshohen ose fshihen nga aplikacioni; mbrojtja e zgjedhur në DB testohet.
+- [x] Regjistrimet e audit nuk mund të ndryshohen ose fshihen nga aplikacioni; mbrojtja e zgjedhur në DB testohet: trigger që refuzon `UPDATE`, `DELETE` dhe `TRUNCATE` (`AuditTrailTests.TheDatabaseRejectsChangingOrDeletingAuditRows`); asnjë endpoint shkrimi. Pronari i DB-së mund ta heqë trigger-in (kufizim i pranuar, D029).
 
-- [ ] Akses i kufizuar.
+- [x] Akses i kufizuar: `Settings.Manage` për konfigurimet dhe logon, `Audit.View` për auditin; 401/403 testohen në backend dhe në UI.
 
-- [ ] Test i ndryshimeve.
+- [x] Test i ndryshimeve: auditi regjistrohet në të njëjtin transaksion me ndryshimin; ndryshimet e refuzuara (403, 409, validim) nuk lënë regjistrim; versioni i vjetër jep 409.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-08): backend build 0 warnings/0 errors, 341/341 teste (Application 25, Domain 9, Architecture 31, Integration 276), 0 skipped; frontend lint, typecheck, 179/179 teste, build dhe verify:dist kaluan.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

@@ -130,6 +130,35 @@ describe('role editor', () => {
     expect(screen.getByLabelText('Ndrysho porositë')).toBeChecked();
   });
 
+  it('offers only the permissions the signed-in user holds', async () => {
+    server.use(catalogHandler);
+    renderRoutes('/roles/new', { user: administrator({ permissions: ['Roles.Manage', 'Orders.View', 'Orders.Create'] }) });
+
+    expect(await screen.findByLabelText('Krijo porosi')).toBeEnabled();
+    expect(screen.getByLabelText('Shiko porositë')).toBeEnabled();
+    expect(screen.getByLabelText('Shiko klientët')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Ruaj' })).toBeEnabled();
+  });
+
+  it('makes a role with permissions beyond the user’s own read-only', async () => {
+    server.use(catalogHandler, http.get(api('/api/roles/role-tech'), () => HttpResponse.json(technician)));
+    renderRoutes('/roles/role-tech', { user: administrator({ permissions: ['Roles.Manage', 'Orders.View'] }) });
+
+    expect(await screen.findByText('Ky rol ka leje që ju nuk i keni, prandaj nuk mund ta ndryshoni ose fshini.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Shiko porositë')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Ruaj' })).toBeDisabled();
+  });
+
+  it('explains permission_delegation_forbidden from the API', async () => {
+    server.use(catalogHandler, http.post(api('/api/roles'), () => problem(403, 'permission_delegation_forbidden')));
+    renderRoutes('/roles/new', { user: administrator() });
+
+    await userEvent.type(await screen.findByLabelText('Emri'), 'Recepsion');
+    await userEvent.click(screen.getByRole('button', { name: 'Ruaj' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('përfshin leje që ju vetë nuk i keni');
+  });
+
   it('explains the last-administrator rule', async () => {
     server.use(
       catalogHandler,

@@ -76,6 +76,9 @@ erDiagram
   - Deny by default through an MVC convention (a deny-all policy on undeclared actions) and an architecture test. No fallback policy, so unknown routes remain 404.
   - `MustChangePassword` blocks every protected endpoint with 403 `password_change_required`, except `me` and `change-password`; `logout` and the antiforgery token endpoint are anonymous.
   - The last-administrator rule ("active" includes `CanLogin`) is enforced in the changing transaction under one PostgreSQL advisory lock, followed by a count of eligible administrators; violations roll back with 409 `last_administrator`.
+- **Permission-subset rule (T08 security fix, 2026-12-08):** nobody can delegate a permission they don't hold or act on a more privileged role or account.
+  - Every permission of the role involved must be among the caller's own current permissions: the role being created, changed or deleted (before and after), and a user's current and requested role for create, update (including activation, deactivation and `CanLogin`) and admin password reset. This applies to the caller's own role and account too.
+  - Violations return 403 `permission_delegation_forbidden`. The check runs under the same advisory lock as the last-administrator rule, so there is no time-of-check/time-of-use gap. A caller with the whole catalog passes every check. Parameters: decision log, "Permission-subset rule".
 - **Data shaping:** prices, costs, totals and balances are omitted from responses when the caller lacks `Prices.View`, `Materials.ViewCost` or the relevant financial permission. Creating or issuing a financial document also requires `Prices.View`.
 - **IDOR protection:** every resource access checks the permission and that the resource exists. There is a single laboratory, so no tenant checks are needed.
 
@@ -112,12 +115,17 @@ erDiagram
 - The superuser is used only once, for `backend/database/init-database.sql`.
 - **Accepted trade-off:** the API's database user can change the schema and any data in its own database.
   - Mitigations: localhost-only access, a non-superuser user with no rights outside its database, secrets protected by NTFS, encrypted backups.
-  - Audit rows are protected at application level (no edit or delete endpoints). Database-level protection for audit tables is decided in T09.
+  - Audit rows are protected at application level (no edit or delete endpoints) and, since T09, by triggers that reject `UPDATE`, `DELETE` and `TRUNCATE` on `audit.entries`. The owner could still drop the triggers; this guards against application bugs and accidental statements, not against the database owner.
 
 ### Audit
 - Critical changes are recorded with actor, UTC time, entity, action and only the necessary values: roles and permissions, prices, document issue and cancellation, order reopening, payments and reversals, stock movements, and settings.
 - Passwords, secrets and tokens are never recorded.
-- The application exposes no edit or delete for audit. Database-level protection against changing audit rows (for example a trigger rejecting `UPDATE`/`DELETE`) is decided in T09, because the single database user owns the audit tables.
+- The application exposes no edit or delete for audit.
+- **Implemented in T09** (parameters: decision log, "Laboratory settings and audit parameters (T09)"):
+  - One append-only table `audit.entries` (actor id and user name, UTC time, action, entity type and id, correlation id, minimal `changes` as jsonb). Entries are written through the shared DbContext in the same transaction as the change, so they commit or roll back together. No event bus or event sourcing.
+  - Covered so far: sign-in success and failure, sign-out, own password change, user create/update (role, activation, `CanLogin`), admin password reset, role create/update/delete (permission changes), settings and logo changes. Later tasks add prices, documents, payments and stock (T32 completes the list).
+  - Database protection: triggers reject `UPDATE`, `DELETE` and `TRUNCATE`. Not tamper-proof against the database owner (D029).
+  - Read with `Audit.View` through `GET /api/audit` (filtered, paged).
 
 ### Logging
 - Serilog logs structured events with a correlation ID. Redaction covers passwords, cookies, antiforgery tokens, connection strings and patient references.

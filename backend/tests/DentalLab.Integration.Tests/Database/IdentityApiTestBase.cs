@@ -28,6 +28,9 @@ public abstract class IdentityApiTestBase : IAsyncLifetime, IDisposable
 
     protected TestApiFactory Factory => _factory ?? throw new InvalidOperationException("Not initialized.");
 
+    /// <summary>The API's data root for this test (files are written under it).</summary>
+    protected string DataRoot => _dataRoot;
+
     public async Task InitializeAsync()
     {
         _database = await _server.CreateDatabaseAsync();

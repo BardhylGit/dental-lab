@@ -19,7 +19,12 @@ internal static class AdministrationResults
             return new ObjectResult(validation) { StatusCode = StatusCodes.Status400BadRequest };
         }
 
-        var status = error.Kind == AdministrationFailure.NotFound ? StatusCodes.Status404NotFound : StatusCodes.Status409Conflict;
+        var status = error.Kind switch
+        {
+            AdministrationFailure.NotFound => StatusCodes.Status404NotFound,
+            AdministrationFailure.Forbidden => StatusCodes.Status403Forbidden,
+            _ => StatusCodes.Status409Conflict,
+        };
         var problem = factory.CreateProblemDetails(context, status);
         problem.Extensions["code"] = error.Code;
         return new ObjectResult(problem) { StatusCode = status };

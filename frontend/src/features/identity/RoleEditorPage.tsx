@@ -8,6 +8,7 @@ import { FormField } from '../../shared/forms/FormField';
 import { applyServerErrors } from '../../shared/forms/serverErrors';
 import { describeError } from '../../shared/ui/errorMessages';
 import { ErrorState, LoadingState } from '../../shared/ui/States';
+import { useAuth } from '../auth/AuthProvider';
 import { isPermission, permissionCatalog, type Permission, type PermissionGroup, groupOf } from '../auth/permissions';
 import { usePermissionCatalogQuery, useRoleQuery, useSaveRoleMutation, type CatalogPermission } from './identityApi';
 
@@ -48,6 +49,10 @@ export function RoleEditorPage() {
   const [formError, setFormError] = useState<unknown>(undefined);
   const { control, handleSubmit, reset, setError } = useForm<RoleForm>({ defaultValues: { name: '', description: '', permissions: [] } });
   const groups = useMemo(() => groupCatalog(catalog.data ?? []), [catalog.data]);
+  // Mirrors the backend's permission-subset rule (the API stays authoritative): only permissions the
+  // signed-in user holds can be granted, and a role holding more than that can't be edited.
+  const { permissions: own } = useAuth();
+  const beyondOwn = role.data?.permissions.some((permission) => !own.has(permission)) ?? false;
 
   useEffect(() => {
     if (role.data !== undefined) {
@@ -124,6 +129,7 @@ export function RoleEditorPage() {
       <Typography.Title level={2} style={{ marginTop: 0 }}>
         {t(editing ? 'identity.roles.editTitle' : 'identity.roles.createTitle')}
       </Typography.Title>
+      {beyondOwn && <Alert style={{ marginBottom: 16 }} type="info" showIcon title={t('identity.roles.beyondOwn')} />}
       {formError !== undefined && (
         <Alert
           style={{ marginBottom: 16 }}
@@ -177,7 +183,7 @@ export function RoleEditorPage() {
                           </legend>
                           <Space direction="vertical" size={4}>
                             {permissions.map((permission) => (
-                              <Checkbox key={permission} value={permission}>
+                              <Checkbox key={permission} value={permission} disabled={beyondOwn || !own.has(permission)}>
                                 {t(`permissions.${permission}`)}
                               </Checkbox>
                             ))}
@@ -191,7 +197,7 @@ export function RoleEditorPage() {
             )}
           />
           <Space wrap>
-            <Button type="primary" htmlType="submit" loading={save.isPending}>
+            <Button type="primary" htmlType="submit" loading={save.isPending} disabled={beyondOwn}>
               {t('common.save')}
             </Button>
             <Link to="/roles">

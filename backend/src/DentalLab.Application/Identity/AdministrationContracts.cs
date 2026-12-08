@@ -165,6 +165,9 @@ public enum AdministrationFailure
     NotFound,
     Conflict,
     Invalid,
+
+    /// <summary>The caller has the endpoint permission but may not make this particular change (403).</summary>
+    Forbidden,
 }
 
 /// <summary>A failed administration operation, with a stable error code (see <see cref="AdministrationErrorCodes"/>).</summary>
@@ -185,6 +188,13 @@ public static class AdministrationErrorCodes
 
     public const string RoleNameTaken = "role_name_taken";
     public const string UserNameTaken = "user_name_taken";
+
+    /// <summary>
+    /// 403: the change involves permissions the caller doesn't hold (permission-subset rule, T08
+    /// security fix): a role or user may only be created, changed, deleted or reset by someone whose
+    /// own permissions include all of the role's permissions.
+    /// </summary>
+    public const string PermissionDelegationForbidden = "permission_delegation_forbidden";
 }
 
 /// <summary>The outcome of an administration operation: a value or an <see cref="AdministrationError"/>.</summary>
@@ -213,6 +223,9 @@ public static class AdministrationResult
     public static AdministrationResult<T> NotFound<T>() => Fail<T>(new AdministrationError(AdministrationFailure.NotFound, AdministrationErrorCodes.NotFound));
 
     public static AdministrationResult<T> Conflict<T>(string code) => Fail<T>(new AdministrationError(AdministrationFailure.Conflict, code));
+
+    public static AdministrationResult<T> Forbidden<T>() =>
+        Fail<T>(new AdministrationError(AdministrationFailure.Forbidden, AdministrationErrorCodes.PermissionDelegationForbidden));
 
     public static AdministrationResult<T> Invalid<T>(string field, string message) =>
         Fail<T>(new AdministrationError(AdministrationFailure.Invalid, AdministrationErrorCodes.ValidationFailed, field, message));

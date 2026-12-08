@@ -212,5 +212,12 @@ public static class CurrentUserAccess
         return context.Items.TryGetValue(Key, out var value) ? value as UserAccess : null;
     }
 
+    /// <summary>
+    /// The signed-in user's id, for actions behind a permission policy (the policy guarantees a
+    /// loaded <see cref="UserAccess"/>).
+    /// </summary>
+    public static Guid RequiredUserId(HttpContext context) =>
+        Get(context)?.UserId ?? throw new InvalidOperationException("No signed-in user on an endpoint that requires one.");
+
     internal static void Set(HttpContext context, UserAccess access) => context.Items[Key] = access;
 }
