@@ -5,8 +5,9 @@ import '../i18n';
 import { server } from './server';
 
 // Administration pages are code-split (React.lazy): the first render of a page in a test file
-// also transforms and loads its chunk, which can take longer than the default 1 s.
-configure({ asyncUtilTimeout: 4000 });
+// also transforms and loads its chunk, which can take longer than the default 1 s (several seconds
+// when many test files run in parallel).
+configure({ asyncUtilTimeout: 10_000 });
 
 // Network isolation for every test: unhandled requests are rejected, never sent.
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));

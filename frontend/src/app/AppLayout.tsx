@@ -1,4 +1,5 @@
 import {
+  AppstoreOutlined,
   AuditOutlined,
   ContactsOutlined,
   HomeOutlined,
@@ -46,6 +47,7 @@ export function AppLayout() {
   const allItems: readonly NavigationItem[] = [
     { path: '/', label: t('nav.home'), icon: <HomeOutlined /> },
     { path: '/customers', label: t('nav.customers'), icon: <ContactsOutlined />, anyOf: ['Customers.View'] },
+    { path: '/products', label: t('nav.catalog'), icon: <AppstoreOutlined />, anyOf: ['Products.View'] },
     { path: '/users', label: t('nav.users'), icon: <TeamOutlined />, anyOf: ['Users.Manage'] },
     { path: '/roles', label: t('nav.roles'), icon: <SafetyOutlined />, anyOf: ['Roles.Manage'] },
     { path: '/settings', label: t('nav.settings'), icon: <SettingOutlined />, anyOf: ['Settings.Manage'] },

@@ -18,6 +18,7 @@ import {
   type Currency,
   type CustomerDetails,
 } from './customersApi';
+import { CustomerPricesSection } from './CustomerPricesSection';
 import { DentistsSection } from './DentistsSection';
 
 interface CustomerForm {
@@ -48,8 +49,8 @@ const optional = (value: string) => (value.trim().length > 0 ? value.trim() : nu
 
 /**
  * `/customers/new` (Customers.Manage) creates a customer; `/customers/:customerId` (Customers.View)
- * shows one with its dentist contacts. Without Customers.Manage everything is read-only and no
- * change action is offered (the API refuses them anyway).
+ * shows one with its dentist contacts and, with Prices.View, its own product prices (T14). Without
+ * Customers.Manage everything is read-only and no change action is offered (the API refuses them anyway).
  */
 export function CustomerEditorPage() {
   const { customerId } = useParams();
@@ -73,6 +74,7 @@ export function CustomerEditorPage() {
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <CustomerFormCard customer={customer.data} onReload={() => void customer.refetch()} />
       <DentistsSection customerId={customer.data.id} />
+      <CustomerPricesSection customerId={customer.data.id} />
       <FinancialPlaceholder />
     </Space>
   );

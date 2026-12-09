@@ -551,7 +551,7 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 - [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-08): backend build 0 warnings/0 errors; 434/436 teste kaluan (Domain 33, Application 57, Integration 315, Architecture 29/31), 0 skipped. Dy dështimet (`LocalSettingsPolicyTests` për `appsettings.Local.example.json`) vinin nga ndryshimi i `DentalLab.Api.csproj` në commit `c15dcbf`; u korrigjuan me T13 (shih raportin e T13). Frontend-i nuk u ndryshua.
 
-- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip të auditimit për `product_category.*`/`product.*` mbeten për T14.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip të auditimit për `product_category.*`/`product.*` u shtuan me T14.
 
 ------------------------------------------------------------------------
 
@@ -559,7 +559,7 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 
 **Varësitë:** T10,T12
 
-**Statusi:** Implementuar (2026-12-08), në pritje të miratimit. Migrimi: `20261208173208_AddCustomerPrices`. Parametrat: `docs/decisions/T01-business-rules.md`, seksionet "Customer-specific prices and price resolution (T13)" dhe "Requirements for the document tasks (from T13)". Pa ndryshime në frontend.
+**Statusi:** Miratuar (2026-12-08). Migrimi: `20261208173208_AddCustomerPrices`. Parametrat: `docs/decisions/T01-business-rules.md`, seksionet "Customer-specific prices and price resolution (T13)" dhe "Requirements for the document tasks (from T13)". Pa ndryshime në frontend.
 
 ### Objektivi dhe implementimi
 
@@ -575,7 +575,7 @@ Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Frontend authentic
 - [x] Teste për fallback, monedhë të munguar, zero të qëllimshme, override të paautorizuar: `PriceResolver` (çmim individual → standard në të njëjtën monedhë → `price_missing`, kurrë zero, kurrë monedha tjetër ose monedha e paracaktuar e klientit); override manual pa `Prices.Override` → 403 `price_override_forbidden` (`CustomerPricingTests`, `PricingTests`).
 - [x] Ndryshimi i çmimit nuk prek snapshot: `PriceSnapshot` (standard/suggested/final/source) i ruajtur në tabelë zëvendësuese mbetet i pandryshuar pas ndryshimit/fshirjes së çmimit individual dhe ndryshimit të çmimit standard (`CustomerPricingTests.PriceChangesNeverTouchExistingSnapshots`).
 - [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-08): backend build 0 warnings/0 errors; 486/486 teste (Domain 44, Application 73, Architecture 37, Integration 332), 0 skipped; publish Release i verifikuar pa skedarë lokalë/shembull. Frontend-i nuk u ndryshua.
-- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip të auditimit për `customer_price.*` mbeten për T14.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip të auditimit për `customer_price.*` u shtuan me T14.
 
 ### Diagram
 
@@ -594,6 +594,8 @@ flowchart TD
 
 **Varësitë:** T11,T12,T13
 
+**Statusi:** Implementuar (2026-12-09), në pritje të miratimit. Pa ndryshime në backend. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Catalog and customer pricing UI (T14)".
+
 ### Objektivi dhe implementimi
 
 - Lista/kategori/produkt, çmime ALL/EUR.
@@ -603,15 +605,15 @@ flowchart TD
 
 ### Acceptance criteria dhe testet
 
-- [ ] CRUD dhe fallback të dukshme.
+- [x] CRUD dhe fallback të dukshme: `/products` (kërkim, filtër kategorie dhe statusi, faqosje në server), `/products/new`, `/products/:id` (formë, aktivizim/çaktivizim, fshirje me konfirmim; `product_has_history` këshillon çaktivizimin), dialogu i kategorive (krijim, riemërtim, fshirje; `category_name_taken`, `category_in_use`), çmimet standarde ALL/EUR si veprim i veçantë. Në kartelën e klientit: çmimet individuale (shto, ndrysho, hiq) me çmimin standard krahas; "Pa çmim standard" kur mungon; konfirmimi i heqjes shpjegon se rikthehet çmimi standard (`catalog.test.tsx`, `customerPrices.test.tsx`).
 
-- [ ] Përdorues pa Prices.View nuk merr vlera nga API.
+- [x] Përdorues pa Prices.View nuk merr vlera nga API: UI nuk shfaq kolona, karta ose seksione çmimesh dhe nuk thërret API-në e çmimeve individuale; vlerat e fshehura dhe ato që mungojnë nuk shfaqen kurrë si 0; pas heqjes së `Prices.View` çmimet e ruajtura në cache zhduken. Kombinimet e pazakonta (`Prices.Manage` ose `Prices.ManageCustomerPrices` pa `Prices.View`) tregojnë vetëm njoftim. Etiketat e auditimit tregojnë ndryshimet e fshehura si "u ndryshua", pa vlerë.
 
-- [ ] Pa konvertim automatik.
+- [x] Pa konvertim automatik: ALL dhe EUR redaktohen dhe shfaqen veç e veç; UI nuk llogarit e nuk konverton shuma; vlerat jashtë shkallës refuzohen, nuk rrumbullakohen; fusha bosh = pa çmim (`null`), 0 = çmim (`money.test.ts`).
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-09): lint pa gabime, typecheck OK, 256/256 teste frontend (202 ekzistuese + 54 të reja), build OK, `verify:dist` OK. Backend-i nuk u ndryshua dhe nuk u riekzekutua.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip të auditimit për `product_category.*`, `product.*` dhe `customer_price.*` u shtuan.
 
 ------------------------------------------------------------------------
 

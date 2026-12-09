@@ -10,6 +10,7 @@
     "users": "Përdoruesit",
     "roles": "Rolet",
     "customers": "Klientët",
+    "catalog": "Katalogu",
     "settings": "Konfigurimet",
     "audit": "Auditimi"
   },
@@ -27,7 +28,8 @@
     "reload": "Ringarko",
     "edit": "Ndrysho",
     "delete": "Fshi",
-    "actions": "Veprime"
+    "actions": "Veprime",
+    "close": "Mbyll"
   },
   "notFound": {
     "title": "Faqja nuk u gjet",
@@ -60,7 +62,15 @@
     "customerHasHistory": "Klienti ka histori dhe nuk mund të fshihet. Çaktivizojeni në vend të kësaj: historiku ruhet i plotë.",
     "dentistHasHistory": "Dentisti ka histori dhe nuk mund të fshihet. Çaktivizojeni në vend të kësaj: historiku ruhet i plotë.",
     "customerInactive": "Klienti është joaktiv dhe nuk mund të përdoret në dokumente të reja.",
-    "dentistInactive": "Dentisti është joaktiv dhe nuk mund të përdoret në dokumente të reja."
+    "dentistInactive": "Dentisti është joaktiv dhe nuk mund të përdoret në dokumente të reja.",
+    "productCodeTaken": "Ky kod i përket një produkti tjetër.",
+    "categoryNameTaken": "Ekziston tashmë një kategori me këtë emër.",
+    "categoryInUse": "Kategoria ka produkte dhe nuk mund të fshihet. Hiqni ose ndryshoni kategorinë e produkteve më parë.",
+    "productHasHistory": "Produkti ka histori dhe nuk mund të fshihet. Çaktivizojeni në vend të kësaj: historiku ruhet i plotë.",
+    "productInactive": "Produkti është joaktiv dhe nuk mund të përdoret në dokumente të reja.",
+    "customerPriceExists": "Ky klient ka tashmë një çmim për këtë produkt në këtë monedhë. Ndryshoni çmimin ekzistues.",
+    "priceMissing": "Produkti nuk ka çmim në këtë monedhë (as individual, as standard).",
+    "priceOverrideForbidden": "Nuk keni leje të vendosni çmim manual."
   },
   "config": {
     "title": "Aplikacioni nuk mund të niset",
@@ -264,6 +274,129 @@
       "deleteConfirm": "Të fshihet dentisti {{name}}? Fshirja lejohet vetëm pa histori."
     }
   },
+  "catalog": {
+    "title": "Katalogu i produkteve",
+    "create": "Shto produkt",
+    "createTitle": "Produkt i ri",
+    "createNotice": "Produkti krijohet pa çmime. Çmimet standarde vendosen më pas në faqen e produktit.",
+    "search": "Kërko sipas kodit ose emrit",
+    "categoryFilter": "Kategoria",
+    "statusFilter": "Statusi",
+    "filter": {
+      "all": "Të gjitha",
+      "active": "Aktive",
+      "inactive": "Joaktive",
+      "allCategories": "Të gjitha kategoritë"
+    },
+    "empty": "Nuk ka produkte për këto filtra.",
+    "active": "Aktiv",
+    "inactive": "Joaktiv",
+    "fields": {
+      "code": "Kodi",
+      "name": "Emri",
+      "unit": "Njësia",
+      "category": "Kategoria",
+      "categoryOptional": "Kategoria (opsionale)",
+      "isActive": "Aktiv",
+      "status": "Statusi"
+    },
+    "noCategory": "Pa kategori",
+    "codeHelp": "Shkronja, shifra dhe . _ -. Ruhet me shkronja të mëdha.",
+    "unitPlaceholder": "p.sh. copë",
+    "isActiveHelp": "Një produkt joaktiv nuk përdoret në dokumente të reja. Historiku i tij ruhet i plotë.",
+    "inactiveNotice": "Ky produkt është joaktiv: nuk përdoret në dokumente të reja, por historiku i tij ruhet.",
+    "readOnly": "Keni vetëm të drejtë leximi për produktet.",
+    "created": "Produkti u krijua.",
+    "updated": "Ndryshimet u ruajtën.",
+    "deleted": "Produkti u fshi.",
+    "delete": "Fshi produktin",
+    "deleteConfirm": "Të fshihet produkti {{name}}? Fshirja lejohet vetëm për produkte pa histori.",
+    "back": "Kthehu te katalogu",
+    "validation": {
+      "code": "Kodi mund të ketë vetëm shkronja, shifra dhe . _ - (deri në 30), duke filluar me shkronjë ose shifër.",
+      "name": "Shkruani emrin e produktit (deri në 200 karaktere).",
+      "unit": "Shkruani njësinë (deri në 20 karaktere).",
+      "category": "Kategoria e zgjedhur nuk ekziston më. Zgjidhni një tjetër.",
+      "amountFormat": "Shkruani një shumë pa ndarës mijëshesh, p.sh. 1500 ose 12,50.",
+      "amountScaleALL": "Çmimi në ALL duhet të jetë numër i plotë, jo negativ.",
+      "amountScaleEUR": "Çmimi në EUR mund të ketë deri në 2 shifra dhjetore dhe nuk mund të jetë negativ.",
+      "amountNegative": "Çmimi nuk mund të jetë negativ.",
+      "amountTooLarge": "Shuma është shumë e madhe.",
+      "amountRequired": "Shkruani çmimin (0 është çmim i vlefshëm)."
+    },
+    "prices": {
+      "title": "Çmimet standarde",
+      "help": "ALL dhe EUR janë të pavarura dhe nuk konvertohen. Fusha bosh do të thotë pa çmim në atë monedhë (jo zero); 0 është çmim i vlefshëm.",
+      "column": "Çmimi {{currency}}",
+      "label": "Çmimi në {{currency}}",
+      "helpALL": "Numër i plotë, pa decimale.",
+      "helpEUR": "Deri në 2 shifra dhjetore.",
+      "emptyPlaceholder": "Pa çmim",
+      "missing": "Pa çmim",
+      "hidden": "E fshehur",
+      "hiddenNotice": "Çmimet nuk u kthyen nga shërbimi për llogarinë tuaj. Rifreskoni faqen.",
+      "needsView": "Për të parë ose ndryshuar çmimet standarde nevojitet edhe leja për shikimin e çmimeve.",
+      "save": "Ruaj çmimet",
+      "saved": "Çmimet standarde u ruajtën."
+    },
+    "categories": {
+      "open": "Kategoritë",
+      "title": "Kategoritë e produkteve",
+      "help": "Kategoritë grupojnë katalogun dhe janë opsionale. Një kategori me produkte nuk mund të fshihet.",
+      "empty": "Nuk ka kategori.",
+      "fields": {
+        "name": "Emri",
+        "productCount": "Produkte"
+      },
+      "newLabel": "Kategori e re",
+      "renameLabel": "Emri i ri për {{name}}",
+      "create": "Shto kategori",
+      "rename": "Riemërto",
+      "renameFor": "Riemërto kategorinë {{name}}",
+      "deleteFor": "Fshi kategorinë {{name}}",
+      "deleteConfirm": "Të fshihet kategoria {{name}}? Lejohet vetëm kur nuk ka produkte.",
+      "created": "Kategoria u shtua.",
+      "renamed": "Kategoria u riemërtua.",
+      "deleted": "Kategoria u fshi.",
+      "validation": {
+        "name": "Shkruani emrin e kategorisë (deri në 100 karaktere)."
+      }
+    }
+  },
+  "customerPrices": {
+    "title": "Çmimet individuale",
+    "help": "Këtu shfaqen vetëm produktet me çmim të veçantë për këtë klient. Për produktet e tjera përdoret çmimi standard në monedhën e dokumentit; nëse mungon edhe ai, produkti nuk ka çmim. Nuk ka konvertim midis ALL dhe EUR.",
+    "create": "Shto çmim individual",
+    "createTitle": "Çmim individual i ri",
+    "editTitle": "Ndrysho çmimin individual",
+    "editTitleFor": "Ndrysho çmimin individual: {{product}} ({{currency}})",
+    "search": "Kërko produktin sipas kodit ose emrit",
+    "currencyFilter": "Monedha",
+    "empty": "Ky klient nuk ka çmime individuale: përdoren çmimet standarde.",
+    "fields": {
+      "product": "Produkti",
+      "currency": "Monedha",
+      "amount": "Çmimi individual",
+      "standard": "Çmimi standard"
+    },
+    "noStandard": "Pa çmim standard",
+    "standardIs": "Çmimi standard në këtë monedhë:",
+    "productSearch": "Shkruani kodin ose emrin e produktit",
+    "noProducts": "Nuk u gjet asnjë produkt.",
+    "remove": "Hiq",
+    "editFor": "Ndrysho çmimin e {{product}} në {{currency}}",
+    "removeFor": "Hiq çmimin e {{product}} në {{currency}}",
+    "deleteConfirm": "Të hiqet çmimi individual i {{product}} në {{currency}}? Klienti do të paguajë përsëri çmimin standard ({{standard}}). Produkti dhe çmimi standard nuk preken.",
+    "deleteConfirmMissing": "Të hiqet çmimi individual i {{product}} në {{currency}}? Produkti nuk ka çmim standard në {{currency}}, prandaj çmimi do të mungojë derisa të vendoset një. Produkti nuk preket.",
+    "created": "Çmimi individual u shtua.",
+    "updated": "Çmimi individual u ruajt.",
+    "deleted": "Çmimi individual u hoq: përdoret çmimi standard.",
+    "needsView": "Për të parë ose ndryshuar çmimet individuale nevojitet edhe leja për shikimin e çmimeve.",
+    "needsProducts": "Për të zgjedhur produktin nevojitet leja për shikimin e katalogut.",
+    "validation": {
+      "product": "Zgjidhni produktin."
+    }
+  },
   "settings": {
     "title": "Konfigurimet e laboratorit",
     "identity": "Identifikimi dhe kontaktet",
@@ -380,7 +513,23 @@
       "addressChanged": "Adresa",
       "defaultCurrency": "Monedha e parazgjedhur",
       "customerId": "Klienti (ID)",
-      "dentistCount": "Numri i dentistëve"
+      "dentistCount": "Numri i dentistëve",
+      "code": "Kodi",
+      "unit": "Njësia",
+      "category": "Kategoria",
+      "productId": "Produkti (ID)",
+      "productCode": "Kodi i produktit",
+      "currency": "Monedha",
+      "amount": "Çmimi",
+      "amountChanged": "Çmimi",
+      "ALL": "Çmimi ALL",
+      "EUR": "Çmimi EUR",
+      "ALLChanged": "Çmimi ALL",
+      "EURChanged": "Çmimi EUR",
+      "customerIdChanged": "Klienti",
+      "productIdChanged": "Produkti",
+      "productCodeChanged": "Kodi i produktit",
+      "currencyChanged": "Monedha"
     },
     "empty": "Nuk ka regjistrime për këto filtra.",
     "entityTypes": {
@@ -388,7 +537,10 @@
       "role": "Rol",
       "settings": "Konfigurime",
       "customer": "Klient",
-      "dentist": "Dentist"
+      "dentist": "Dentist",
+      "product_category": "Kategori produkti",
+      "product": "Produkt",
+      "customer_price": "Çmim individual"
     },
     "actions": {
       "auth": {
@@ -421,6 +573,22 @@
         "created": "Shtim dentisti",
         "updated": "Ndryshim dentisti",
         "deleted": "Fshirje dentisti"
+      },
+      "product_category": {
+        "created": "Krijim kategorie produkti",
+        "updated": "Riemërtim kategorie produkti",
+        "deleted": "Fshirje kategorie produkti"
+      },
+      "product": {
+        "created": "Krijim produkti",
+        "updated": "Ndryshim produkti",
+        "deleted": "Fshirje produkti",
+        "prices_updated": "Ndryshim çmimesh standarde"
+      },
+      "customer_price": {
+        "created": "Shtim çmimi individual",
+        "updated": "Ndryshim çmimi individual",
+        "deleted": "Heqje çmimi individual"
       }
     }
   },

@@ -60,7 +60,8 @@ src/
   i18n/                     react-i18next with the Albanian resources (sq.json)
   features/auth/            session (AuthProvider, useCan), route guards, login, password change
   features/identity/        user and role administration (T08)
-  features/customers/       customers and dentist contacts (T11)
+  features/customers/       customers and dentist contacts (T11), customer prices (T14)
+  features/catalog/         products, categories, standard prices, money formatting (T14)
   features/<module>/        one folder per backend module
   shared/forms/             React Hook Form field with Ant Design layout, API validation errors on fields
   test/                     test setup and helpers
@@ -102,6 +103,15 @@ scripts/verify-dist.mjs     production output checks
 - Without Customers.Manage everything is read-only and no change action is shown; the API remains the authority.
 - A taken NIPT is shown on the NIPT field; `customer_has_history` / `dentist_has_history` explain that deactivation keeps the history; a stale `version` offers "Ringarko".
 - Financial sections are a placeholder until the order and billing modules exist.
+
+## Catalog and customer prices (T14)
+
+- `/products` (Products.View): server-side search (code, name), category and status filters, paging; ALL and EUR price columns only with Prices.View. The "Kategoritë" dialog lists categories (create, rename, delete with Products.Manage). `/products/new` (Products.Manage) creates a product without prices; `/products/:id` shows the product data (editable with Products.Manage) and, separately, the standard prices (visible with Prices.View, editable with Prices.Manage).
+- Customer prices are a section of `/customers/:id` (Customers.View plus Prices.View to read, Prices.ManageCustomerPrices to change; Products.View to pick a product). There is no menu entry for them.
+- **Money:** amounts are backend values formatted by `features/catalog/money.ts` (ALL 0 decimals, EUR 2, `sq-AL`, with the currency code); the UI never computes or converts amounts. Input accepts "." or ",", rejects out-of-scale and negative values (never rounds), and an empty field means no price (`null`), never 0.
+- **Hidden vs missing:** `prices` absent from a response means the user may not see prices ("E fshehur" when shown at all); `null` means there is no price ("Pa çmim"). Neither is ever displayed as 0.
+- **Cached prices:** product query keys include the Prices.View state and use `gcTime: 0`, so amounts fetched with Prices.View are not shown after it is revoked (the next `me` refresh).
+- Unusual combinations (Prices.Manage or Prices.ManageCustomerPrices without Prices.View) show a notice instead of editors; see the T14 section of the decision log.
 
 ## Settings and audit (T09)
 

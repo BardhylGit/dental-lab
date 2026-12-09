@@ -20,6 +20,8 @@ const RolesPage = lazyPage(() => import('../features/identity/RolesPage'), (modu
 const RoleEditorPage = lazyPage(() => import('../features/identity/RoleEditorPage'), (module) => module.RoleEditorPage);
 const CustomersPage = lazyPage(() => import('../features/customers/CustomersPage'), (module) => module.CustomersPage);
 const CustomerEditorPage = lazyPage(() => import('../features/customers/CustomerEditorPage'), (module) => module.CustomerEditorPage);
+const ProductsPage = lazyPage(() => import('../features/catalog/ProductsPage'), (module) => module.ProductsPage);
+const ProductEditorPage = lazyPage(() => import('../features/catalog/ProductEditorPage'), (module) => module.ProductEditorPage);
 const SettingsPage = lazyPage(() => import('../features/settings/SettingsPage'), (module) => module.SettingsPage);
 const AuditPage = lazyPage(() => import('../features/audit/AuditPage'), (module) => module.AuditPage);
 
@@ -75,6 +77,9 @@ export const appRoutes: RouteObject[] = [
               { path: 'customers', element: guarded('Customers.View', <CustomersPage />) },
               { path: 'customers/new', element: guarded('Customers.Manage', <CustomerEditorPage />) },
               { path: 'customers/:customerId', element: guarded('Customers.View', <CustomerEditorPage />) },
+              { path: 'products', element: guarded('Products.View', <ProductsPage />) },
+              { path: 'products/new', element: guarded('Products.Manage', <ProductEditorPage />) },
+              { path: 'products/:productId', element: guarded('Products.View', <ProductEditorPage />) },
               { path: 'settings', element: guarded('Settings.Manage', <SettingsPage />) },
               { path: 'audit', element: guarded('Audit.View', <AuditPage />) },
               { path: '*', element: <NotFoundPage /> },

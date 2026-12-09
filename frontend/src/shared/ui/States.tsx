@@ -8,7 +8,7 @@ export function LoadingState() {
   const { t } = useTranslation();
   return (
     <Flex justify="center" align="center" style={{ padding: 48 }} role="status" aria-live="polite">
-      <Spin size="large" tip={t('common.loading')}>
+      <Spin size="large" description={t('common.loading')}>
         <div style={{ padding: 32 }} />
       </Spin>
     </Flex>

@@ -9,5 +9,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     restoreMocks: true,
+    // Page tests click through several steps and the first render of a file loads a lazy chunk;
+    // with many test files running in parallel, 5 s (the default) is too tight.
+    testTimeout: 20_000,
   },
 });

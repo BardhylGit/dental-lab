@@ -26,7 +26,15 @@ type ErrorMessageKey =
   | 'errors.customerHasHistory'
   | 'errors.dentistHasHistory'
   | 'errors.customerInactive'
-  | 'errors.dentistInactive';
+  | 'errors.dentistInactive'
+  | 'errors.productCodeTaken'
+  | 'errors.categoryNameTaken'
+  | 'errors.categoryInUse'
+  | 'errors.productHasHistory'
+  | 'errors.productInactive'
+  | 'errors.customerPriceExists'
+  | 'errors.priceMissing'
+  | 'errors.priceOverrideForbidden';
 
 // Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
 const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
@@ -51,6 +59,14 @@ const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
   dentist_has_history: 'errors.dentistHasHistory',
   customer_inactive: 'errors.customerInactive',
   dentist_inactive: 'errors.dentistInactive',
+  product_code_taken: 'errors.productCodeTaken',
+  category_name_taken: 'errors.categoryNameTaken',
+  category_in_use: 'errors.categoryInUse',
+  product_has_history: 'errors.productHasHistory',
+  product_inactive: 'errors.productInactive',
+  customer_price_exists: 'errors.customerPriceExists',
+  price_missing: 'errors.priceMissing',
+  price_override_forbidden: 'errors.priceOverrideForbidden',
   internal_error: 'errors.serverError',
   service_unavailable: 'errors.serviceUnavailable',
 };

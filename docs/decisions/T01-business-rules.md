@@ -735,11 +735,11 @@ The T13 items are implemented (see the T13 section below); the others apply to T
 - **Documents (T15, T20, T23):** lines snapshot product code, name, unit, currency and the standard/suggested/final price with its source. Later catalog changes (code, name, prices, deactivation) never alter existing lines or issued documents.
 - **Documents:** creating a line calls `CatalogService.CheckUsableForNewDocumentAsync`, coordinated with the creation transaction like the customer check.
 - **Documents:** line tables reference `catalog.products` with restricting foreign keys (`ON DELETE RESTRICT`). The T12 history test uses a stand-in table; add real document-reference tests once those modules exist.
-- **T14:** Albanian audit labels for `product_category.*` and `product.*` (actions and entity types), prices hidden in the UI without `Prices.View`, price editing only with `Prices.Manage`, and amounts formatted by currency scale from backend values.
+- **T14 (done):** Albanian audit labels for `product_category.*` and `product.*` (actions and entity types), prices hidden in the UI without `Prices.View`, price editing only with `Prices.Manage`, and amounts formatted by currency scale from backend values.
 
-## Customer-specific prices and price resolution (T13, 2026-12-08)
+## Customer-specific prices and price resolution (T13, approved 2026-12-08)
 
-Implementation parameters for T13 (D007, D009, D010, D026). They don't change any business rule. Rows marked **(approval)** are interpretations awaiting approval with T13.
+Implementation parameters for T13 (D007, D009, D010, D026). They don't change any business rule. **Approved together with T13 (2026-12-08)**, including the rows marked **(approval)**: `Customers.View` is required on every customer-price endpoint; deleting a customer or product may cascade to its customer prices; inactive customers and products may keep and change prices; an authorized manual price is allowed when no configured price exists; a manual override requires `Prices.Override`; there is no public resolution endpoint; batch resolution without caching; the existing concurrency and audit implementations; the audit price-value protection; and the local-settings exclusions.
 
 | Parameter | Decision |
 |---|---|
@@ -763,7 +763,33 @@ Not implemented yet; they apply to T15, T20 and T23:
 - A manual price requires `Prices.Override` from the caller's current permissions (`canOverride`), validated to the currency scale.
 - Compute line totals and document totals with the D007 rules from the final price; the snapshot never changes afterwards.
 - Never reprice existing documents automatically when standard or customer prices change.
-- **T14:** Albanian audit labels for `customer_price.*` (actions and entity type) and for the redacted `…Changed` fields (`amountChanged`, `ALLChanged`, `EURChanged`); customer price screens need `Customers.View` plus `Prices.View` to read and `Prices.ManageCustomerPrices` to change.
+- **T14 (done):** Albanian audit labels for `customer_price.*` (actions and entity type) and for the redacted `…Changed` fields (`amountChanged`, `ALLChanged`, `EURChanged`); customer price screens need `Customers.View` plus `Prices.View` to read and `Prices.ManageCustomerPrices` to change.
+
+Recorded with the T13 approval (2026-12-08) for T15, T20 and T23:
+
+- A missing standard or suggested price stays `null` in the snapshot, never `0`; an explicit `0` remains a valid price.
+- Manual overrides are enforced by the backend (`Prices.Override` from the caller's current permissions), never by the UI alone.
+- Snapshots keep the prices actually resolved and the final price actually used.
+- Existing documents are never repriced automatically.
+- Eligibility checks (customer, dentist, product) are coordinated transactionally with document creation.
+- Historical document references (restricting foreign keys) prevent cascading deletion of customers, products and their prices.
+
+## Catalog and customer pricing UI (T14, 2026-12-09)
+
+Implementation parameters for T14. No backend change; no business rule changed.
+
+| Parameter | Decision |
+|---|---|
+| Routes and menu | `/products` (`Products.View`), `/products/new` (`Products.Manage`), `/products/:id` (`Products.View`; product data read-only without `Products.Manage`). Code-split pages behind the permission check; menu entry "Katalogu" with `Products.View`. Customer prices live only inside the customer page (no menu entry) |
+| Product list | Server-side search (code or name), category and status filters, paging (20 per page). Price columns ALL and EUR only with `Prices.View` |
+| Categories | A compact dialog from the product list: list with product counts (`Products.View`); create, rename and delete with `Products.Manage`. `category_name_taken` is shown on the name field; `category_in_use` explains that the products must be moved first; a stale rename offers a reload |
+| Standard prices | A separate card and save (`PUT /api/products/{id}/prices`) from the product data, with the loaded product version; the response replaces the cached product (new version). ALL whole, EUR up to 2 decimals, non-negative, "." or "," as decimal separator, no grouping; values out of scale are rejected, never rounded. Empty field = no price (`null`), `0` = a price. Amounts above 12 whole digits are rejected in the UI so every value stays exact as a JSON number |
+| Display | Amounts come only from the backend and are formatted at the currency scale (`sq-AL`) with the currency code. A missing price shows "Pa çmim"; prices the response didn't carry show "E fshehur"; neither is ever shown as 0 |
+| Customer prices | In the customer page: list with server-side product search, currency filter and paging (10 per page), showing the customer price, the standard price in the same currency ("Pa çmim standard" when missing) and inactive products. Create (product looked up through `GET /api/products`, one page of 20, never the whole catalog), change amount (from the latest version), remove (the confirmation says the standard price applies again, or that the price will be missing when there is no standard price) |
+| Permission combinations (limitations) | `Prices.Manage` without `Prices.View`: no standard-price editing, only a notice (the endpoint replaces both currencies, so a save could overwrite a hidden price). `Prices.ManageCustomerPrices` without `Prices.View`: notice only (the list isn't readable). Creating a customer price also needs `Products.View` for the product lookup; without it the dialog explains this and can't be saved. `Products.Manage` alone sees no prices. `Prices.Override` isn't used by these screens |
+| Cached prices | Product queries carry the `Prices.View` state in their key and aren't kept once unused (`gcTime` 0); customer-price queries exist only while the section is shown with `Prices.View`. When `me` reports that `Prices.View` was revoked, price columns, cards and cached amounts disappear; an identity change drops all data (T08) |
+| Errors | Albanian messages for `product_code_taken`, `category_name_taken`, `category_in_use`, `product_has_history`, `product_inactive`, `customer_price_exists`, `price_missing`, `price_override_forbidden`; field mapping for `code`, `name`, `unit`, `categoryId`, `all`, `eur`, `productId`, `currency`, `amount`. A stale version offers "Ringarko" and never replays the change. Deletion blocked by history advises deactivation |
+| Audit labels | Albanian labels for `product_category.*`, `product.*` (including `prices_updated`) and `customer_price.*`, their entity types, and the catalog fields including the redacted `amountChanged`/`ALLChanged`/`EURChanged` (shown as "u ndryshua", never with a value). Unknown actions are still shown with their code |
 
 ## Engineering requirements (approved with T01)
 

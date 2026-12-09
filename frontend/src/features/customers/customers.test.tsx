@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { administrator, api, problem, testUser } from '../../test/api';
 import { renderRoutes } from '../../test/render';
 import { server } from '../../test/server';
@@ -52,6 +52,11 @@ const detailHandler = (customer: CustomerDetails = alfa) => http.get(api(`/api/c
 
 const dentistsHandler = (customerId = 'c-1', dentists: Dentist[] = [arben, teuta]) =>
   http.get(api(`/api/customers/${customerId}/dentists`), () => HttpResponse.json(dentists));
+
+// The customer page also lists customer prices for users with Prices.View (tested in customerPrices.test.tsx).
+beforeEach(() => {
+  server.use(http.get(api('/api/customers/:customerId/prices'), () => HttpResponse.json({ items: [], page: 1, pageSize: 10, totalCount: 0 })));
+});
 
 /** Picks an option in an Ant Design Select opened from its labelled input. */
 async function choose(label: string, option: string) {
