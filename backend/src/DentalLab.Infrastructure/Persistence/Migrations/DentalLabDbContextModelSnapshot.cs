@@ -324,6 +324,31 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Documents.DocumentSequence", b =>
+                {
+                    b.Property<string>("DocumentType")
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("LastNumber")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("DocumentType", "Year");
+
+                    b.ToTable("document_sequences", "documents", t =>
+                        {
+                            t.HasCheckConstraint("ck_document_sequences_last_number_positive", "\"LastNumber\" > 0");
+
+                            t.HasCheckConstraint("ck_document_sequences_type", "\"DocumentType\" IN ('ORD', 'QUO', 'INV')");
+
+                            t.HasCheckConstraint("ck_document_sequences_year", "\"Year\" BETWEEN 2000 AND 9999");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -635,6 +660,230 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("role_permissions", "identity");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Orders.Order", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DentistId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("PatientReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly>("ReceivedDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("CustomerId", "CreatedAt");
+
+                    b.HasIndex("DentistId", "CustomerId");
+
+                    b.ToTable("orders", "orders", t =>
+                        {
+                            t.HasCheckConstraint("ck_orders_currency", "\"Currency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_orders_due_after_received", "\"DueDate\" IS NULL OR \"DueDate\" >= \"ReceivedDate\"");
+
+                            t.HasCheckConstraint("ck_orders_fingerprint", "\"RequestFingerprint\" ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_orders_number_format", "\"Number\" ~ '^ORD-[0-9]{4}-[0-9]{5,}$'");
+
+                            t.HasCheckConstraint("ck_orders_status", "\"Status\" IN ('Pending', 'InProgress', 'Ready', 'Delivered', 'Cancelled')");
+
+                            t.HasCheckConstraint("ck_orders_total_all_whole", "\"Currency\" <> 'ALL' OR \"Total\" = trunc(\"Total\")");
+
+                            t.HasCheckConstraint("ck_orders_total_not_negative", "\"Total\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Orders.OrderAssignment", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("OrderId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("order_assignments", "orders");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Orders.OrderItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Arch")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("LineTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PriceSource")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("ProductCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProductUnit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Shade")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("StandardPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("SuggestedPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.PrimitiveCollection<int[]>("Teeth")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("OrderId", "Currency");
+
+                    b.HasIndex("OrderId", "LineNumber");
+
+                    b.ToTable("order_items", "orders", t =>
+                        {
+                            t.HasCheckConstraint("ck_order_items_all_whole", "\"Currency\" <> 'ALL' OR (\"UnitPrice\" = trunc(\"UnitPrice\") AND \"LineTotal\" = trunc(\"LineTotal\") AND (\"StandardPrice\" IS NULL OR \"StandardPrice\" = trunc(\"StandardPrice\")) AND (\"SuggestedPrice\" IS NULL OR \"SuggestedPrice\" = trunc(\"SuggestedPrice\")))");
+
+                            t.HasCheckConstraint("ck_order_items_arch", "\"Arch\" IS NULL OR \"Arch\" IN ('Upper', 'Lower', 'Both')");
+
+                            t.HasCheckConstraint("ck_order_items_currency", "\"Currency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_order_items_line_number_positive", "\"LineNumber\" > 0");
+
+                            t.HasCheckConstraint("ck_order_items_line_total", "\"LineTotal\" = round(\"Quantity\" * \"UnitPrice\", CASE WHEN \"Currency\" = 'ALL' THEN 0 ELSE 2 END)");
+
+                            t.HasCheckConstraint("ck_order_items_price_source", "\"PriceSource\" IN ('Standard', 'Customer', 'Manual')");
+
+                            t.HasCheckConstraint("ck_order_items_prices_not_negative", "\"UnitPrice\" >= 0 AND \"LineTotal\" >= 0 AND (\"StandardPrice\" IS NULL OR \"StandardPrice\" >= 0) AND (\"SuggestedPrice\" IS NULL OR \"SuggestedPrice\" >= 0)");
+
+                            t.HasCheckConstraint("ck_order_items_quantity_positive", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("ck_order_items_teeth", "\"Teeth\" <@ ARRAY[11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38, 41, 42, 43, 44, 45, 46, 47, 48]::integer[] AND cardinality(\"Teeth\") <= 32");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Settings.LaboratorySettings", b =>
                 {
                     b.Property<int>("Id")
@@ -872,6 +1121,63 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Orders.Order", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Customers.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Customers.Dentist", "Dentist")
+                        .WithMany()
+                        .HasForeignKey("DentistId", "CustomerId")
+                        .HasPrincipalKey("Id", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Dentist");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Orders.OrderAssignment", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Orders.Order", null)
+                        .WithMany("Assignments")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Orders.OrderItem", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Orders.Order", null)
+                        .WithMany("Items")
+                        .HasForeignKey("OrderId", "Currency")
+                        .HasPrincipalKey("Id", "Currency")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
                     b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
@@ -912,6 +1218,13 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("DentalLab.Infrastructure.Identity.Role", b =>
                 {
                     b.Navigation("Permissions");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Orders.Order", b =>
+                {
+                    b.Navigation("Assignments");
+
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

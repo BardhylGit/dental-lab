@@ -774,9 +774,16 @@ Recorded with the T13 approval (2026-12-08) for T15, T20 and T23:
 - Eligibility checks (customer, dentist, product) are coordinated transactionally with document creation.
 - Historical document references (restricting foreign keys) prevent cascading deletion of customers, products and their prices.
 
-## Catalog and customer pricing UI (T14, 2026-12-09)
+## Catalog and customer pricing UI (T14, approved 2026-12-10)
 
-Implementation parameters for T14. No backend change; no business rule changed.
+Implementation parameters for T14. No backend change; no business rule changed. **Approved together with T14 (2026-12-10):**
+- Verification accepted: backend baseline 486/486, frontend 256/256, lint, typecheck, build and `verify:dist`.
+- Product and category management UI, and standard-price editing as a separate action.
+- Customer-specific pricing inside the customer page, with a server-side product lookup.
+- The listed UI limitations for independent price read/write permissions.
+- The hidden / missing / explicit-zero distinction, and the 12-whole-digit input limit.
+- Vitest `testTimeout` 5 → 20 s and Testing Library `asyncUtilTimeout` 4 → 10 s.
+- Deferred to **T32**: the unrelated Ant Design deprecation warnings and broader frontend performance optimization.
 
 | Parameter | Decision |
 |---|---|
@@ -790,6 +797,40 @@ Implementation parameters for T14. No backend change; no business rule changed.
 | Cached prices | Product queries carry the `Prices.View` state in their key and aren't kept once unused (`gcTime` 0); customer-price queries exist only while the section is shown with `Prices.View`. When `me` reports that `Prices.View` was revoked, price columns, cards and cached amounts disappear; an identity change drops all data (T08) |
 | Errors | Albanian messages for `product_code_taken`, `category_name_taken`, `category_in_use`, `product_has_history`, `product_inactive`, `customer_price_exists`, `price_missing`, `price_override_forbidden`; field mapping for `code`, `name`, `unit`, `categoryId`, `all`, `eur`, `productId`, `currency`, `amount`. A stale version offers "Ringarko" and never replays the change. Deletion blocked by history advises deactivation |
 | Audit labels | Albanian labels for `product_category.*`, `product.*` (including `prices_updated`) and `customer_price.*`, their entity types, and the catalog fields including the redacted `amountChanged`/`ALLChanged`/`EURChanged` (shown as "u ndryshua", never with a value). Unknown actions are still shown with their code |
+
+## Orders, numbering and idempotent creation (T15, 2026-12-10)
+
+Implementation parameters for T15 (D001–D007, D010, D014, D026, ADR 0004). No business rule changed. The rest of T15 is pending approval. **Approved on 2026-12-10, before T15 verification:** these seven implementation decisions:
+1. Assigning employees at creation also needs `Orders.Assign`.
+2. Customer and currency are fixed after creation.
+3. Lines are edited by replacing the complete list; existing lines keep their snapshot, and a different unit price on an existing line is a manual price (`Prices.Override`).
+4. Orders of a customer deactivated later remain editable (deactivation restricts new documents only).
+5. The number's year is the Europe/Tirane business year at creation, not the received date.
+6. The dentist FK is `(DentistId, CustomerId)`, which adds the unique constraint `AK_dentists_Id_CustomerId` to `customers.dentists`.
+7. `Prices.View` is checked inside the create and replace-lines actions (the endpoint attribute takes one permission set).
+
+| Parameter | Decision |
+|---|---|
+| Model | `orders.orders`: `Number` (unique, `ORD-YYYY-NNNNN`), `CustomerId`, optional `DentistId`, optional `PatientReference` (≤ 100), `ReceivedDate` (`date`, default today in Europe/Tirane), optional `DueDate` (≥ received), `Notes` (≤ 2000), `Currency` (`ALL`/`EUR`), `Status` (`Pending` at creation), `Total` (`numeric(18,2)`), `CreatedAt`/`UpdatedAt` (UTC), `CreatedByUserId`, `IdempotencyKey` (unique), `RequestFingerprint`, `xmin` version. `orders.order_items`: line number, product, product code/name/unit snapshot, `Quantity` (integer > 0), `Teeth` (`integer[]`, permanent FDI 11–48, sorted, distinct), optional `Arch` (`Upper`/`Lower`/`Both`), optional `Shade` (≤ 20), `StandardPrice`/`SuggestedPrice` (null when missing), `UnitPrice`, `PriceSource`, `LineTotal`. `orders.order_assignments` (order, user, assigned at). No patient registry, no other fields |
+| Database guarantees | Restricting FKs to customers, dentists, products and users; the dentist FK is `(DentistId, CustomerId)` → dentists `(Id, CustomerId)`, so the dentist always belongs to the order's customer; lines reference `(OrderId, Currency)` → orders `(Id, Currency)`, so one currency per order. Checks: currency, status, number format, non-negative amounts, ALL whole, positive quantity, FDI teeth, arch, price source, `LineTotal = round(Quantity × UnitPrice, scale)`, due ≥ received. Lines and assignments cascade with their order (orders are never deleted) |
+| Quantity and teeth | Quantity is independent of the teeth; when omitted it defaults to the number of teeth (then at least one tooth is required). Teeth and arch are informational |
+| Numbering | `documents.document_sequences` (PK `DocumentType`, `Year`; `LastNumber`). `DocumentNumberAllocator.AllocateAsync(type)` requires an open transaction and runs one statement, `INSERT … ON CONFLICT ("DocumentType", "Year") DO UPDATE SET "LastNumber" = "LastNumber" + 1 RETURNING`: the row lock is held until the document commits, a rollback releases the increment, and a new type/year is initialized safely. Year = today's Europe/Tirane business year at creation (not the received date). Types `ORD`, `QUO`, `INV`, independent per type and year; numbers above 99 999 continue with six digits. Reused unchanged by T19/T20/T23. This statement is the "equivalent atomic operation" to ADR 0004's `SELECT … FOR UPDATE` + `UPDATE` |
+| Eligibility and locks | Inside the creation transaction, before anything is written: customer and dentist (`CustomerService.CheckUsableForNewDocumentAsync`), products (`CatalogService.CheckUsableForNewDocumentAsync`, batch), new assignees (`UserAdministrationService.LockActiveStatesForAssignmentAsync`). Each reads its rows `FOR SHARE`, always in the order customer → dentist → products by id → users by id, so a concurrent deactivation or deletion waits for the order and is then seen; concurrent orders never deadlock on them. Errors: unknown → 400 on the field (`customerId`, `dentistId`, `items[i].productId`, `assigneeIds`); inactive → 409 `customer_inactive`, `dentist_inactive`, `product_inactive`, `assignee_inactive` (new) |
+| Pricing | Batch `PriceResolver.ResolveAsync` in the order's currency, then `PriceResolver.Finalize` per line (`items[i].unitPrice` for errors). Client totals, sources and snapshots are never accepted. `Money.LineTotal`/`Money.Total` (Domain, D007, shared with quotations and invoices); a line or total above `numeric(18,2)` is a 400, never a 500 |
+| Creation | `POST /api/orders` with header `Idempotency-Key` (a UUID; missing/invalid → 400 `validation_failed` on `Idempotency-Key`). Needs `Orders.Create` **and** `Prices.View` (financial document, backlog §5; the second permission is checked in the action → 403 `forbidden`). Assignees on creation need `Orders.Assign` **(approval)** |
+| Idempotency | Key and fingerprint (SHA-256 of the normalized request) are stored on the order in the creating transaction behind a unique index. Same key, same user and same request → 201 with the existing order (its current state, shaped by the caller's current permissions). Same key with another request or another user → 409 `idempotency_key_reused` (nothing about the original is revealed). Concurrent duplicates: the loser's insert hits the unique index, it rolls back (its number increment too) and replays the winner. Only order creation is idempotent |
+| Editing **(approval)** | Customer and currency are fixed after creation. `PUT /api/orders/{id}` (`Orders.Edit`): dentist (a newly chosen one must be an active contact of the customer), patient reference, dates, notes. `PUT /api/orders/{id}/items` (`Orders.Edit` + `Prices.View`): the complete line list; existing lines (by `id`) keep product and price snapshot, may change quantity/teeth/arch/shade, and a different `unitPrice` is a manual price (`Prices.Override`, source `Manual`, standard/suggested kept); new lines need active products and are priced now; omitted lines are removed; no automatic or explicit repricing of existing lines. `PUT /api/orders/{id}/assignments` (`Orders.Assign`): newly assigned users must be active (users without login included); already assigned users deactivated later may stay. Every edit carries the order `version` (stale → 409 `concurrency_conflict`, also when nothing changed). Lines of an existing order may be edited even if its customer was deactivated since (deactivation restricts new documents) |
+| Reading | `GET /api/orders` (`Orders.View`): newest first; `search` (number, customer name, patient reference), `customerId`, `status`, `assigneeId`, paging. `GET /api/orders/{id}`. Line `prices` and `total` only with `Prices.View`, otherwise omitted. No public price-resolution endpoint |
+| Audit | Entity type `order`. `order.created` (`number`, `customerId`, `dentistId`, `currency`, `itemCount`, `assigneeCount`, `total`), `order.updated` (`dentistId`, `receivedDate`, `dueDate` old → new; `notesChanged`, `patientReferenceChanged`), `order.items_updated` (`number`, `currency`, `itemCount` old → new, `addedCount`, `removedCount`, `changedCount`, `total` old → new), `order.assignments_updated` (`number`, `added`, `removed` user ids). The patient reference value is never audited. `order.created` and `order.items_updated` need `Prices.View` for their values (`AuditValueProtection`; `number`, `dentistId`, `itemCount`, `assigneeCount`, `addedCount`, `removedCount`, `changedCount` stay visible). Rejected operations and unchanged saves aren't audited |
+| Privacy | Validation messages never repeat values; request bodies and query strings aren't logged; the patient reference is absent from error responses and logs (tested) |
+| Migration | `20261209235246_AddOrdersAndDocumentNumbering` (tables in `orders` and `documents`; adds the unique constraint `AK_dentists_Id_CustomerId` on `customers.dentists` for the dentist FK) |
+
+### For later tasks (from T15)
+
+- **T16:** status transitions (with timestamps and audit), rework and reopening; financial edits (`PUT …/items`) only while the order isn't Delivered, Cancelled or actively invoiced. T15 adds no status endpoint; every order is `Pending`.
+- **T17:** Albanian audit labels for `order.created`, `order.updated`, `order.items_updated`, `order.assignments_updated`, entity type `order`, and fields `number`, `dentistId`, `receivedDate`, `dueDate`, `notesChanged`, `patientReferenceChanged`, `itemCount`, `assigneeCount`, `addedCount`, `removedCount`, `changedCount`, `added`, `removed`, `total`/`totalChanged`; Albanian messages for `assignee_inactive` and `idempotency_key_reused`; the client sends a new UUID `Idempotency-Key` per creation attempt and reuses it on retries.
+- **T19/T20/T23:** reuse `DocumentNumberAllocator` (types `QUO`, `INV`) inside the issuing transaction, `Money` for totals, the locked eligibility checks and the same idempotency pattern (key and fingerprint stored with the result, unique index).
+- **T23:** block financial edits and status changes of actively invoiced orders.
 
 ## Engineering requirements (approved with T01)
 

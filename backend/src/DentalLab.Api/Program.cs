@@ -6,6 +6,7 @@ using DentalLab.Api.Settings;
 using DentalLab.Api.ErrorHandling;
 using DentalLab.Api.Identity;
 using DentalLab.Api.Logging;
+using DentalLab.Api.Orders;
 using DentalLab.Api.Validation;
 using DentalLab.Application.Common;
 using DentalLab.Infrastructure.Persistence;
@@ -43,6 +44,7 @@ builder.Services.AddDentalLabAudit();
 builder.Services.AddDentalLabSettings(builder.Configuration, builder.Environment);
 builder.Services.AddDentalLabCustomers();
 builder.Services.AddDentalLabCatalog();
+builder.Services.AddDentalLabOrders();
 
 builder.Services.AddDentalLabProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<PageRequestValidator>();

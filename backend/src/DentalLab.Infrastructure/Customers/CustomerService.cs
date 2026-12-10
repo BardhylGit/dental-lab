@@ -327,40 +327,46 @@ public sealed class CustomerService(DentalLabDbContext db, AuditLog audit)
     /// document: the customer exists and is active; the dentist belongs to that customer and is active.
     /// Existing documents are never affected by a later deactivation.
     /// </summary>
+    /// <remarks>
+    /// The rows are read <c>FOR SHARE</c> (customer first, then dentist): inside the caller's document
+    /// transaction a concurrent deactivation or deletion waits until the document is committed.
+    /// </remarks>
     /// <returns>
     /// 400 <c>validation_failed</c> on <c>customerId</c>/<c>dentistId</c> for an unknown customer or a
     /// dentist of another customer; 409 <c>customer_inactive</c> or <c>dentist_inactive</c>.
     /// </returns>
     public async Task<AdministrationResult<Done>> CheckUsableForNewDocumentAsync(Guid customerId, Guid? dentistId, CancellationToken cancellationToken)
     {
-        var customerActive = await db.Set<Customer>().Where(customer => customer.Id == customerId)
-            .Select(customer => (bool?)customer.IsActive).SingleOrDefaultAsync(cancellationToken);
-        if (customerActive is null)
+        var customer = await db.Database.SqlQuery<LockedActiveRow>(
+            $"""SELECT "Id", "IsActive" FROM customers.customers WHERE "Id" = {customerId} FOR SHARE""").ToListAsync(cancellationToken);
+        if (customer.Count == 0)
         {
             return AdministrationResult.Invalid<Done>("customerId", "The customer does not exist.");
         }
 
-        if (customerActive is false)
+        if (!customer[0].IsActive)
         {
             return AdministrationResult.Conflict<Done>(CustomerErrorCodes.CustomerInactive);
         }
 
-        if (dentistId is { } id)
-        {
-            var dentistActive = await db.Set<Dentist>().Where(dentist => dentist.Id == id && dentist.CustomerId == customerId)
-                .Select(dentist => (bool?)dentist.IsActive).SingleOrDefaultAsync(cancellationToken);
-            if (dentistActive is null)
-            {
-                return AdministrationResult.Invalid<Done>("dentistId", "The dentist does not belong to the customer.");
-            }
+        return dentistId is { } id ? await CheckDentistUsableAsync(customerId, id, cancellationToken) : AdministrationResult.Ok(default(Done));
+    }
 
-            if (dentistActive is false)
-            {
-                return AdministrationResult.Conflict<Done>(CustomerErrorCodes.DentistInactive);
-            }
+    /// <summary>
+    /// Checks that a dentist contact may be newly set on a document of the customer (also on an existing
+    /// document): it belongs to the customer and is active. The row is read <c>FOR SHARE</c>.
+    /// </summary>
+    /// <returns>400 on <c>dentistId</c> for a dentist of another customer or an unknown one; 409 <c>dentist_inactive</c>.</returns>
+    public async Task<AdministrationResult<Done>> CheckDentistUsableAsync(Guid customerId, Guid dentistId, CancellationToken cancellationToken)
+    {
+        var dentist = await db.Database.SqlQuery<LockedActiveRow>(
+            $"""SELECT "Id", "IsActive" FROM customers.dentists WHERE "Id" = {dentistId} AND "CustomerId" = {customerId} FOR SHARE""").ToListAsync(cancellationToken);
+        if (dentist.Count == 0)
+        {
+            return AdministrationResult.Invalid<Done>("dentistId", "The dentist does not belong to the customer.");
         }
 
-        return AdministrationResult.Ok(default(Done));
+        return dentist[0].IsActive ? AdministrationResult.Ok(default(Done)) : AdministrationResult.Conflict<Done>(CustomerErrorCodes.DentistInactive);
     }
 
     // ---- Helpers ----------------------------------------------------------------------------------

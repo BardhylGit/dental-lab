@@ -58,6 +58,11 @@ public static class AuditActions
     public const string CustomerPriceUpdated = "customer_price.updated";
     public const string CustomerPriceDeleted = "customer_price.deleted";
 
+    public const string OrderCreated = "order.created";
+    public const string OrderUpdated = "order.updated";
+    public const string OrderItemsUpdated = "order.items_updated";
+    public const string OrderAssignmentsUpdated = "order.assignments_updated";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
@@ -69,6 +74,7 @@ public static class AuditActions
         ProductCategoryCreated, ProductCategoryUpdated, ProductCategoryDeleted,
         ProductCreated, ProductUpdated, ProductDeleted, ProductPricesUpdated,
         CustomerPriceCreated, CustomerPriceUpdated, CustomerPriceDeleted,
+        OrderCreated, OrderUpdated, OrderItemsUpdated, OrderAssignmentsUpdated,
     ];
 }
 
@@ -83,8 +89,9 @@ public static class AuditEntityTypes
     public const string ProductCategory = "product_category";
     public const string Product = "product";
     public const string CustomerPrice = "customer_price";
+    public const string Order = "order";
 
-    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice];
+    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order];
 }
 
 /// <summary>
@@ -95,8 +102,12 @@ public static class AuditEntityTypes
 /// </summary>
 public static class AuditValueProtection
 {
-    /// <summary>Identifying, non-monetary fields that stay visible in a protected entry.</summary>
-    private static readonly HashSet<string> VisibleFields = new(StringComparer.Ordinal) { "customerId", "productId", "productCode", "currency" };
+    /// <summary>Identifying, non-monetary fields that stay visible in a protected entry (only plain values; objects are hidden).</summary>
+    private static readonly HashSet<string> VisibleFields = new(StringComparer.Ordinal)
+    {
+        "customerId", "productId", "productCode", "currency",
+        "number", "dentistId", "itemCount", "assigneeCount", "addedCount", "removedCount", "changedCount",
+    };
 
     /// <summary>The permission needed to see the values of <paramref name="action"/>, or null when Audit.View suffices.</summary>
     public static string? RequiredPermission(string action) => action switch
@@ -104,7 +115,9 @@ public static class AuditValueProtection
         AuditActions.ProductPricesUpdated
             or AuditActions.CustomerPriceCreated
             or AuditActions.CustomerPriceUpdated
-            or AuditActions.CustomerPriceDeleted => Identity.Permissions.PricesView,
+            or AuditActions.CustomerPriceDeleted
+            or AuditActions.OrderCreated
+            or AuditActions.OrderItemsUpdated => Identity.Permissions.PricesView,
         _ => null,
     };
 

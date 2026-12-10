@@ -160,9 +160,25 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 - `PriceResolver` (for the document tasks): customer price → standard price in the **requested** currency → missing (never zero, never the other currency). `PriceResolver.Finalize` builds the line's `PriceSnapshot` (standard, suggested, final, source `Customer`/`Standard`/`Manual`); a manual price needs `Prices.Override` (403 `price_override_forbidden`), a missing price is 409 `price_missing`.
 - Audited as `customer_price.created`/`updated`/`deleted`.
 
+## Orders and document numbering (T15)
+
+| Endpoint | Permission |
+|---|---|
+| `GET /api/orders` (`search` on number/customer/patient reference, `customerId`, `status`, `assigneeId`, paging), `GET /api/orders/{id}` | `Orders.View` |
+| `POST /api/orders` (header `Idempotency-Key`: a UUID) | `Orders.Create` + `Prices.View` (+ `Orders.Assign` for `assigneeIds`) |
+| `PUT /api/orders/{id}` (dentist, patient reference, dates, notes, `version`) | `Orders.Edit` |
+| `PUT /api/orders/{id}/items` (complete line list, `version`) | `Orders.Edit` + `Prices.View` |
+| `PUT /api/orders/{id}/assignments` (`assigneeIds`, `version`) | `Orders.Assign` |
+
+- Tables `orders.orders`, `orders.order_items`, `orders.order_assignments`, `documents.document_sequences`. Migration `20261209235246_AddOrdersAndDocumentNumbering`.
+- Creation runs in one transaction: eligibility checks with `FOR SHARE` row locks (customer → dentist → products → users), price resolution and snapshots, `Money` totals, `DocumentNumberAllocator` (`ORD-YYYY-NNNNN`, gap-free, row-locked inside the transaction), insert and audit. A retry with the same key returns the original order; the key with another request or user is 409 `idempotency_key_reused`.
+- Manual unit prices need `Prices.Override`. Line `prices` and order `total` appear only with `Prices.View`. Customer and currency are fixed after creation. Status transitions are T16.
+- Audited as `order.created`/`updated`/`items_updated`/`assignments_updated`; the patient reference is recorded only as "changed".
+- Reuse for quotations and invoices: `DocumentNumberAllocator.AllocateAsync(DocumentTypes.Quotation | Invoice)` inside the issuing transaction, and `Money.LineTotal`/`Money.Total`.
+
 ## Audit value protection
 
-`GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.
+`GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.
 
 ## Settings and audit (T09)
 

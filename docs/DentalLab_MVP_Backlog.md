@@ -594,7 +594,7 @@ flowchart TD
 
 **Varësitë:** T11,T12,T13
 
-**Statusi:** Implementuar (2026-12-09), në pritje të miratimit. Pa ndryshime në backend. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Catalog and customer pricing UI (T14)".
+**Statusi:** Miratuar (2026-12-10). Pa ndryshime në backend. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Catalog and customer pricing UI (T14)". Paralajmërimet e Ant Design dhe optimizimi i performancës së frontend-it shtyhen në T32.
 
 ### Objektivi dhe implementimi
 
@@ -621,6 +621,8 @@ flowchart TD
 
 **Varësitë:** T10,T13
 
+**Statusi:** Implementuar (2026-12-10), në pritje të miratimit. Migrimi: `20261209235246_AddOrdersAndDocumentNumbering`. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Orders, numbering and idempotent creation (T15)". Pa ndryshime në frontend.
+
 ### Objektivi dhe implementimi
 
 - **Order/OrderItem:**
@@ -637,23 +639,23 @@ flowchart TD
 
 ### Acceptance criteria dhe testet
 
-- [ ] Krijim dhe editim me permissions.
+- [x] Krijim dhe editim me permissions: `Orders.View`/`Create`/`Edit`/`Assign`; krijimi dhe ndryshimi i rreshtave kërkojnë edhe `Prices.View`; çmimi manual kërkon `Prices.Override`; pa `Prices.View` përgjigjet nuk kanë shuma (`OrderTests`).
 
-- [ ] Sasi pozitive.
+- [x] Sasi pozitive: integer > 0 (validim + check në DB); sasia, kur mungon, merr numrin e dhëmbëve (`OrderContractTests`, `OrderTests`).
 
-- [ ] Monedhë unike.
+- [x] Monedhë unike: `ALL`/`EUR` për porosi; rreshtat referojnë `(OrderId, Currency)`, pa konvertim dhe pa monedhën e paracaktuar të klientit.
 
-- [ ] Çmime të verifikuara server-side.
+- [x] Çmime të verifikuara server-side: `PriceResolver` + `Finalize`, snapshot standard/suggested/final/source, totale `Money` (D007); totalet e klientit nuk pranohen; ndryshimet e çmimeve nuk prekin snapshot-et.
 
-- [ ] Klient/produkt joaktiv refuzohet për shtesa të reja.
+- [x] Klient/produkt joaktiv refuzohet për shtesa të reja: edhe dentist dhe punonjës joaktiv; kontrollet bëhen me `FOR SHARE` brenda transaksionit (test me çaktivizim konkurrent); FK restrictive (fshirja bllokohet).
 
-- [ ] Teste concurrent për numra unikë; retry me të njëjtin idempotency key nuk krijon porosi të dyfishtë.
+- [x] Teste concurrent për numra unikë; retry me të njëjtin idempotency key nuk krijon porosi të dyfishtë: 12 krijime paralele → `ORD-YYYY-00001…00012` pa boshllëqe; inicializim konkurrent i tipit/vitit të ri; rollback nuk konsumon numër; sekuenca të pavarura për tip/vit; retry dhe 6 dublikata paralele me të njëjtin key → një porosi, një numër, një audit; key i njëjtë me kërkesë/përdorues tjetër → 409 `idempotency_key_reused` (`OrderTests`).
 
-- [ ] Referenca e pacientit nuk shfaqet në log ose error response.
+- [x] Referenca e pacientit nuk shfaqet në log ose error response (test me log-et e API-së dhe përgjigjet 400/409); në audit ruhet vetëm "changed".
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-10): backend build 0 warnings/0 errors; 569/569 teste (Domain 77, Application 96, Architecture 37, Integration 359; 83 të reja), 0 failed, 0 skipped; integration 1 min 27 s (PostgreSQL 17 me Testcontainers). Frontend-i nuk u ndryshua dhe nuk u riekzekutua.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip të auditimit për `order.*` mbeten për T17.
 
 ------------------------------------------------------------------------
 

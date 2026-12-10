@@ -346,16 +346,45 @@ public sealed class CatalogService(DentalLabDbContext db, AuditLog audit)
     /// keep their snapshots and are never affected by later catalog changes.
     /// </summary>
     /// <returns>400 <c>validation_failed</c> on <c>productId</c> for an unknown product; 409 <c>product_inactive</c>.</returns>
-    public async Task<AdministrationResult<Done>> CheckUsableForNewDocumentAsync(Guid productId, CancellationToken cancellationToken)
+    public Task<AdministrationResult<Done>> CheckUsableForNewDocumentAsync(Guid productId, CancellationToken cancellationToken) =>
+        CheckUsableForNewDocumentAsync([productId], _ => "productId", cancellationToken);
+
+    /// <summary>
+    /// Checks several products for new document lines in one query. The rows are read <c>FOR SHARE</c>
+    /// in id order: inside the caller's document transaction a concurrent deactivation or deletion waits
+    /// until the document is committed, and concurrent documents lock in the same order.
+    /// </summary>
+    /// <param name="productIds">The products of the new lines, in line order (duplicates allowed).</param>
+    /// <param name="field">The validation field of the line at an index (for example <c>items[2].productId</c>).</param>
+    /// <returns>The first problem in line order: 400 on that line's field for an unknown product; 409 <c>product_inactive</c>.</returns>
+    public async Task<AdministrationResult<Done>> CheckUsableForNewDocumentAsync(IReadOnlyList<Guid> productIds, Func<int, string> field, CancellationToken cancellationToken)
     {
-        var active = await db.Set<Product>().Where(product => product.Id == productId)
-            .Select(product => (bool?)product.IsActive).SingleOrDefaultAsync(cancellationToken);
-        return active switch
+        ArgumentNullException.ThrowIfNull(productIds);
+        ArgumentNullException.ThrowIfNull(field);
+        if (productIds.Count == 0)
         {
-            null => AdministrationResult.Invalid<Done>("productId", "The product does not exist."),
-            false => AdministrationResult.Conflict<Done>(CatalogErrorCodes.ProductInactive),
-            _ => AdministrationResult.Ok(default(Done)),
-        };
+            return AdministrationResult.Ok(default(Done));
+        }
+
+        var ids = productIds.Distinct().ToArray();
+        var rows = await db.Database.SqlQuery<LockedActiveRow>(
+            $"""SELECT "Id", "IsActive" FROM catalog.products WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR SHARE""").ToListAsync(cancellationToken);
+        var active = rows.ToDictionary(row => row.Id, row => row.IsActive);
+
+        for (var index = 0; index < productIds.Count; index++)
+        {
+            if (!active.TryGetValue(productIds[index], out var isActive))
+            {
+                return AdministrationResult.Invalid<Done>(field(index), "The product does not exist.");
+            }
+
+            if (!isActive)
+            {
+                return AdministrationResult.Conflict<Done>(CatalogErrorCodes.ProductInactive);
+            }
+        }
+
+        return AdministrationResult.Ok(default(Done));
     }
 
     // ---- Helpers ----------------------------------------------------------------------------------

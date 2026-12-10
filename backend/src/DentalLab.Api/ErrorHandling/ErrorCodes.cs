@@ -79,6 +79,12 @@ public static class ErrorCodes
     /// <summary>403: a manual unit price needs Prices.Override (T13, price resolution).</summary>
     public const string PriceOverrideForbidden = Application.Catalog.PricingErrorCodes.PriceOverrideForbidden;
 
+    /// <summary>409: a user newly assigned to an order is inactive (T15).</summary>
+    public const string AssigneeInactive = Application.Orders.OrderErrorCodes.AssigneeInactive;
+
+    /// <summary>409: the Idempotency-Key was already used for a different order request or by another user (T15).</summary>
+    public const string IdempotencyKeyReused = Application.Orders.OrderErrorCodes.IdempotencyKeyReused;
+
     public const string PayloadTooLarge = "payload_too_large";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string TooManyRequests = "too_many_requests";

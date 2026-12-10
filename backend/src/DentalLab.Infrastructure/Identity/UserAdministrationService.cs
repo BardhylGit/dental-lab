@@ -318,6 +318,26 @@ public sealed class UserAdministrationService(DentalLabDbContext db, UserManager
         return AdministrationResult.Invalid<T>(field, string.Join(" ", errors.Select(error => error.Description)));
     }
 
+    /// <summary>
+    /// For assigning employees to work (T15, D003): the active flag of each existing user among
+    /// <paramref name="userIds"/> (unknown ids are absent). Users without login may be assigned; only
+    /// <c>IsActive</c> matters. The rows are read <c>FOR SHARE</c> in id order, so inside the caller's
+    /// transaction a concurrent deactivation waits until the assignment is committed.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, bool>> LockActiveStatesForAssignmentAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        if (userIds.Count == 0)
+        {
+            return new Dictionary<Guid, bool>();
+        }
+
+        var ids = userIds.Distinct().ToArray();
+        var rows = await db.Database.SqlQuery<LockedActiveRow>(
+            $"""SELECT "Id", "IsActive" FROM identity.users WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR SHARE""").ToListAsync(cancellationToken);
+        return rows.ToDictionary(row => row.Id, row => row.IsActive);
+    }
+
     private static string EscapeLike(string value) =>
         value.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("%", @"\%", StringComparison.Ordinal).Replace("_", @"\_", StringComparison.Ordinal);
 
