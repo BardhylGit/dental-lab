@@ -85,6 +85,12 @@ public static class ErrorCodes
     /// <summary>409: the Idempotency-Key was already used for a different order request or by another user (T15).</summary>
     public const string IdempotencyKeyReused = Application.Orders.OrderErrorCodes.IdempotencyKeyReused;
 
+    /// <summary>409: the order lifecycle doesn't allow this status change from the current status (T16).</summary>
+    public const string OrderTransitionNotAllowed = Application.Orders.OrderErrorCodes.TransitionNotAllowed;
+
+    /// <summary>409: the order's status doesn't allow this edit (T16).</summary>
+    public const string OrderNotEditable = Application.Orders.OrderErrorCodes.NotEditable;
+
     public const string PayloadTooLarge = "payload_too_large";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string TooManyRequests = "too_many_requests";

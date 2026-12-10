@@ -176,6 +176,20 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 - Audited as `order.created`/`updated`/`items_updated`/`assignments_updated`; the patient reference is recorded only as "changed".
 - Reuse for quotations and invoices: `DocumentNumberAllocator.AllocateAsync(DocumentTypes.Quotation | Invoice)` inside the issuing transaction, and `Money.LineTotal`/`Money.Total`.
 
+## Order lifecycle (T16)
+
+| Endpoint (body) | Permission | Allowed |
+|---|---|---|
+| `POST /api/orders/{id}/status` (`status`, `version`) | `Orders.UpdateStatus` | `Pending → InProgress`, `InProgress → Ready`, `Ready → InProgress` (rework), `Ready → Delivered` |
+| `POST /api/orders/{id}/cancel` (`reason`, `version`) | `Orders.Cancel` | `Pending`/`InProgress`/`Ready → Cancelled` (terminal) |
+| `POST /api/orders/{id}/reopen` (`reason`, `version`) | `Orders.Reopen` | `Delivered → Ready` |
+
+- The rules live in `DentalLab.Domain.Orders.OrderLifecycle` (matrix, `AllowsFinancialEdits`, `AllowsEdits`); `OrderService` is the only code that changes a status. No other endpoint has a status property.
+- Reasons are required (non-blank, ≤ 500 characters, trimmed). None of the three needs `Prices.View`; amounts are left out of the response without it.
+- Edits: lines (`PUT …/items`) only in `Pending`, `InProgress`, `Ready`; details and assignments in every status except `Cancelled`. Otherwise 409 `order_not_editable`; a transition outside the matrix is 409 `order_transition_not_allowed`.
+- Every lifecycle operation and edit checks the order `version` (stale → 409 `concurrency_conflict`) and writes the order row with it as the expected `xmin`, so two mutations based on one version never both commit. Status and audit commit together; rejections change and audit nothing.
+- Audited as `order.status_changed`, `order.cancelled`, `order.reopened` (`number`, `status` from → to, `reason`); this is the order's status history (no extra table, no migration).
+
 ## Audit value protection
 
 `GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.

@@ -14,7 +14,9 @@ namespace DentalLab.Api.Orders;
 /// with <c>Prices.View</c>. Creating needs <c>Orders.Create</c> and <c>Prices.View</c> (a financial
 /// document) plus an <c>Idempotency-Key</c> header (a UUID); editing details needs <c>Orders.Edit</c>,
 /// replacing lines <c>Orders.Edit</c> and <c>Prices.View</c>, and assignments <c>Orders.Assign</c>.
-/// Manual unit prices need <c>Prices.Override</c>. Status changes are T16; orders are never deleted.
+/// Manual unit prices need <c>Prices.Override</c>. Status changes (T16) need <c>Orders.UpdateStatus</c>,
+/// cancelling <c>Orders.Cancel</c> and reopening <c>Orders.Reopen</c>, never <c>Prices.View</c> (amounts
+/// are then left out of the response). Orders are never deleted.
 /// </summary>
 [ApiController]
 [Route("api/orders")]
@@ -88,6 +90,28 @@ public sealed class OrdersController(OrderService orders, ProblemDetailsFactory 
     [RequirePermission(Permissions.OrdersAssign)]
     public async Task<ActionResult<OrderResponse>> UpdateAssignments(Guid id, UpdateOrderAssignmentsRequest request, CancellationToken cancellationToken) =>
         Result(await orders.UpdateAssignmentsAsync(id, request, Caller().CanSeePrices, cancellationToken));
+
+    /// <summary>
+    /// A work-progress status change (T16): <c>Pending → InProgress</c>, <c>InProgress → Ready</c>,
+    /// <c>Ready → InProgress</c> (rework), <c>Ready → Delivered</c>. Anything else is 409
+    /// <c>order_transition_not_allowed</c>; cancelling and reopening have their own endpoints.
+    /// </summary>
+    [HttpPost("{id:guid}/status")]
+    [RequirePermission(Permissions.OrdersUpdateStatus)]
+    public async Task<ActionResult<OrderResponse>> ChangeStatus(Guid id, ChangeOrderStatusRequest request, CancellationToken cancellationToken) =>
+        Result(await orders.ChangeStatusAsync(id, request, Caller().CanSeePrices, cancellationToken));
+
+    /// <summary>Cancels a <c>Pending</c>, <c>InProgress</c> or <c>Ready</c> order with a reason (T16). The order and its number are kept.</summary>
+    [HttpPost("{id:guid}/cancel")]
+    [RequirePermission(Permissions.OrdersCancel)]
+    public async Task<ActionResult<OrderResponse>> Cancel(Guid id, OrderReasonRequest request, CancellationToken cancellationToken) =>
+        Result(await orders.CancelAsync(id, request, Caller().CanSeePrices, cancellationToken));
+
+    /// <summary>Reopens a <c>Delivered</c> order to <c>Ready</c> with a reason (T16).</summary>
+    [HttpPost("{id:guid}/reopen")]
+    [RequirePermission(Permissions.OrdersReopen)]
+    public async Task<ActionResult<OrderResponse>> Reopen(Guid id, OrderReasonRequest request, CancellationToken cancellationToken) =>
+        Result(await orders.ReopenAsync(id, request, Caller().CanSeePrices, cancellationToken));
 
     /// <summary>The caller's current permissions (read from the database on this request).</summary>
     private OrderCaller Caller()

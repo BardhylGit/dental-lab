@@ -13,6 +13,7 @@ public static class OrderLimits
     public const int MaxItems = 100;
     public const int MaxAssignees = 20;
     public const int MaxSearchLength = 100;
+    public const int MaxReasonLength = 500;
 }
 
 /// <summary>Stable error codes of the order module (returned as ProblemDetails <c>code</c>).</summary>
@@ -23,6 +24,12 @@ public static class OrderErrorCodes
 
     /// <summary>409: the <c>Idempotency-Key</c> was already used for a different order request (another payload or another user).</summary>
     public const string IdempotencyKeyReused = "idempotency_key_reused";
+
+    /// <summary>409: the lifecycle doesn't allow this status change from the order's current status (T16, D005).</summary>
+    public const string TransitionNotAllowed = "order_transition_not_allowed";
+
+    /// <summary>409: the order's status doesn't allow this change (cancelled orders; financial edits of delivered orders) (T16).</summary>
+    public const string NotEditable = "order_not_editable";
 }
 
 /// <summary>
@@ -82,6 +89,16 @@ public sealed record ReplaceOrderItemsRequest(IReadOnlyList<OrderItemRequest> It
 
 /// <summary><c>PUT /api/orders/{id}/assignments</c>: the complete list of assigned employees.</summary>
 public sealed record UpdateOrderAssignmentsRequest(IReadOnlyList<Guid> AssigneeIds, uint Version);
+
+/// <summary>
+/// <c>POST /api/orders/{id}/status</c>: a work-progress transition (<c>Pending → InProgress</c>,
+/// <c>InProgress → Ready</c>, <c>Ready → InProgress</c> rework, <c>Ready → Delivered</c>). Cancelling and
+/// reopening have their own operations.
+/// </summary>
+public sealed record ChangeOrderStatusRequest(string Status, uint Version);
+
+/// <summary><c>POST /api/orders/{id}/cancel</c> and <c>POST /api/orders/{id}/reopen</c>: a mandatory reason.</summary>
+public sealed record OrderReasonRequest(string Reason, uint Version);
 
 /// <summary>Filters for <c>GET /api/orders</c>.</summary>
 public sealed record OrderListFilter
@@ -179,6 +196,25 @@ public static class OrderMessages
     public const string Assignees = "Assignees must be distinct users (at most 20).";
     public const string Total = "The order total exceeds the largest supported amount.";
     public const string Status = "Unknown order status.";
+    public const string Reason = "A reason of at most 500 characters is required.";
+}
+
+public sealed class ChangeOrderStatusRequestValidator : AbstractValidator<ChangeOrderStatusRequest>
+{
+    public ChangeOrderStatusRequestValidator()
+    {
+        RuleFor(request => request.Status).Must(OrderStatuses.IsDefined).WithMessage(OrderMessages.Status);
+    }
+}
+
+public sealed class OrderReasonRequestValidator : AbstractValidator<OrderReasonRequest>
+{
+    public OrderReasonRequestValidator()
+    {
+        RuleFor(request => request.Reason)
+            .Must(reason => !string.IsNullOrWhiteSpace(reason) && reason.Trim().Length <= OrderLimits.MaxReasonLength)
+            .WithMessage(OrderMessages.Reason);
+    }
 }
 
 /// <summary>Validates one line; internal so the assembly scan doesn't register it (it is used by the request validators).</summary>

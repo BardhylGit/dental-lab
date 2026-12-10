@@ -20,6 +20,64 @@ public static class OrderStatuses
     public static bool IsDefined(string? status) => status is Pending or InProgress or Ready or Delivered or Cancelled;
 }
 
+/// <summary>The lifecycle operations that change an order's status (T16), each with its own permission.</summary>
+public enum OrderOperation
+{
+    /// <summary>A work-progress transition (<c>Orders.UpdateStatus</c>), including rework <c>Ready → InProgress</c>.</summary>
+    ChangeStatus,
+
+    /// <summary>Cancellation with a reason (<c>Orders.Cancel</c>); <c>Cancelled</c> is terminal.</summary>
+    Cancel,
+
+    /// <summary>Reopening <c>Delivered → Ready</c> with a reason (<c>Orders.Reopen</c>).</summary>
+    Reopen,
+}
+
+/// <summary>One permitted status change and the operation that performs it.</summary>
+public readonly record struct OrderTransition(string From, string To, OrderOperation Operation);
+
+/// <summary>
+/// The order lifecycle (D005, T16): the only place that decides which status changes and which edits
+/// are allowed. Everything not listed is rejected. Invoicing never changes the status; the extra limits
+/// for orders on an active issued invoice (only <c>Ready → Delivered</c>, no rework, reopening,
+/// cancellation or financial edits) are added by T23.
+/// </summary>
+public static class OrderLifecycle
+{
+    /// <summary>Every permitted transition.</summary>
+    public static IReadOnlyList<OrderTransition> Transitions { get; } =
+    [
+        new(OrderStatuses.Pending, OrderStatuses.InProgress, OrderOperation.ChangeStatus),
+        new(OrderStatuses.InProgress, OrderStatuses.Ready, OrderOperation.ChangeStatus),
+        new(OrderStatuses.Ready, OrderStatuses.InProgress, OrderOperation.ChangeStatus),
+        new(OrderStatuses.Ready, OrderStatuses.Delivered, OrderOperation.ChangeStatus),
+        new(OrderStatuses.Delivered, OrderStatuses.Ready, OrderOperation.Reopen),
+        new(OrderStatuses.Pending, OrderStatuses.Cancelled, OrderOperation.Cancel),
+        new(OrderStatuses.InProgress, OrderStatuses.Cancelled, OrderOperation.Cancel),
+        new(OrderStatuses.Ready, OrderStatuses.Cancelled, OrderOperation.Cancel),
+    ];
+
+    /// <summary>Whether <paramref name="operation"/> may change the status from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    public static bool IsAllowed(string from, string to, OrderOperation operation) => Transitions.Contains(new OrderTransition(from, to, operation));
+
+    /// <summary>The target of a cancellation or reopening (the operation decides it), or null for a status change.</summary>
+    public static string? TargetOf(OrderOperation operation) => operation switch
+    {
+        OrderOperation.Cancel => OrderStatuses.Cancelled,
+        OrderOperation.Reopen => OrderStatuses.Ready,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Financial values (lines, quantities, prices) may change only while the order is not
+    /// <c>Delivered</c> and not <c>Cancelled</c> (D005). Customer and currency never change (T15).
+    /// </summary>
+    public static bool AllowsFinancialEdits(string status) => status is OrderStatuses.Pending or OrderStatuses.InProgress or OrderStatuses.Ready;
+
+    /// <summary>Non-financial details and assignments may change in every status except the terminal <c>Cancelled</c>.</summary>
+    public static bool AllowsEdits(string status) => OrderStatuses.IsDefined(status) && status != OrderStatuses.Cancelled;
+}
+
 /// <summary>The optional, informational arch of an order line (D004): upper, lower or both jaws.</summary>
 public static class DentalArches
 {

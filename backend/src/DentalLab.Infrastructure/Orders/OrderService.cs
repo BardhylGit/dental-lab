@@ -25,7 +25,8 @@ namespace DentalLab.Infrastructure.Orders;
 /// <summary>
 /// Orders (T15): idempotent creation with number allocation, eligibility checks and price snapshots in
 /// one transaction; editing of details, lines and assignments with optimistic concurrency; listing and
-/// reading with amounts only for callers who may see prices. Status transitions are T16.
+/// reading with amounts only for callers who may see prices. Status transitions (T16) follow
+/// <see cref="OrderLifecycle"/>, which also decides which edits a status allows.
 /// </summary>
 /// <remarks>
 /// <para>Every change and its audit entry are saved by one <c>SaveChanges</c> inside one transaction.
@@ -321,6 +322,11 @@ public sealed class OrderService(
             return AdministrationResult.NotFound<OrderResponse>();
         }
 
+        if (CheckEditable(order, request.Version, financial: false) is { } notEditable)
+        {
+            return notEditable;
+        }
+
         db.Entry(order).Property(row => row.Version).OriginalValue = request.Version;
 
         var changes = new Dictionary<string, object?>();
@@ -385,6 +391,11 @@ public sealed class OrderService(
         if (order is null)
         {
             return AdministrationResult.NotFound<OrderResponse>();
+        }
+
+        if (CheckEditable(order, request.Version, financial: true) is { } notEditable)
+        {
+            return notEditable;
         }
 
         db.Entry(order).Property(row => row.Version).OriginalValue = request.Version;
@@ -548,6 +559,11 @@ public sealed class OrderService(
             return AdministrationResult.NotFound<OrderResponse>();
         }
 
+        if (CheckEditable(order, request.Version, financial: false) is { } notEditable)
+        {
+            return notEditable;
+        }
+
         db.Entry(order).Property(row => row.Version).OriginalValue = request.Version;
 
         var current = order.Assignments.Select(assignment => assignment.UserId).ToHashSet();
@@ -582,6 +598,91 @@ public sealed class OrderService(
         }
 
         return await SaveEditAsync(transaction, order, AuditActions.OrderAssignmentsUpdated, changes, includePrices, cancellationToken);
+    }
+
+    // ---- Lifecycle (T16) --------------------------------------------------------------------------
+
+    /// <summary>
+    /// A work-progress transition (<c>Pending → InProgress → Ready → Delivered</c>, rework
+    /// <c>Ready → InProgress</c>). Cancelling and reopening are separate operations with a reason.
+    /// </summary>
+    /// <returns>The order; 404; 409 <c>concurrency_conflict</c> (stale version) or <c>order_transition_not_allowed</c>.</returns>
+    public Task<AdministrationResult<OrderResponse>> ChangeStatusAsync(Guid id, ChangeOrderStatusRequest request, bool includePrices, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return TransitionAsync(id, OrderOperation.ChangeStatus, request.Status, null, request.Version, AuditActions.OrderStatusChanged, includePrices, cancellationToken);
+    }
+
+    /// <summary>Cancels a <c>Pending</c>, <c>InProgress</c> or <c>Ready</c> order (terminal). The order, its number and lines are kept.</summary>
+    public Task<AdministrationResult<OrderResponse>> CancelAsync(Guid id, OrderReasonRequest request, bool includePrices, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return TransitionAsync(id, OrderOperation.Cancel, OrderStatuses.Cancelled, request.Reason, request.Version, AuditActions.OrderCancelled, includePrices, cancellationToken);
+    }
+
+    /// <summary>Reopens a <c>Delivered</c> order to <c>Ready</c>, keeping its number and price snapshots.</summary>
+    public Task<AdministrationResult<OrderResponse>> ReopenAsync(Guid id, OrderReasonRequest request, bool includePrices, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return TransitionAsync(id, OrderOperation.Reopen, OrderStatuses.Ready, request.Reason, request.Version, AuditActions.OrderReopened, includePrices, cancellationToken);
+    }
+
+    /// <summary>
+    /// The single path for status changes: the order row is written with the client's version as the
+    /// expected <c>xmin</c>, so of two concurrent mutations based on the same version only one commits
+    /// (the other is 409 <c>concurrency_conflict</c>), and the status and its audit entry commit together.
+    /// Every rule comes from <see cref="OrderLifecycle"/>.
+    /// </summary>
+    private async Task<AdministrationResult<OrderResponse>> TransitionAsync(
+        Guid id, OrderOperation operation, string target, string? reason, uint version, string action, bool includePrices, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var order = await db.Set<Order>().SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
+        if (order is null)
+        {
+            return AdministrationResult.NotFound<OrderResponse>();
+        }
+
+        if (order.Version != version)
+        {
+            return AdministrationResult.Conflict<OrderResponse>(AdministrationErrorCodes.ConcurrencyConflict);
+        }
+
+        if (!OrderLifecycle.IsAllowed(order.Status, target, operation))
+        {
+            return AdministrationResult.Conflict<OrderResponse>(OrderErrorCodes.TransitionNotAllowed);
+        }
+
+        var changes = new Dictionary<string, object?>
+        {
+            ["number"] = order.Number,
+            ["status"] = AuditLog.Change(order.Status, target),
+        };
+        if (reason is not null)
+        {
+            changes["reason"] = reason.Trim();
+        }
+
+        db.Entry(order).Property(row => row.Version).OriginalValue = version;
+        order.Status = target;
+        return await SaveEditAsync(transaction, order, action, changes, includePrices, cancellationToken);
+    }
+
+    /// <summary>
+    /// 409 <c>concurrency_conflict</c> for a stale version, 409 <c>order_not_editable</c> when the status
+    /// doesn't allow the edit (financial: lines and amounts; otherwise details and assignments); null when allowed.
+    /// The check reads the row at the client's version, and the save requires that version, so a concurrent
+    /// transition can't slip between the check and the write.
+    /// </summary>
+    private static AdministrationResult<OrderResponse>? CheckEditable(Order order, uint version, bool financial)
+    {
+        if (order.Version != version)
+        {
+            return AdministrationResult.Conflict<OrderResponse>(AdministrationErrorCodes.ConcurrencyConflict);
+        }
+
+        var allowed = financial ? OrderLifecycle.AllowsFinancialEdits(order.Status) : OrderLifecycle.AllowsEdits(order.Status);
+        return allowed ? null : AdministrationResult.Conflict<OrderResponse>(OrderErrorCodes.NotEditable);
     }
 
     // ---- Helpers ----------------------------------------------------------------------------------

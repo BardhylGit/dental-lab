@@ -798,9 +798,15 @@ Implementation parameters for T14. No backend change; no business rule changed. 
 | Errors | Albanian messages for `product_code_taken`, `category_name_taken`, `category_in_use`, `product_has_history`, `product_inactive`, `customer_price_exists`, `price_missing`, `price_override_forbidden`; field mapping for `code`, `name`, `unit`, `categoryId`, `all`, `eur`, `productId`, `currency`, `amount`. A stale version offers "Ringarko" and never replays the change. Deletion blocked by history advises deactivation |
 | Audit labels | Albanian labels for `product_category.*`, `product.*` (including `prices_updated`) and `customer_price.*`, their entity types, and the catalog fields including the redacted `amountChanged`/`ALLChanged`/`EURChanged` (shown as "u ndryshua", never with a value). Unknown actions are still shown with their code |
 
-## Orders, numbering and idempotent creation (T15, 2026-12-10)
+## Orders, numbering and idempotent creation (T15, approved 2026-12-10)
 
-Implementation parameters for T15 (D001–D007, D010, D014, D026, ADR 0004). No business rule changed. The rest of T15 is pending approval. **Approved on 2026-12-10, before T15 verification:** these seven implementation decisions:
+Implementation parameters for T15 (D001–D007, D010, D014, D026, ADR 0004). No business rule changed. **T15 approved on 2026-12-10** (backend 569/569; integration 1 min 27 s). Also approved with it:
+- Request validation may answer 400 before the action-level `Prices.View` check.
+- An idempotent creation retry returns the current representation of the original order.
+- Short row-lock waits during concurrent eligibility changes are acceptable.
+- Line numbers need no unique constraint while they only order the display.
+
+**Approved on 2026-12-10, before T15 verification:** these seven implementation decisions:
 1. Assigning employees at creation also needs `Orders.Assign`.
 2. Customer and currency are fixed after creation.
 3. Lines are edited by replacing the complete list; existing lines keep their snapshot, and a different unit price on an existing line is a manual price (`Prices.Override`).
@@ -831,6 +837,26 @@ Implementation parameters for T15 (D001–D007, D010, D014, D026, ADR 0004). No 
 - **T17:** Albanian audit labels for `order.created`, `order.updated`, `order.items_updated`, `order.assignments_updated`, entity type `order`, and fields `number`, `dentistId`, `receivedDate`, `dueDate`, `notesChanged`, `patientReferenceChanged`, `itemCount`, `assigneeCount`, `addedCount`, `removedCount`, `changedCount`, `added`, `removed`, `total`/`totalChanged`; Albanian messages for `assignee_inactive` and `idempotency_key_reused`; the client sends a new UUID `Idempotency-Key` per creation attempt and reuses it on retries.
 - **T19/T20/T23:** reuse `DocumentNumberAllocator` (types `QUO`, `INV`) inside the issuing transaction, `Money` for totals, the locked eligibility checks and the same idempotency pattern (key and fingerprint stored with the result, unique index).
 - **T23:** block financial edits and status changes of actively invoiced orders.
+
+## Order lifecycle (T16, awaiting approval)
+
+Implementation parameters for T16 (D005, D013, D026). No business rule changed; items marked **(approval)** are interpretations awaiting the user's approval.
+
+| Parameter | Decision |
+|---|---|
+| Matrix | Exactly D005: `Pending → InProgress`, `InProgress → Ready`, `Ready → InProgress` (rework), `Ready → Delivered`, `Delivered → Ready` (reopen only), `Pending`/`InProgress`/`Ready → Cancelled`. `Cancelled` is terminal; nothing returns to `Pending`; no same-status transitions. New orders are `Pending`. Centralized in `DentalLab.Domain.Orders.OrderLifecycle` (operation-aware: a transition is allowed only through its operation) |
+| Endpoints | `POST /api/orders/{id}/status` `{status, version}` (`Orders.UpdateStatus`; only the four work-progress transitions), `POST /api/orders/{id}/cancel` `{reason, version}` (`Orders.Cancel`), `POST /api/orders/{id}/reopen` `{reason, version}` (`Orders.Reopen`). All return 200 with the order; none needs `Prices.View` (amounts omitted without it). Existing permissions only. The general update endpoint has no status property |
+| Reasons **(approval)** | Required for cancel (D013 pattern) and reopen (D005): non-blank, ≤ 500 characters, stored trimmed; 400 `validation_failed` on `reason` |
+| Edit restrictions **(approval)** | Lines (`PUT …/items`, financial) only in `Pending`, `InProgress`, `Ready`. Details (`PUT /api/orders/{id}`) and assignments (`PUT …/assignments`), being non-financial, in every status except `Cancelled`. Otherwise 409 `order_not_editable` (new). A transition outside the matrix is 409 `order_transition_not_allowed` (new). No repricing on any transition |
+| Cancellation | Keeps the order, lines, snapshots, assignments, number and history; never deletes it and never releases or reuses the number |
+| Concurrency | Every lifecycle operation and edit loads the order, rejects a stale `version` (409 `concurrency_conflict`), checks the status and writes the order row with that version as the expected `xmin`. A concurrent mutation that commits first changes `xmin`, so the second write updates no row → 409 `concurrency_conflict` (proven with forced row-lock races: deliver vs line edit, deliver vs cancel, double transition, transition vs assignments/details). No explicit locks added |
+| Audit and history | `order.status_changed`, `order.cancelled`, `order.reopened` with `number`, `status` (`from` → `to`) and, for cancel/reopen, `reason`; actor, time and correlation id come from the audit entry. Saved by the same `SaveChanges` as the status. Not price-protected (no amounts). Rejections aren't audited. The audit log is the status history: no history table, no migration |
+| Financial status | Orders have no financial or invoicing status that can be set; invoicing never changes the order status (D005) |
+
+### For later tasks (from T16)
+
+- **T17:** Albanian labels: statuses `Pending` "Në pritje", `InProgress` "Në punim", `Ready` "Gati", `Delivered` "Dorëzuar", `Cancelled` "Anuluar"; actions "Fillo punën", "Gati", "Ripunim", "Dorëzo", "Anulo", "Rihap". Audit labels for `order.status_changed`, `order.cancelled`, `order.reopened` and fields `status`, `reason`. Messages for `order_transition_not_allowed` and `order_not_editable`. Offer only the transitions of the current status that the user's permissions allow; ask for a reason on cancel and reopen; hide line editing outside `Pending`/`InProgress`/`Ready`.
+- **T23:** while an order is on an active issued invoice, keep `Ready → Delivered` and block: `Ready → InProgress` in `ChangeStatusAsync`, reopen (`ReopenAsync`), cancel (`CancelAsync`), and line edits (`ReplaceItemsAsync`). Add the check in `OrderService.TransitionAsync`/`CheckEditable` from the invoice links, inside the same transaction, and lock order rows at invoice issue so the check and the issue can't interleave.
 
 ## Engineering requirements (approved with T01)
 

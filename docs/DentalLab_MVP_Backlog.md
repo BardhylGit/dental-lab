@@ -621,7 +621,7 @@ flowchart TD
 
 **Varësitë:** T10,T13
 
-**Statusi:** Implementuar (2026-12-10), në pritje të miratimit. Migrimi: `20261209235246_AddOrdersAndDocumentNumbering`. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Orders, numbering and idempotent creation (T15)". Pa ndryshime në frontend.
+**Statusi:** Miratuar (2026-12-10). Migrimi: `20261209235246_AddOrdersAndDocumentNumbering`. Parametrat: `docs/decisions/T01-business-rules.md`, seksioni "Orders, numbering and idempotent creation (T15)". Pa ndryshime në frontend.
 
 ### Objektivi dhe implementimi
 
@@ -680,10 +680,12 @@ flowchart TD
 
 ### Acceptance criteria dhe testet
 
-- [ ] Teste për transitions të lejuara/refuzuara, rihapje me/pa permission dhe arsye, konkurrencë, anulim dhe histori.
-- [ ] Statusi financiar nuk ndryshohet manualisht.
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+**Statusi:** Implementuar, në pritje të miratimit. Pa migrim (historia = audit log).
+
+- [x] Teste për transitions të lejuara/refuzuara, rihapje me/pa permission dhe arsye, konkurrencë, anulim dhe histori: matrica e plotë 5×5×3 (`OrderLifecycleTests` në Domain) dhe 35 operacione nëpërmjet API-së; leje të veçanta `Orders.UpdateStatus`/`Cancel`/`Reopen` (403 pa to, pa nevojë për `Prices.View`, pa shuma në përgjigje); arsye bosh/mungon/> 500 → 400; version i vjetër → 409; gara të detyruara me row lock (dorëzim vs editim rreshtash, dorëzim vs anulim, dy tranzicione, tranzicion vs caktime/detaje) → vetëm njëra kalon; numri dhe snapshot-et ruhen; histori në audit me status nga → në dhe arsye (`OrderLifecycleTests` në Integration).
+- [x] Statusi financiar nuk ndryshohet manualisht: porosia nuk ka status financiar; endpoint-i i përgjithshëm nuk ka fushë statusi; rreshtat (vlerat financiare) editohen vetëm në Pending/InProgress/Ready (409 `order_not_editable` në Delivered/Cancelled).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-10): backend build 0 warnings/0 errors; 683/683 teste (Domain 165, Application 107, Architecture 37, Integration 374; 114 të reja), 0 failed, 0 skipped; integration 3 min 13 s (PostgreSQL 17 me Testcontainers). Frontend-i nuk u ndryshua dhe nuk u riekzekutua.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Etiketat shqip dhe UI mbeten për T17; kufizimet e faturës aktive për T23.
 
 ### Diagram
 

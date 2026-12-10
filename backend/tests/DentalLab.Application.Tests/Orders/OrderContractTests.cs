@@ -125,6 +125,54 @@ public sealed class OrderContractTests
         Assert.False(redacted.TryGetProperty("total", out _));
     }
 
+    // ---- Lifecycle (T16) --------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("InProgress", true)]
+    [InlineData("Cancelled", true)]
+    [InlineData("inprogress", false)]
+    [InlineData("Archived", false)]
+    [InlineData("", false)]
+    public void TheTargetStatusIsAKnownStatus(string status, bool valid)
+    {
+        var result = new ChangeOrderStatusRequestValidator().Validate(new ChangeOrderStatusRequest(status, 1));
+
+        Assert.Equal(valid, result.IsValid);
+        if (!valid)
+        {
+            Assert.Equal("Status", Assert.Single(result.Errors).PropertyName);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\t\n")]
+    [InlineData(null)]
+    public void AReasonIsRequired(string? reason) =>
+        Assert.Equal("Reason", Assert.Single(new OrderReasonRequestValidator().Validate(new OrderReasonRequest(reason!, 1)).Errors).PropertyName);
+
+    [Fact]
+    public void AReasonHasAtMost500CharactersAndIsNeverEchoed()
+    {
+        var validator = new OrderReasonRequestValidator();
+
+        Assert.True(validator.Validate(new OrderReasonRequest("  " + new string('a', 500) + "  ", 1)).IsValid);
+        var error = Assert.Single(validator.Validate(new OrderReasonRequest("ARSYE-" + new string('b', 500), 1)).Errors);
+        Assert.DoesNotContain("ARSYE", error.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LifecycleEventsAreAuditedWithoutPriceProtection()
+    {
+        Assert.Contains(AuditActions.OrderStatusChanged, AuditActions.All);
+        Assert.Contains(AuditActions.OrderCancelled, AuditActions.All);
+        Assert.Contains(AuditActions.OrderReopened, AuditActions.All);
+        Assert.Null(AuditValueProtection.RequiredPermission(AuditActions.OrderStatusChanged));
+        Assert.Null(AuditValueProtection.RequiredPermission(AuditActions.OrderCancelled));
+        Assert.Null(AuditValueProtection.RequiredPermission(AuditActions.OrderReopened));
+    }
+
     private static FluentValidation.Results.ValidationResult Validate(CreateOrderRequest request) => new CreateOrderRequestValidator().Validate(request);
 
     private static void AssertInvalid(CreateOrderRequest request, string field)

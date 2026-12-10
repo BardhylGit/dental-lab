@@ -62,6 +62,9 @@ public static class AuditActions
     public const string OrderUpdated = "order.updated";
     public const string OrderItemsUpdated = "order.items_updated";
     public const string OrderAssignmentsUpdated = "order.assignments_updated";
+    public const string OrderStatusChanged = "order.status_changed";
+    public const string OrderCancelled = "order.cancelled";
+    public const string OrderReopened = "order.reopened";
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -75,6 +78,7 @@ public static class AuditActions
         ProductCreated, ProductUpdated, ProductDeleted, ProductPricesUpdated,
         CustomerPriceCreated, CustomerPriceUpdated, CustomerPriceDeleted,
         OrderCreated, OrderUpdated, OrderItemsUpdated, OrderAssignmentsUpdated,
+        OrderStatusChanged, OrderCancelled, OrderReopened,
     ];
 }
 
