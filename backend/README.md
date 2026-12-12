@@ -190,6 +190,18 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 - Every lifecycle operation and edit checks the order `version` (stale → 409 `concurrency_conflict`) and writes the order row with it as the expected `xmin`, so two mutations based on one version never both commit. Status and audit commit together; rejections change and audit nothing.
 - Audited as `order.status_changed`, `order.cancelled`, `order.reopened` (`number`, `status` from → to, `reason`); this is the order's status history (no extra table, no migration).
 
+## Order-entry lookups (T17)
+
+Read-only endpoints for the orders UI; no persistence, no numbers, no audit, no migration.
+
+| Endpoint | Permission | Returns |
+|---|---|---|
+| `GET /api/orders/price-preview?customerId=&currency=&productIds=…` (1–100 ids) | `Orders.Create` or `Orders.Edit`, **and** `Prices.View` (checked in the action) | Per known product: `standardPrice`, `suggestedPrice` (null = missing; 0 is a price) and `source` (`Customer`/`Standard`/null), through `PriceResolver` in the given currency (never converted). Unknown ids are omitted. A preview only: the order is priced again when saved |
+| `GET /api/orders/assignable-users?search=&page=&pageSize=` | `Orders.View` or `Orders.Assign` | Active users, including those without application access, as `{id, fullName}` (searched by full name; no user name, role or e-mail) |
+
+- `GET /api/orders` rows now also carry `assignees` (`{id, name}`, sorted by name); a backward-compatible addition.
+- Inactive customers, products or employees aren't rejected by the preview; they stay rejected (409) when an order is saved.
+
 ## Audit value protection
 
 `GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.

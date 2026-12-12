@@ -113,6 +113,25 @@ public sealed record OrderListFilter
     public Guid? AssigneeId { get; init; }
 }
 
+/// <summary>
+/// <c>GET /api/orders/price-preview</c> (T17): the prices a new line of a product would get now for the
+/// customer in the currency. Read-only; the order operations resolve prices again and are authoritative.
+/// </summary>
+public sealed record OrderPricePreviewQuery
+{
+    public Guid CustomerId { get; init; }
+
+    public string? Currency { get; init; }
+
+    public IReadOnlyList<Guid>? ProductIds { get; init; }
+}
+
+/// <summary><c>GET /api/orders/assignable-users</c> (T17): active employees, by name.</summary>
+public sealed record AssignableUserFilter
+{
+    public string? Search { get; init; }
+}
+
 // ---- Responses ------------------------------------------------------------------------------------
 
 public sealed record OrderPartyReference(Guid Id, string Name);
@@ -159,7 +178,7 @@ public sealed record OrderResponse(
     DateTime UpdatedAt,
     uint Version);
 
-/// <summary>A row of <c>GET /api/orders</c>; <see cref="Total"/> only with <c>Prices.View</c>.</summary>
+/// <summary>A row of <c>GET /api/orders</c>; <see cref="Total"/> only with <c>Prices.View</c>. <see cref="Assignees"/> since T17.</summary>
 public sealed record OrderSummaryResponse(
     Guid Id,
     string Number,
@@ -172,7 +191,14 @@ public sealed record OrderSummaryResponse(
     string Status,
     int ItemCount,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Total,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    IReadOnlyList<OrderPartyReference> Assignees);
+
+/// <summary>
+/// The configured prices of one product (T17 preview, same rules as <c>PriceResolver</c>): null amounts
+/// are missing prices (never zero); <see cref="Source"/> is <c>Customer</c>, <c>Standard</c> or null (missing).
+/// </summary>
+public sealed record OrderPricePreviewItem(Guid ProductId, decimal? StandardPrice, decimal? SuggestedPrice, string? Source);
 
 // ---- Validation -----------------------------------------------------------------------------------
 
@@ -197,6 +223,7 @@ public static class OrderMessages
     public const string Total = "The order total exceeds the largest supported amount.";
     public const string Status = "Unknown order status.";
     public const string Reason = "A reason of at most 500 characters is required.";
+    public const string PreviewProducts = "Between 1 and 100 product ids are required.";
 }
 
 public sealed class ChangeOrderStatusRequestValidator : AbstractValidator<ChangeOrderStatusRequest>
@@ -297,6 +324,26 @@ public sealed class OrderListFilterValidator : AbstractValidator<OrderListFilter
     {
         RuleFor(filter => filter.Search).MaximumLength(OrderLimits.MaxSearchLength);
         RuleFor(filter => filter.Status).Must(OrderStatuses.IsDefined).When(filter => filter.Status is not null).WithMessage(OrderMessages.Status);
+    }
+}
+
+public sealed class OrderPricePreviewQueryValidator : AbstractValidator<OrderPricePreviewQuery>
+{
+    public OrderPricePreviewQueryValidator()
+    {
+        RuleFor(query => query.CustomerId).NotEmpty();
+        RuleFor(query => query.Currency).NotEmpty().Must(currency => Currencies.IsSupported(currency!)).WithMessage(OrderMessages.Currency);
+        RuleFor(query => query.ProductIds)
+            .Must(ids => ids is { Count: > 0 and <= OrderLimits.MaxItems } && !ids.Contains(Guid.Empty))
+            .WithMessage(OrderMessages.PreviewProducts);
+    }
+}
+
+public sealed class AssignableUserFilterValidator : AbstractValidator<AssignableUserFilter>
+{
+    public AssignableUserFilterValidator()
+    {
+        RuleFor(filter => filter.Search).MaximumLength(OrderLimits.MaxSearchLength);
     }
 }
 

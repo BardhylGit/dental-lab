@@ -37,6 +37,9 @@ public sealed record CurrentUserResponse(
 /// <summary>A role's identifier and display name.</summary>
 public sealed record RoleReference(Guid Id, string Name);
 
+/// <summary>An employee as other modules may show it (T17): no user name, role, e-mail or login data.</summary>
+public sealed record EmployeeReference(Guid Id, string FullName);
+
 /// <summary>Only shape checks; the password policy itself is enforced by ASP.NET Core Identity.</summary>
 public sealed class LoginRequestValidator : AbstractValidator<LoginRequest>
 {

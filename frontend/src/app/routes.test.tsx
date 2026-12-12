@@ -26,7 +26,7 @@ describe('navigation', () => {
   });
 
   it('shows the not-found page for unknown routes and navigates back home', async () => {
-    const { router } = renderRoutes('/orders/does-not-exist', { user: testUser() });
+    const { router } = renderRoutes('/no-such-module/does-not-exist', { user: testUser() });
 
     expect(await screen.findByText('Faqja nuk u gjet')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Navigimi kryesor' })).toBeInTheDocument(); // layout stays

@@ -9,6 +9,7 @@
     "label": "Navigimi kryesor",
     "users": "Përdoruesit",
     "roles": "Rolet",
+    "orders": "Porositë",
     "customers": "Klientët",
     "catalog": "Katalogu",
     "settings": "Konfigurimet",
@@ -70,7 +71,11 @@
     "productInactive": "Produkti është joaktiv dhe nuk mund të përdoret në dokumente të reja.",
     "customerPriceExists": "Ky klient ka tashmë një çmim për këtë produkt në këtë monedhë. Ndryshoni çmimin ekzistues.",
     "priceMissing": "Produkti nuk ka çmim në këtë monedhë (as individual, as standard).",
-    "priceOverrideForbidden": "Nuk keni leje të vendosni çmim manual."
+    "priceOverrideForbidden": "Nuk keni leje të vendosni çmim manual.",
+    "assigneeInactive": "Një nga punonjësit e zgjedhur është joaktiv ose nuk ekziston më. Zgjidhni punonjës aktivë.",
+    "idempotencyKeyReused": "Kjo përpjekje u dërgua më parë me të dhëna të tjera. Kontrolloni listën e porosive dhe ruani përsëri nëse nevojitet.",
+    "orderTransitionNotAllowed": "Ky veprim nuk lejohet për statusin aktual të porosisë. Porosia u rifreskua.",
+    "orderNotEditable": "Porosia nuk mund të ndryshohet në statusin aktual. Porosia u rifreskua."
   },
   "config": {
     "title": "Aplikacioni nuk mund të niset",
@@ -397,6 +402,174 @@
       "product": "Zgjidhni produktin."
     }
   },
+  "orders": {
+    "title": "Porositë",
+    "create": "Porosi e re",
+    "createTitle": "Porosi e re",
+    "createNeeds": "Për të krijuar porosi nevojiten edhe këto leje: {{permissions}}.",
+    "search": "Kërko sipas numrit, klientit ose referencës",
+    "empty": "Nuk ka porosi për këto filtra.",
+    "back": "Kthehu te porositë",
+    "save": "Ruaj porosinë",
+    "created": "Porosia {{number}} u krijua.",
+    "manualCleared": "Çmimet manuale u hoqën sepse ndryshoi klienti ose monedha.",
+    "currencyHelp": "Propozohet monedha e klientit; mund ta ndryshoni. Çmimet nuk konvertohen.",
+    "patientHelp": "Vetëm inicialet ose kodi i pacientit në klinikë, jo emri i plotë.",
+    "assigneesHelp": "Mund të caktoni edhe punonjës pa akses në aplikacion.",
+    "overdue": "Me vonesë",
+    "uncertain": {
+      "title": "Nuk dihet nëse porosia u ruajt",
+      "description": "Lidhja ose shërbimi dështoi para se të merrej përgjigjja. Provoni përsëri me të njëjtat të dhëna: nëse porosia u ruajt, do të hapet ajo, pa krijuar një të dytë. Nëse ndryshoni të dhënat, ruajtja konsiderohet përpjekje e re.",
+      "retry": "Provo përsëri të njëjtën ruajtje"
+    },
+    "filters": {
+      "customer": "Klienti",
+      "allCustomers": "Të gjithë klientët",
+      "status": "Statusi",
+      "allStatuses": "Të gjitha statuset",
+      "assignee": "Punonjësi",
+      "allAssignees": "Të gjithë punonjësit"
+    },
+    "fields": {
+      "number": "Numri",
+      "customer": "Klienti",
+      "dentist": "Dentisti",
+      "dentistOptional": "Dentisti (opsional)",
+      "patientReference": "Referenca e pacientit",
+      "patientReferenceOptional": "Referenca e pacientit (opsionale)",
+      "receivedDate": "Data e marrjes",
+      "dueDate": "Afati",
+      "dueDateOptional": "Afati (opsional)",
+      "status": "Statusi",
+      "assignees": "Punonjësit",
+      "assigneesOptional": "Punonjësit (opsional)",
+      "total": "Totali",
+      "currency": "Monedha",
+      "notes": "Shënime",
+      "notesOptional": "Shënime (opsionale)"
+    },
+    "status": {
+      "Pending": "Në pritje",
+      "InProgress": "Në punim",
+      "Ready": "Gati",
+      "Delivered": "Dorëzuar",
+      "Cancelled": "Anuluar"
+    },
+    "arch": {
+      "none": "Pa nofull",
+      "Upper": "Nofulla e sipërme",
+      "Lower": "Nofulla e poshtme",
+      "Both": "Të dyja nofullat"
+    },
+    "source": {
+      "Customer": "Çmim individual",
+      "Standard": "Çmim standard",
+      "Manual": "Çmim manual"
+    },
+    "fdi": {
+      "tooth": "Dhëmbi {{tooth}}",
+      "patientRight": "Djathtas e pacientit",
+      "patientLeft": "Majtas e pacientit",
+      "upper": "Lart",
+      "lower": "Poshtë",
+      "none": "Asnjë dhëmb i zgjedhur",
+      "selected": "Të zgjedhur: {{teeth}}",
+      "clear": "Pastro dhëmbët"
+    },
+    "lines": {
+      "title": "Rreshtat",
+      "line": "Rreshti {{number}}",
+      "product": "Produkti",
+      "productSearch": "Shkruani kodin ose emrin e produktit",
+      "quantity": "Sasia",
+      "arch": "Nofulla",
+      "shade": "Ngjyra",
+      "shadePlaceholder": "p.sh. A2",
+      "teeth": "Dhëmbët (FDI)",
+      "teethHelp": "Numri i dhëmbëve propozon sasinë derisa ta ndryshoni vetë.",
+      "teethFor": "Dhëmbët e rreshtit {{number}}",
+      "remove": "Hiq rreshtin",
+      "removeFor": "Hiq rreshtin {{number}}",
+      "add": "Shto rresht",
+      "storedPrice": "Çmimi i ruajtur:",
+      "chooseProduct": "Zgjidhni produktin për të parë çmimin.",
+      "missingManual": "Vendosni çmimin me dorë (0 është i vlefshëm).",
+      "missingNoOverride": "Pa çmim: porosia nuk mund të ruhet pa një çmim të konfiguruar.",
+      "suggestedPrice": "Çmimi i propozuar:",
+      "standardWas": "Standardi:",
+      "manualPrice": "Çmim manual",
+      "manualPlaceholder": "Bosh = çmimi i propozuar",
+      "resetManual": "Kthe çmimin e propozuar",
+      "manualTag": "Çmim manual",
+      "unitPrice": "Çmimi njësi",
+      "lineTotal": "Totali i rreshtit"
+    },
+    "preview": {
+      "total": "Totali paraprak:",
+      "lineTotal": "Paraprak:",
+      "incomplete": "i paplotë",
+      "tooLarge": "shumë i madh",
+      "notice": "Shumat para ruajtjes janë paraprake; totalet llogariten dhe ruhen nga shërbimi.",
+      "loading": "Duke marrë çmimin…",
+      "failed": "Çmimi nuk mund të merrej."
+    },
+    "lookup": {
+      "customer": "Zgjidhni klientin",
+      "noCustomers": "Nuk u gjet asnjë klient aktiv.",
+      "noDentist": "Pa dentist",
+      "chooseCustomerFirst": "Zgjidhni klientin më parë",
+      "employee": "Zgjidhni punonjësit",
+      "noEmployees": "Nuk u gjet asnjë punonjës aktiv.",
+      "failed": "Lista nuk mund të ngarkohej."
+    },
+    "validation": {
+      "customer": "Zgjidhni një klient aktiv.",
+      "dentist": "Zgjidhni një dentist aktiv të këtij klienti.",
+      "patientReference": "Referenca mund të ketë deri në 100 karaktere.",
+      "receivedDate": "Vendosni datën e marrjes.",
+      "dueDate": "Afati nuk mund të jetë para datës së marrjes.",
+      "notes": "Shënimet mund të kenë deri në 2000 karaktere.",
+      "assignees": "Zgjidhni punonjës aktivë.",
+      "product": "Zgjidhni një produkt aktiv.",
+      "quantity": "Sasia duhet të jetë numër i plotë pozitiv.",
+      "teeth": "Dhëmbët e zgjedhur nuk janë të vlefshëm.",
+      "arch": "Nofulla nuk është e vlefshme.",
+      "shade": "Ngjyra mund të ketë deri në 20 karaktere.",
+      "manualPrice": "Çmimi manual nuk është i vlefshëm për këtë monedhë.",
+      "lines": "Porosia duhet të ketë 1 deri në 100 rreshta.",
+      "reason": "Shkruani arsyen."
+    },
+    "errors": {
+      "conflict": "Porosia është ndryshuar ndërkohë nga dikush tjetër. Ringarkoni porosinë: të dhënat që keni shkruar mbeten, kontrollojini dhe ruani përsëri."
+    },
+    "details": {
+      "title": "Porosia {{number}}",
+      "info": "Të dhënat",
+      "editDetails": "Ndrysho të dhënat",
+      "editAssignments": "Ndrysho punonjësit",
+      "editLines": "Ndrysho rreshtat",
+      "noAssignees": "Nuk ka punonjës të caktuar.",
+      "saved": "Ndryshimet u ruajtën."
+    },
+    "lifecycle": {
+      "title": "Veprimet e statusit",
+      "done": "Statusi i porosisë: {{status}}.",
+      "start": "Fillo punën",
+      "ready": "Gati",
+      "rework": "Ripunim",
+      "deliver": "Dorëzo",
+      "cancel": "Anulo",
+      "reopen": "Rihap",
+      "cancelTitle": "Anulo porosinë",
+      "cancelConfirm": "Anulo porosinë",
+      "cancelExplain": "Porosia nuk fshihet: ruhet me numrin, rreshtat dhe historikun e saj, por nuk mund të punohet më.",
+      "reopenTitle": "Rihap porosinë",
+      "reopenConfirm": "Rihap porosinë",
+      "reopenExplain": "Porosia kthehet në statusin \"Gati\" dhe mund të korrigjohet; çmimet e ruajtura nuk ndryshojnë.",
+      "reason": "Arsyeja",
+      "reasonPrivacy": "Mos përfshini emrin ose të dhëna personale të pacientit në këtë fushë."
+    }
+  },
   "settings": {
     "title": "Konfigurimet e laboratorit",
     "identity": "Identifikimi dhe kontaktet",
@@ -529,7 +702,27 @@
       "customerIdChanged": "Klienti",
       "productIdChanged": "Produkti",
       "productCodeChanged": "Kodi i produktit",
-      "currencyChanged": "Monedha"
+      "currencyChanged": "Monedha",
+      "number": "Numri",
+      "itemCount": "Numri i rreshtave",
+      "itemCountChanged": "Numri i rreshtave",
+      "assigneeCount": "Punonjës të caktuar",
+      "total": "Totali",
+      "totalChanged": "Totali",
+      "dentistId": "Dentisti (ID)",
+      "dentistIdChanged": "Dentisti",
+      "receivedDate": "Data e marrjes",
+      "receivedDateChanged": "Data e marrjes",
+      "dueDate": "Afati",
+      "dueDateChanged": "Afati",
+      "notesChanged": "Shënimet",
+      "patientReferenceChanged": "Referenca e pacientit",
+      "addedCount": "Rreshta të shtuar",
+      "removedCount": "Rreshta të hequr",
+      "changedCount": "Rreshta të ndryshuar",
+      "added": "Punonjës të shtuar (ID)",
+      "removed": "Punonjës të hequr (ID)",
+      "status": "Statusi"
     },
     "empty": "Nuk ka regjistrime për këto filtra.",
     "entityTypes": {
@@ -540,7 +733,8 @@
       "dentist": "Dentist",
       "product_category": "Kategori produkti",
       "product": "Produkt",
-      "customer_price": "Çmim individual"
+      "customer_price": "Çmim individual",
+      "order": "Porosi"
     },
     "actions": {
       "auth": {
@@ -589,6 +783,15 @@
         "created": "Shtim çmimi individual",
         "updated": "Ndryshim çmimi individual",
         "deleted": "Heqje çmimi individual"
+      },
+      "order": {
+        "created": "Krijim porosie",
+        "updated": "Ndryshim të dhënash të porosisë",
+        "items_updated": "Ndryshim rreshtash të porosisë",
+        "assignments_updated": "Ndryshim punonjësish të porosisë",
+        "status_changed": "Ndryshim statusi të porosisë",
+        "cancelled": "Anulim porosie",
+        "reopened": "Rihapje porosie"
       }
     }
   },

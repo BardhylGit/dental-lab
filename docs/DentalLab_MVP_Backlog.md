@@ -680,7 +680,7 @@ flowchart TD
 
 ### Acceptance criteria dhe testet
 
-**Statusi:** Implementuar, në pritje të miratimit. Pa migrim (historia = audit log).
+**Statusi:** Miratuar (2026-12-10). Pa migrim (historia = audit log).
 
 - [x] Teste për transitions të lejuara/refuzuara, rihapje me/pa permission dhe arsye, konkurrencë, anulim dhe histori: matrica e plotë 5×5×3 (`OrderLifecycleTests` në Domain) dhe 35 operacione nëpërmjet API-së; leje të veçanta `Orders.UpdateStatus`/`Cancel`/`Reopen` (403 pa to, pa nevojë për `Prices.View`, pa shuma në përgjigje); arsye bosh/mungon/> 500 → 400; version i vjetër → 409; gara të detyruara me row lock (dorëzim vs editim rreshtash, dorëzim vs anulim, dy tranzicione, tranzicion vs caktime/detaje) → vetëm njëra kalon; numri dhe snapshot-et ruhen; histori në audit me status nga → në dhe arsye (`OrderLifecycleTests` në Integration).
 - [x] Statusi financiar nuk ndryshohet manualisht: porosia nuk ka status financiar; endpoint-i i përgjithshëm nuk ka fushë statusi; rreshtat (vlerat financiare) editohen vetëm në Pending/InProgress/Ready (409 `order_not_editable` në Delivered/Cancelled).
@@ -721,17 +721,14 @@ stateDiagram-v2
 
 ### Acceptance criteria dhe testet
 
-- [ ] Krijim me pak klikime.
+**Statusi:** Në pritje të miratimit. Pa migrim.
 
-- [ ] Totalet verifikohen nga API.
-
-- [ ] 409 trajtohet pa humbur input.
-
-- [ ] Çmimet e fshehura sipas permission.
-
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Krijim me pak klikime: një faqe (klient → produkt → dhëmbë → ruaj); monedha propozohet nga klienti, sasia nga numri i dhëmbëve, data e marrjes sot (Europe/Tirane); lookup-e në server me faqe.
+- [x] Totalet verifikohen nga API: para ruajtjes shumat janë "paraprake" (preview nga `GET /api/orders/price-preview`, aritmetikë e saktë në njësi minimale); pas ruajtjes shfaqen snapshot-et dhe totali i ruajtur; kërkesat nuk dërgojnë totale, burime ose snapshot-e.
+- [x] 409 trajtohet pa humbur input: konflikti shpjegohet, "Ringarko" ruan të dhënat e shkruara dhe kalon në versionin e ri, pa ripërsëritje automatike; `order_not_editable`/`order_transition_not_allowed` rifreskojnë porosinë; krijimi me rezultat të pasigurt ruan çelësin dhe kërkesën për riprovim të qartë.
+- [x] Çmimet e fshehura sipas permission: pa `Prices.View` nuk shfaqet asnjë shumë (as 0), krijimi dhe editimi i rreshtave kërkojnë `Prices.View`, çmimi manual `Prices.Override`; query-t e çmimeve kanë gjendjen e `Prices.View` në key dhe `gcTime` 0.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-12): frontend lint, typecheck, 290/290 teste (34 të reja), build, `verify:dist`; backend build 0 warnings/0 errors, 687/687 teste (4 të reja), 0 skipped.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it (README frontend/backend, decision log T17).
 
 ------------------------------------------------------------------------
 

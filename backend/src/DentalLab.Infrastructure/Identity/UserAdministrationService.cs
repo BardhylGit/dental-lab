@@ -59,6 +59,33 @@ public sealed class UserAdministrationService(DentalLabDbContext db, UserManager
         return new PagedResult<UserSummaryResponse>(items, paging.Page, paging.PageSize, total);
     }
 
+    /// <summary>
+    /// Active employees (with or without application access) that may be assigned to work, by full name
+    /// (T17). Only the id and full name: the search never matches user names.
+    /// </summary>
+    public async Task<PagedResult<EmployeeReference>> ListAssignableAsync(PageRequest paging, string? search, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(paging);
+
+        var query = db.Users.AsNoTracking().Where(user => user.IsActive);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = "%" + EscapeLike(search.Trim()) + "%";
+            query = query.Where(user => EF.Functions.ILike(user.FullName, pattern, @"\"));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderBy(user => user.FullName)
+            .ThenBy(user => user.Id)
+            .Skip(paging.Skip)
+            .Take(paging.PageSize)
+            .Select(user => new EmployeeReference(user.Id, user.FullName))
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<EmployeeReference>(items, paging.Page, paging.PageSize, total);
+    }
+
     public async Task<AdministrationResult<UserResponse>> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var response = await FindResponseAsync(id, cancellationToken);

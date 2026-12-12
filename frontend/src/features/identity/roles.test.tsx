@@ -64,7 +64,8 @@ describe('role editor', () => {
     server.use(catalogHandler);
     renderRoutes('/roles/new', { user: administrator() });
 
-    const orders = (await screen.findByText('Porositë')).closest('fieldset')!;
+    // The permission group (the menu also has an entry "Porositë").
+    const orders = (await screen.findByText('Porositë', { selector: 'legend, legend *' })).closest('fieldset')!;
     expect(within(orders).getAllByRole('checkbox')).toHaveLength(7);
     expect(within(orders).getByLabelText('Krijo porosi')).toBeInTheDocument();
     expect(screen.getAllByRole('checkbox')).toHaveLength(permissionCatalog.length);

@@ -24,6 +24,13 @@ type AuditReason = keyof typeof sq.audit.reasons;
 
 const isField = (key: string): key is AuditField => Object.hasOwn(sq.audit.fields, key);
 const isReason = (value: unknown): value is AuditReason => typeof value === 'string' && Object.hasOwn(sq.audit.reasons, value);
+type OrderStatusLabel = keyof typeof sq.orders.status;
+const isOrderStatus = (value: unknown): value is OrderStatusLabel => typeof value === 'string' && Object.hasOwn(sq.orders.status, value);
+
+/** A field's value; order statuses (`status`) are shown with their Albanian labels. */
+function formatFieldValue(key: string, value: unknown, t: TFunction): string {
+  return key === 'status' && isOrderStatus(value) ? t(`orders.status.${value}`) : formatValue(value, t);
+}
 
 /** A browser-local calendar date (yyyy-mm-dd) as the UTC instant of its start; `nextDay` for an exclusive end. */
 export function dayStart(date: string, nextDay = false): string | undefined {
@@ -88,10 +95,10 @@ export function describeChanges(changes: string | null, t: TFunction): string[] 
     }
 
     if (typeof value === 'object' && value !== null && 'from' in value && 'to' in value) {
-      return `${label}: ${formatValue(value.from, t)} → ${formatValue(value.to, t)}`;
+      return `${label}: ${formatFieldValue(key, value.from, t)} → ${formatFieldValue(key, value.to, t)}`;
     }
 
-    return `${label}: ${formatValue(value, t)}`;
+    return `${label}: ${formatFieldValue(key, value, t)}`;
   });
 }
 

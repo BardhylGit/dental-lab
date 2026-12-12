@@ -838,9 +838,14 @@ Implementation parameters for T15 (D001–D007, D010, D014, D026, ADR 0004). No 
 - **T19/T20/T23:** reuse `DocumentNumberAllocator` (types `QUO`, `INV`) inside the issuing transaction, `Money` for totals, the locked eligibility checks and the same idempotency pattern (key and fingerprint stored with the result, unique index).
 - **T23:** block financial edits and status changes of actively invoiced orders.
 
-## Order lifecycle (T16, awaiting approval)
+## Order lifecycle (T16, approved 2026-12-10)
 
-Implementation parameters for T16 (D005, D013, D026). No business rule changed; items marked **(approval)** are interpretations awaiting the user's approval.
+Implementation parameters for T16 (D005, D013, D026). No business rule changed. **T16 approved on 2026-12-10** (backend 683/683; integration 3 min 13 s). Items marked **(approval)** were approved with it, together with:
+- Cancellation requires a non-blank reason (as reopening does); the 500-character limit applies to both.
+- Details and assignments remain editable on Delivered orders.
+- The error codes `order_transition_not_allowed` and `order_not_editable`.
+- A stale `version` (409 `concurrency_conflict`) takes precedence over every other business check of an order mutation.
+- The audit log is the status history; no history table and no migration.
 
 | Parameter | Decision |
 |---|---|
@@ -857,6 +862,29 @@ Implementation parameters for T16 (D005, D013, D026). No business rule changed; 
 
 - **T17:** Albanian labels: statuses `Pending` "Në pritje", `InProgress` "Në punim", `Ready` "Gati", `Delivered` "Dorëzuar", `Cancelled` "Anuluar"; actions "Fillo punën", "Gati", "Ripunim", "Dorëzo", "Anulo", "Rihap". Audit labels for `order.status_changed`, `order.cancelled`, `order.reopened` and fields `status`, `reason`. Messages for `order_transition_not_allowed` and `order_not_editable`. Offer only the transitions of the current status that the user's permissions allow; ask for a reason on cancel and reopen; hide line editing outside `Pending`/`InProgress`/`Ready`.
 - **T23:** while an order is on an active issued invoice, keep `Ready → Delivered` and block: `Ready → InProgress` in `ChangeStatusAsync`, reopen (`ReopenAsync`), cancel (`CancelAsync`), and line edits (`ReplaceItemsAsync`). Add the check in `OrderService.TransitionAsync`/`CheckEditable` from the invoice links, inside the same transaction, and lock order rows at invoice issue so the check and the issue can't interleave.
+
+## Orders UI (T17, awaiting approval)
+
+Implementation parameters for T17. No business rule changed. Items marked **(approval)** need confirmation.
+
+| Parameter | Decision |
+|---|---|
+| Routes and menu | `/orders` (`Orders.View`), `/orders/new` (`Orders.Create`), `/orders/:id` (`Orders.View`); lazy chunks behind the guard; menu entry "Porositë" with `Orders.View`. No kanban, calendar, wizard or extra statuses |
+| List | `GET /api/orders` with search, customer (`Customers.View` only), status and assignee filters, server paging. Columns: number, customer, received, due, status (+ overdue), assignees, total (with `Prices.View`) or currency. The patient reference isn't a column (it stays searchable). Overdue = open status and due date before today's Europe/Tirane date; not a status. No due-date filter **(approval: the backlog objective lists one; the T17 instructions don't, and the API has none)** |
+| Lookups **(approval)** | Order entry must not need `Users.Manage`: new `GET /api/orders/assignable-users` (`Orders.View` or `Orders.Assign`; active users incl. no-login; id and full name only). The customer and product lookups keep their permissions, so creation also needs `Customers.View` and `Products.View` (a notice explains it); line editing on the details page also needs `Products.View`. The dentist of an existing order can be changed only with `Customers.View` |
+| Price preview **(approval)** | `GET /api/orders/price-preview` (authorized in the T17 instructions): batch, `PriceResolver` precedence customer → standard → missing, no conversion, `Orders.Create`/`Orders.Edit` + `Prices.View`, no persistence/number/audit. This revises T15's "no public price-resolution endpoint" |
+| Prices in the form | New lines show the suggestion and its source; existing lines their stored snapshot (never repriced). Manual price with `Prices.Override` only; empty = suggested, 0 = price, negative/out of scale rejected; a "Manual" tag and a reset. Changing customer or currency clears manual prices. Unsaved totals are labelled previews and computed in exact integer minor units; saved orders show stored snapshots and total |
+| Idempotency | One UUID key per logical attempt, memory only; an uncertain outcome (no/unreadable answer, 5xx) keeps key and request for an explicit retry (also when the operator saves unchanged data); changed data → new key; 4xx ends the attempt; no automatic retries |
+| Editing | Separate editors for details, lines and assignments, each with its own start version; 409 conflict keeps the input and offers a reload that adopts the new version; never replays. `order_not_editable`/`order_transition_not_allowed` reload the order (and show the reason) |
+| Lifecycle | Buttons per status ∩ permissions; cancel/reopen need a reason (≤ 500) in a confirmation dialog with "Mos përfshini emrin ose të dhëna personale të pacientit në këtë fushë."; cancel is described as keeping the order. No invoice checks (T23) |
+| List response **(approval)** | `GET /api/orders` rows gain `assignees` (backward-compatible) |
+| Audit labels | `order.*` actions, entity `order`, order fields including the redacted `totalChanged`/`itemCountChanged`; status values shown with their Albanian labels |
+
+### For later tasks (from T17)
+
+- **T18:** attachments section on `/orders/:id`.
+- **T22 / T25:** reuse `OrderLinesEditor`, `FdiSelector`, `useLinePreview` (with a document-specific preview endpoint or the same resolver) and the `useIdempotentCreate` pattern for quotation issue and direct invoices.
+- **T23:** the details page shows backend 409s for actively invoiced orders through the existing error mapping; hide the blocked actions once the order response exposes the invoice link.
 
 ## Engineering requirements (approved with T01)
 

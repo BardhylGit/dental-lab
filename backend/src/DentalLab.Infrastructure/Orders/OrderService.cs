@@ -108,6 +108,7 @@ public sealed class OrderService(
                 ItemCount = order.Items.Count,
                 order.Total,
                 order.CreatedAt,
+                Assignees = order.Assignments.Select(assignment => new { assignment.UserId, assignment.User!.FullName }).ToList(),
             })
             .ToListAsync(cancellationToken);
 
@@ -123,9 +124,29 @@ public sealed class OrderService(
             row.Status,
             row.ItemCount,
             includePrices ? Currencies.AtScale(row.Currency, row.Total) : null,
-            row.CreatedAt)).ToList();
+            row.CreatedAt,
+            [.. row.Assignees.Select(assignee => new OrderPartyReference(assignee.UserId, assignee.FullName)).OrderBy(user => user.Name, StringComparer.Ordinal).ThenBy(user => user.Id)]))
+            .ToList();
 
         return new PagedResult<OrderSummaryResponse>(items, paging.Page, paging.PageSize, total);
+    }
+
+    /// <summary>
+    /// The prices new lines of these products would get now for the customer in the currency (T17), through
+    /// <see cref="PriceResolver"/>. Read-only: nothing is stored, reserved, numbered or audited, and the
+    /// order operations resolve again (authoritative). Unknown products are left out; the customer's own
+    /// prices are shown only for the requested products.
+    /// </summary>
+    public async Task<IReadOnlyList<OrderPricePreviewItem>> PreviewPricesAsync(OrderPricePreviewQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var productIds = query.ProductIds ?? [];
+        var resolved = await prices.ResolveAsync(query.CustomerId, query.Currency!, productIds, cancellationToken);
+        return [.. productIds.Distinct()
+            .Where(resolved.ContainsKey)
+            .Select(productId => resolved[productId])
+            .Select(price => new OrderPricePreviewItem(price.ProductId, price.StandardPrice, price.SuggestedPrice, price.Source))];
     }
 
     public async Task<AdministrationResult<OrderResponse>> GetAsync(Guid id, bool includePrices, CancellationToken cancellationToken)

@@ -33,11 +33,18 @@ export const auditActions = [
   'customer_price.created',
   'customer_price.updated',
   'customer_price.deleted',
+  'order.created',
+  'order.updated',
+  'order.items_updated',
+  'order.assignments_updated',
+  'order.status_changed',
+  'order.cancelled',
+  'order.reopened',
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];
 
-export const auditEntityTypes = ['user', 'role', 'settings', 'customer', 'dentist', 'product_category', 'product', 'customer_price'] as const;
+export const auditEntityTypes = ['user', 'role', 'settings', 'customer', 'dentist', 'product_category', 'product', 'customer_price', 'order'] as const;
 
 export type AuditEntityType = (typeof auditEntityTypes)[number];
 

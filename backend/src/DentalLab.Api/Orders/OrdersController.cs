@@ -3,6 +3,7 @@ using DentalLab.Application.Common;
 using DentalLab.Application.Identity;
 using DentalLab.Application.Orders;
 using DentalLab.Infrastructure.Documents;
+using DentalLab.Infrastructure.Identity;
 using DentalLab.Infrastructure.Orders;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
@@ -20,9 +21,28 @@ namespace DentalLab.Api.Orders;
 /// </summary>
 [ApiController]
 [Route("api/orders")]
-public sealed class OrdersController(OrderService orders, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
+public sealed class OrdersController(OrderService orders, UserAdministrationService users, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
 {
     public const string IdempotencyKeyHeader = "Idempotency-Key";
+
+    /// <summary>
+    /// Order-entry price preview (T17): what new lines of the products would be priced at now for the
+    /// customer in the currency (customer price → standard price → missing). Needs <c>Orders.Create</c> or
+    /// <c>Orders.Edit</c> and <c>Prices.View</c>. Read-only; saving the order resolves the prices again.
+    /// </summary>
+    [HttpGet("price-preview")]
+    [RequirePermission(Permissions.OrdersCreate, Permissions.OrdersEdit)]
+    public async Task<ActionResult<IReadOnlyList<OrderPricePreviewItem>>> PricePreview([FromQuery] OrderPricePreviewQuery query, CancellationToken cancellationToken) =>
+        Caller().CanSeePrices ? Ok(await orders.PreviewPricesAsync(query, cancellationToken)) : ForbiddenProblem();
+
+    /// <summary>
+    /// Active employees (with or without application access) for assigning work and filtering orders
+    /// (T17): only id and full name, so <c>Users.Manage</c> isn't needed. Needs <c>Orders.View</c> or <c>Orders.Assign</c>.
+    /// </summary>
+    [HttpGet("assignable-users")]
+    [RequirePermission(Permissions.OrdersView, Permissions.OrdersAssign)]
+    public async Task<ActionResult<PagedResult<EmployeeReference>>> AssignableUsers([FromQuery] PageRequest paging, [FromQuery] AssignableUserFilter filter, CancellationToken cancellationToken) =>
+        Ok(await users.ListAssignableAsync(paging, filter.Search, cancellationToken));
 
     /// <summary>Orders, newest first, filtered server-side (<c>search</c>, <c>customerId</c>, <c>status</c>, <c>assigneeId</c>) and paged.</summary>
     [HttpGet]

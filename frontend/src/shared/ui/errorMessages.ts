@@ -34,7 +34,11 @@ type ErrorMessageKey =
   | 'errors.productInactive'
   | 'errors.customerPriceExists'
   | 'errors.priceMissing'
-  | 'errors.priceOverrideForbidden';
+  | 'errors.priceOverrideForbidden'
+  | 'errors.assigneeInactive'
+  | 'errors.idempotencyKeyReused'
+  | 'errors.orderTransitionNotAllowed'
+  | 'errors.orderNotEditable';
 
 // Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
 const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
@@ -67,6 +71,10 @@ const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
   customer_price_exists: 'errors.customerPriceExists',
   price_missing: 'errors.priceMissing',
   price_override_forbidden: 'errors.priceOverrideForbidden',
+  assignee_inactive: 'errors.assigneeInactive',
+  idempotency_key_reused: 'errors.idempotencyKeyReused',
+  order_transition_not_allowed: 'errors.orderTransitionNotAllowed',
+  order_not_editable: 'errors.orderNotEditable',
   internal_error: 'errors.serverError',
   service_unavailable: 'errors.serviceUnavailable',
 };
