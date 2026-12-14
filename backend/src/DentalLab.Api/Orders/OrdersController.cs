@@ -44,7 +44,10 @@ public sealed class OrdersController(OrderService orders, UserAdministrationServ
     public async Task<ActionResult<PagedResult<EmployeeReference>>> AssignableUsers([FromQuery] PageRequest paging, [FromQuery] AssignableUserFilter filter, CancellationToken cancellationToken) =>
         Ok(await users.ListAssignableAsync(paging, filter.Search, cancellationToken));
 
-    /// <summary>Orders, newest first, filtered server-side (<c>search</c>, <c>customerId</c>, <c>status</c>, <c>assigneeId</c>) and paged.</summary>
+    /// <summary>
+    /// Orders, newest first, filtered server-side (<c>search</c>, <c>customerId</c>, <c>status</c>, <c>assigneeId</c>,
+    /// inclusive <c>dueDateFrom</c>/<c>dueDateTo</c>) and paged.
+    /// </summary>
     [HttpGet]
     [RequirePermission(Permissions.OrdersView)]
     public async Task<ActionResult<PagedResult<OrderSummaryResponse>>> List([FromQuery] PageRequest paging, [FromQuery] OrderListFilter filter, CancellationToken cancellationToken) =>

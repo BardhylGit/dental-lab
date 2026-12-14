@@ -1,5 +1,5 @@
 import { EditOutlined } from '@ant-design/icons';
-import { Alert, App, Button, Card, Col, Descriptions, Flex, Form, Input, Row, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Descriptions, Flex, Form, Input, Popconfirm, Row, Space, Table, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import { PriceValue } from '../catalog/PriceValue';
 import { allowsEdits, allowsLineEdits } from './lifecycle';
 import { businessToday, formatDate, isOverdue } from './orderDates';
 import { applyLineErrors, describeOrderError, isConflict, needsRefresh } from './orderErrors';
+import { OrderAttachments } from './OrderAttachments';
 import { OrderLifecycleActions } from './OrderLifecycleActions';
 import { OrderLinesEditor, lineFromItem, lineRequest, type LinesFormValues } from './OrderLinesEditor';
 import { AssigneePicker, DentistField } from './OrderLookups';
@@ -37,7 +38,8 @@ const clean = (value: string) => (value.trim().length === 0 ? null : value.trim(
 /**
  * `/orders/:orderId` (Orders.View): the order with its stored price snapshots (Prices.View), its
  * lifecycle actions and separate editors for details, lines and assignments. Each editor keeps the
- * version it started from: a conflict keeps the input and offers a reload, never an overwrite.
+ * version it started from: a conflict offers a reload that discards the input after a warning and
+ * rebuilds the editor from the current order, never an overwrite or a replay.
  */
 export function OrderDetailsPage() {
   const { orderId } = useParams();
@@ -63,7 +65,27 @@ function OrderView({ order, reload }: { order: Order; reload: Reload }) {
   const canEditDetails = can('Orders.Edit') && allowsEdits(order.status);
   const canEditLines = can('Orders.Edit') && canSeePrices && can('Products.View') && allowsLineEdits(order.status);
   const canAssign = can('Orders.Assign') && allowsEdits(order.status);
-  const close = () => setEditor(undefined);
+  const { message } = App.useApp();
+  // After a conflict reload the open editor is rebuilt (new key) from exactly the order the reload
+  // returned (the query may pass it down a moment later), so stale input is never sent with the new
+  // version and the editor never starts from the old one.
+  const [restarted, setRestarted] = useState<{ generation: number; order: Order | undefined }>({ generation: 0, order: undefined });
+  const restart: Reload = async () => {
+    const fresh = await reload();
+    if (fresh !== undefined) {
+      setRestarted((current) => ({ generation: current.generation + 1, order: fresh }));
+      void message.info(t('orders.details.reloaded'));
+    }
+
+    return fresh;
+  };
+  const generation = restarted.generation;
+  const editorOrder = restarted.order ?? order;
+  const open = (next: Editor) => {
+    setRestarted((current) => ({ ...current, order: undefined }));
+    setEditor(next);
+  };
+  const close = () => open(undefined);
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -85,14 +107,14 @@ function OrderView({ order, reload }: { order: Order; reload: Reload }) {
         extra={
           canEditDetails &&
           editor !== 'details' && (
-            <Button icon={<EditOutlined />} onClick={() => setEditor('details')}>
+            <Button icon={<EditOutlined />} onClick={() => open('details')}>
               {t('orders.details.editDetails')}
             </Button>
           )
         }
       >
         {editor === 'details' && canEditDetails ? (
-          <DetailsEditor order={order} reload={reload} onDone={close} />
+          <DetailsEditor key={generation} order={editorOrder} reload={reload} restart={restart} onDone={close} />
         ) : (
           <Descriptions column={{ xs: 1, md: 2 }} size="small">
             <Descriptions.Item label={t('orders.fields.customer')}>{order.customer.name}</Descriptions.Item>
@@ -113,14 +135,14 @@ function OrderView({ order, reload }: { order: Order; reload: Reload }) {
         extra={
           canAssign &&
           editor !== 'assignments' && (
-            <Button icon={<EditOutlined />} onClick={() => setEditor('assignments')}>
+            <Button icon={<EditOutlined />} onClick={() => open('assignments')}>
               {t('orders.details.editAssignments')}
             </Button>
           )
         }
       >
         {editor === 'assignments' && canAssign ? (
-          <AssignmentsEditor order={order} reload={reload} onDone={close} />
+          <AssignmentsEditor key={generation} order={editorOrder} reload={reload} restart={restart} onDone={close} />
         ) : order.assignees.length === 0 ? (
           <Typography.Text type="secondary">{t('orders.details.noAssignees')}</Typography.Text>
         ) : (
@@ -137,14 +159,16 @@ function OrderView({ order, reload }: { order: Order; reload: Reload }) {
         extra={
           canEditLines &&
           editor !== 'lines' && (
-            <Button icon={<EditOutlined />} onClick={() => setEditor('lines')}>
+            <Button icon={<EditOutlined />} onClick={() => open('lines')}>
               {t('orders.details.editLines')}
             </Button>
           )
         }
       >
-        {editor === 'lines' && canEditLines ? <LinesEditor order={order} reload={reload} onDone={close} /> : <ItemsTable order={order} />}
+        {editor === 'lines' && canEditLines ? <LinesEditor key={generation} order={editorOrder} reload={reload} restart={restart} onDone={close} /> : <ItemsTable order={order} />}
       </Card>
+
+      {can('Attachments.View') && <OrderAttachments order={order} onOrderChanged={() => void reload()} />}
     </Space>
   );
 }
@@ -208,14 +232,17 @@ function ItemsTable({ order }: { order: Order }) {
 }
 
 /**
- * The version an editor started from, and its conflict handling: a conflict keeps the input and
- * offers a reload (which moves the editor to the new version); a status that no longer allows the
- * edit reloads the order (the editor then closes if it is no longer offered).
+ * The version an editor started from, and its conflict handling: a conflict explains that another
+ * operation changed the order and offers a reload that, after a warning, discards the input and
+ * rebuilds the editor from the current order and version (a stale payload is never sent with a
+ * fresh version, and nothing is replayed); a status that no longer allows the edit reloads the
+ * order (the editor then closes if it is no longer offered).
  */
-function useEditSession(order: Order, reload: Reload) {
+function useEditSession(order: Order, reload: Reload, restart: Reload) {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const [baseVersion, setBaseVersion] = useState(order.version);
+  // The version the editor was built from; a reload after a conflict rebuilds the editor (and this).
+  const [baseVersion] = useState(order.version);
   const [error, setError] = useState<unknown>(undefined);
   return {
     baseVersion,
@@ -229,12 +256,9 @@ function useEditSession(order: Order, reload: Reload) {
         void reload();
       }
     },
-    reloadKeepingInput: async () => {
-      const fresh = await reload();
-      if (fresh !== undefined) {
-        setBaseVersion(fresh.version);
-        setError(undefined);
-      }
+    /** Discards the editor's input and rebuilds it from the current order (never replays the change). */
+    discardAndReload: async () => {
+      await restart();
     },
   };
 }
@@ -254,9 +278,15 @@ function EditError({ session }: { session: ReturnType<typeof useEditSession> }) 
       title={describeOrderError(session.error, t)}
       action={
         isConflict(session.error) ? (
-          <Button size="small" onClick={() => void session.reloadKeepingInput()}>
-            {t('common.reload')}
-          </Button>
+          <Popconfirm
+            title={t('orders.details.discardTitle')}
+            description={t('orders.details.discardWarning')}
+            okText={t('common.reload')}
+            cancelText={t('common.cancel')}
+            onConfirm={() => void session.discardAndReload()}
+          >
+            <Button size="small">{t('common.reload')}</Button>
+          </Popconfirm>
         ) : undefined
       }
     />
@@ -277,6 +307,15 @@ function EditorButtons({ pending, onSave, onCancel }: { pending: boolean; onSave
   );
 }
 
+interface EditorProps {
+  order: Order;
+  /** Reloads the order (status changes). */
+  reload: Reload;
+  /** Reloads the order and rebuilds the open editor from it (after a conflict). */
+  restart: Reload;
+  onDone: () => void;
+}
+
 interface DetailsForm {
   dentistId: string;
   patientReference: string;
@@ -286,12 +325,12 @@ interface DetailsForm {
 }
 
 /** Dentist, patient reference, dates and notes (Orders.Edit; every status except Cancelled). */
-function DetailsEditor({ order, reload, onDone }: { order: Order; reload: Reload; onDone: () => void }) {
+function DetailsEditor({ order, reload, restart, onDone }: EditorProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   // The dentist list needs Customers.View; without it the current dentist is kept as it is.
   const canChooseDentist = useCan()('Customers.View');
-  const session = useEditSession(order, reload);
+  const session = useEditSession(order, reload, restart);
   const update = useUpdateOrderDetailsMutation(order.id);
   const form = useForm<DetailsForm>({
     defaultValues: {
@@ -392,10 +431,10 @@ function DetailsEditor({ order, reload, onDone }: { order: Order; reload: Reload
 }
 
 /** The complete list of assigned employees (Orders.Assign; every status except Cancelled). */
-function AssignmentsEditor({ order, reload, onDone }: { order: Order; reload: Reload; onDone: () => void }) {
+function AssignmentsEditor({ order, reload, restart, onDone }: EditorProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const session = useEditSession(order, reload);
+  const session = useEditSession(order, reload, restart);
   const update = useUpdateOrderAssignmentsMutation(order.id);
   const [assignees, setAssignees] = useState<PartyReference[]>([...order.assignees]);
 
@@ -431,11 +470,11 @@ function AssignmentsEditor({ order, reload, onDone }: { order: Order; reload: Re
  * id and stored snapshot (never silently repriced); only an authorized manual price changes them.
  * New lines get the current price when saved.
  */
-function LinesEditor({ order, reload, onDone }: { order: Order; reload: Reload; onDone: () => void }) {
+function LinesEditor({ order, reload, restart, onDone }: EditorProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const canOverride = useCan()('Prices.Override');
-  const session = useEditSession(order, reload);
+  const session = useEditSession(order, reload, restart);
   const replace = useReplaceOrderItemsMutation(order.id);
   const form = useForm<LinesFormValues>({ defaultValues: { lines: order.items.map(lineFromItem) } });
   const lines = useWatch({ control: form.control, name: 'lines' });

@@ -863,28 +863,69 @@ Implementation parameters for T16 (D005, D013, D026). No business rule changed. 
 - **T17:** Albanian labels: statuses `Pending` "Në pritje", `InProgress` "Në punim", `Ready` "Gati", `Delivered` "Dorëzuar", `Cancelled` "Anuluar"; actions "Fillo punën", "Gati", "Ripunim", "Dorëzo", "Anulo", "Rihap". Audit labels for `order.status_changed`, `order.cancelled`, `order.reopened` and fields `status`, `reason`. Messages for `order_transition_not_allowed` and `order_not_editable`. Offer only the transitions of the current status that the user's permissions allow; ask for a reason on cancel and reopen; hide line editing outside `Pending`/`InProgress`/`Ready`.
 - **T23:** while an order is on an active issued invoice, keep `Ready → Delivered` and block: `Ready → InProgress` in `ChangeStatusAsync`, reopen (`ReopenAsync`), cancel (`CancelAsync`), and line edits (`ReplaceItemsAsync`). Add the check in `OrderService.TransitionAsync`/`CheckEditable` from the invoice links, inside the same transaction, and lock order rows at invoice issue so the check and the issue can't interleave.
 
-## Orders UI (T17, awaiting approval)
+## Orders UI (T17, approved)
 
-Implementation parameters for T17. No business rule changed. Items marked **(approval)** need confirmation.
+Implementation parameters for T17. No business rule changed. Items marked **(approval)** were approved in the T17 review; the corrections below were verified on 2026-12-14.
 
 | Parameter | Decision |
 |---|---|
 | Routes and menu | `/orders` (`Orders.View`), `/orders/new` (`Orders.Create`), `/orders/:id` (`Orders.View`); lazy chunks behind the guard; menu entry "Porositë" with `Orders.View`. No kanban, calendar, wizard or extra statuses |
-| List | `GET /api/orders` with search, customer (`Customers.View` only), status and assignee filters, server paging. Columns: number, customer, received, due, status (+ overdue), assignees, total (with `Prices.View`) or currency. The patient reference isn't a column (it stays searchable). Overdue = open status and due date before today's Europe/Tirane date; not a status. No due-date filter **(approval: the backlog objective lists one; the T17 instructions don't, and the API has none)** |
+| List | `GET /api/orders` with search, customer (`Customers.View` only), status, assignee and due-date filters, server paging. Columns: number, customer, received, due, status (+ overdue), assignees, total (with `Prices.View`) or currency. The patient reference isn't a column (it stays searchable). Overdue = open status and due date before today's Europe/Tirane date; not a status. The due-date filter was added in the T17 corrections (below) |
 | Lookups **(approval)** | Order entry must not need `Users.Manage`: new `GET /api/orders/assignable-users` (`Orders.View` or `Orders.Assign`; active users incl. no-login; id and full name only). The customer and product lookups keep their permissions, so creation also needs `Customers.View` and `Products.View` (a notice explains it); line editing on the details page also needs `Products.View`. The dentist of an existing order can be changed only with `Customers.View` |
 | Price preview **(approval)** | `GET /api/orders/price-preview` (authorized in the T17 instructions): batch, `PriceResolver` precedence customer → standard → missing, no conversion, `Orders.Create`/`Orders.Edit` + `Prices.View`, no persistence/number/audit. This revises T15's "no public price-resolution endpoint" |
 | Prices in the form | New lines show the suggestion and its source; existing lines their stored snapshot (never repriced). Manual price with `Prices.Override` only; empty = suggested, 0 = price, negative/out of scale rejected; a "Manual" tag and a reset. Changing customer or currency clears manual prices. Unsaved totals are labelled previews and computed in exact integer minor units; saved orders show stored snapshots and total |
-| Idempotency | One UUID key per logical attempt, memory only; an uncertain outcome (no/unreadable answer, 5xx) keeps key and request for an explicit retry (also when the operator saves unchanged data); changed data → new key; 4xx ends the attempt; no automatic retries |
-| Editing | Separate editors for details, lines and assignments, each with its own start version; 409 conflict keeps the input and offers a reload that adopts the new version; never replays. `order_not_editable`/`order_transition_not_allowed` reload the order (and show the reason) |
+| Idempotency | One UUID key per logical attempt, memory only; an uncertain outcome keeps key and request for an explicit retry; no automatic retries. Revised by the T17 corrections (below) |
+| Editing | Separate editors for details, lines and assignments, each with its own start version; never replays. `order_not_editable`/`order_transition_not_allowed` reload the order (and show the reason). Conflict reload revised by the T17 corrections (below) |
 | Lifecycle | Buttons per status ∩ permissions; cancel/reopen need a reason (≤ 500) in a confirmation dialog with "Mos përfshini emrin ose të dhëna personale të pacientit në këtë fushë."; cancel is described as keeping the order. No invoice checks (T23) |
 | List response **(approval)** | `GET /api/orders` rows gain `assignees` (backward-compatible) |
 | Audit labels | `order.*` actions, entity `order`, order fields including the redacted `totalChanged`/`itemCountChanged`; status values shown with their Albanian labels |
 
+### Approved T17 decisions (T17 review)
+
+The user approved: `GET /api/orders/price-preview`; `GET /api/orders/assignable-users`; `assignees` in list rows; `Products.View` for line editing in the UI; `Customers.View` to change the dentist; the patient reference not a list column (still searchable); the two adjusted earlier frontend tests; no migration. The missing due-date filter was **not** approved and was added in the corrections.
+
+### T17 corrections (2026-12-14)
+
+| Correction | Decision |
+|---|---|
+| Due-date filter | `GET /api/orders?dueDateFrom=&dueDateTo=`: optional business dates, inclusive, each usable alone, filtered on the server before paging. With any bound, orders without a due date are excluded. `dueDateFrom > dueDateTo` → 400 `validation_failed` on `dueDateTo`. UI: two compact native date inputs ("Afati nga data", "Afati deri në datën") and "Pastro afatin"; changing them returns to page 1; an inverted range is explained inline and not requested. No calendar view, no new status. Backward-compatible API addition, no migration |
+| Uncertain creation outcome | The original payload and key stay in memory while the outcome is unresolved. Changed data is **never** sent under a new key while unresolved (the save is blocked with an explanation); the explicit retry resends the original payload with the original key and opens the order on success (the existing one if the first send had committed). "Abandon" ends the attempt after warning that the order may already exist; only then does a new key start. Navigation away (router blocker) shows the same warning. No automatic retries, no browser storage. A rejection is confirmed by a 4xx on the attempt's first send; **after an ambiguous send**, 401/403/408/425/429 and the codes `antiforgery_validation_failed`, `password_change_required`, `unauthorized`, `forbidden` don't prove that nothing was created and keep the attempt unresolved; other 4xx (validation, 409 business rules) confirm the rejection |
+| Concurrency reload | A 409 `concurrency_conflict` explains that another operation changed the order and keeps the input. "Ringarko" first warns that unsaved changes will be discarded; confirming fetches the current order and remounts the editor from it (current values **and** version). The stale input is never re-sent and a fresh version is never attached to it; for the full line-list replacement this means the operator re-enters changes on the server's current list. Nothing is replayed automatically |
+
 ### For later tasks (from T17)
 
-- **T18:** attachments section on `/orders/:id`.
+- **T18:** attachments section on `/orders/:id` (done, see below).
 - **T22 / T25:** reuse `OrderLinesEditor`, `FdiSelector`, `useLinePreview` (with a document-specific preview endpoint or the same resolver) and the `useIdempotentCreate` pattern for quotation issue and direct invoices.
 - **T23:** the details page shows backend 409s for actively invoiced orders through the existing error mapping; hide the blocked actions once the order response exposes the invoice link.
+
+## Order attachments (T18, awaiting approval)
+
+Implementation parameters for T18 within D018, D024 and D026. No business rule changed and no permission added.
+
+| Parameter | Decision |
+|---|---|
+| API | `GET`/`POST /api/orders/{orderId}/attachments`, `GET …/{attachmentId}/download`, `DELETE …/{attachmentId}`. Every endpoint needs `Orders.View` plus `Attachments.View` (list, download) or `Attachments.Manage` (upload, remove). An attachment is only found through its own order (another order's id → 404) |
+| Formats | Allowlist JPG/JPEG, PNG, PDF, STL (binary + ASCII), PLY, OBJ, chosen by the file-name extension and verified against the content (first 64 KiB plus the total length); `Content-Type` is ignored. 415 `attachment_type_not_allowed` / 400 `attachment_content_invalid`. The checks confirm the format, they **don't** prove a file is free of malware. 3D formats are download-only (`application/octet-stream`); no 3D viewer |
+| Limits | `Attachments:MaxFileSizeBytes`, default 100 MiB (D018), 1 byte – 2 GiB. Request limit = file limit + 1 MiB multipart overhead (`IHttpMaxRequestBodySizeFeature` on the upload action only; `MultipartReader` header limits 8 headers / 8 KiB). Counted while streaming; Content-Length isn't trusted (an over-limit value is refused early). 413 `payload_too_large`. IIS `maxAllowedContentLength` = 102 MiB in the API project's `web.config`, kept just above the application limit so the application's ProblemDetails wins; raising the application limit requires raising it too (documented in `backend/README.md`; IIS configuration otherwise unchanged, verification on IIS in T33) |
+| Storage | `{DataRoot}/files/attachments/{32 hex}.{ext}`: server-generated name, temp file created new, SHA-256 while streaming, flush, content check, then move without overwrite. Client names are cleaned metadata (≤ 255 characters), never paths; no path is returned. No static route |
+| Consistency | The final file exists before the database reference commits (D024). A commit failure after the move leaves an unreferenced orphan file (logged as event 1801 with the stored name only), never a row without a file; temp files are removed on every failure. The application never deletes attachment files. No background cleanup in the MVP |
+| Removal | Logical only (`DeletedAt`, `DeletedByUserId`): hidden from the list, download 404, file kept on disk and in backups. The backlog's "physical deletion after the backup window" is **deferred** (no job in T18); see open items |
+| Lifecycle | Read in every status. Upload/remove only while `OrderLifecycle.AllowsAttachmentChanges` (all except `Cancelled`, the same rule as details edits) → 409 `order_not_editable`. The check runs in the commit transaction with the order row `FOR SHARE` (the attachment row `FOR UPDATE` on removal), so a concurrent cancellation can't slip in between. Attachments don't change the order `version` (they aren't part of the order's concurrency token) |
+| Audit and privacy | `order_attachment.added` (`orderId`, `number`, `format`, `sizeBytes`, `sha256`), `order_attachment.removed` (`orderId`, `number`, `format`, `sizeBytes`); entity `order_attachment`. No file names (they may contain patient names), paths, content or patient references; file names aren't logged either. Refused uploads aren't audited. Albanian labels in the audit UI |
+| Frontend | Section "Bashkëngjitjet" on `/orders/:id` (Attachments.View). Upload button only with Attachments.Manage and outside `Cancelled`; extension pre-check only (the server decides). No upload progress: the fetch-based API client has no progress events, so a loading state is shown. Downloads and image previews (JPG/PNG) are fetched as blobs; object URLs are revoked; nothing persisted |
+| Migration | `20261214002257_AddOrderAttachments`: one table `orders.order_attachments` with checks (format, size > 0, SHA-256 hex, stored-name pattern, deletion fields together), unique stored name, index (order, upload time), restricting FKs to the order and the users. No file content in the database |
+
+### Backup and restore implications (for T34)
+
+- Attachment files live under `{DataRoot}/files/attachments`; the D024 order (dump first, then files) covers every committed reference, because files are published before their row commits and never deleted.
+- Orphans (published, commit failed) and logically removed files are included in backups; they are harmless and can be identified by comparing the folder with `orders.order_attachments.stored_name`.
+- Attachments can make backups large (up to 100 MiB per file by default); T34 must size the backup destination accordingly.
+
+### Open items (T18)
+
+- Physical deletion of logically removed files and orphan cleanup: not implemented; a later, approved maintenance procedure (after the backup window, D024).
+- Malware scanning: not in scope; files are only format-checked.
+- IIS request-limit behaviour on the real server: T33.
 
 ## Engineering requirements (approved with T01)
 

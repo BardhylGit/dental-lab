@@ -92,6 +92,9 @@ export interface OrderListParams {
   readonly customerId: string | undefined;
   readonly status: OrderStatus | undefined;
   readonly assigneeId: string | undefined;
+  /** Inclusive due-date bounds (yyyy-mm-dd business dates); orders without a due date are left out when set. */
+  readonly dueDateFrom?: string | undefined;
+  readonly dueDateTo?: string | undefined;
 }
 
 /** A line in a request. `unitPrice` is only an authorized manual price; prices and totals are never sent. */
@@ -169,6 +172,8 @@ export function orderListPath(params: OrderListParams): string {
     ['customerId', params.customerId],
     ['status', params.status],
     ['assigneeId', params.assigneeId],
+    ['dueDateFrom', params.dueDateFrom],
+    ['dueDateTo', params.dueDateTo],
   ] as const) {
     if (value !== undefined) {
       query.set(key, value);

@@ -75,7 +75,11 @@
     "assigneeInactive": "Një nga punonjësit e zgjedhur është joaktiv ose nuk ekziston më. Zgjidhni punonjës aktivë.",
     "idempotencyKeyReused": "Kjo përpjekje u dërgua më parë me të dhëna të tjera. Kontrolloni listën e porosive dhe ruani përsëri nëse nevojitet.",
     "orderTransitionNotAllowed": "Ky veprim nuk lejohet për statusin aktual të porosisë. Porosia u rifreskua.",
-    "orderNotEditable": "Porosia nuk mund të ndryshohet në statusin aktual. Porosia u rifreskua."
+    "orderNotEditable": "Porosia nuk mund të ndryshohet në statusin aktual. Porosia u rifreskua.",
+    "unsupportedMediaType": "Lloji i përmbajtjes së dërguar nuk pranohet.",
+    "attachmentTypeNotAllowed": "Ky lloj skedari nuk pranohet. Lejohen vetëm JPG, PNG, PDF, STL, PLY dhe OBJ.",
+    "attachmentContentInvalid": "Përmbajtja e skedarit nuk përputhet me llojin e tij ose skedari është bosh.",
+    "attachmentFileMissing": "Skedari nuk u gjet në server. Njoftoni administratorin."
   },
   "config": {
     "title": "Aplikacioni nuk mund të niset",
@@ -419,8 +423,16 @@
     "overdue": "Me vonesë",
     "uncertain": {
       "title": "Nuk dihet nëse porosia u ruajt",
-      "description": "Lidhja ose shërbimi dështoi para se të merrej përgjigjja. Provoni përsëri me të njëjtat të dhëna: nëse porosia u ruajt, do të hapet ajo, pa krijuar një të dytë. Nëse ndryshoni të dhënat, ruajtja konsiderohet përpjekje e re.",
-      "retry": "Provo përsëri të njëjtën ruajtje"
+      "description": "Përgjigjja e shërbimit nuk konfirmoi nëse porosia u ruajt. Provoni përsëri ruajtjen origjinale: nëse porosia u ruajt, do të hapet ajo, pa krijuar një të dytë.",
+      "changed": "Të dhënat e formularit ndryshuan pas përpjekjes së parë. Ato nuk ruhen derisa të sqarohet përpjekja e parë: provoni përsëri ruajtjen origjinale ose hiqni dorë prej saj.",
+      "retry": "Provo përsëri të njëjtën ruajtje",
+      "abandon": "Hiq dorë nga kjo përpjekje",
+      "abandonTitle": "Të hiqet dorë nga përpjekja e parë?",
+      "abandonWarning": "Porosia e përpjekjes së parë mund të jetë krijuar tashmë. Kontrolloni listën e porosive përpara se të krijoni një porosi tjetër, që të mos dyfishohet.",
+      "abandonConfirm": "Hiq dorë",
+      "leaveTitle": "Të largoheni nga faqja?",
+      "leaveConfirm": "Largohu",
+      "stay": "Qëndro"
     },
     "filters": {
       "customer": "Klienti",
@@ -428,7 +440,11 @@
       "status": "Statusi",
       "allStatuses": "Të gjitha statuset",
       "assignee": "Punonjësi",
-      "allAssignees": "Të gjithë punonjësit"
+      "allAssignees": "Të gjithë punonjësit",
+      "dueFrom": "Afati nga data",
+      "dueTo": "Afati deri në datën",
+      "clearDue": "Pastro afatin",
+      "dueRangeInvalid": "Data e fundit e afatit nuk mund të jetë para datës së fillimit."
     },
     "fields": {
       "number": "Numri",
@@ -540,7 +556,7 @@
       "reason": "Shkruani arsyen."
     },
     "errors": {
-      "conflict": "Porosia është ndryshuar ndërkohë nga dikush tjetër. Ringarkoni porosinë: të dhënat që keni shkruar mbeten, kontrollojini dhe ruani përsëri."
+      "conflict": "Porosia është ndryshuar ndërkohë nga një veprim tjetër, prandaj ndryshimi juaj nuk u ruajt. Ringarkoni porosinë për të parë të dhënat aktuale."
     },
     "details": {
       "title": "Porosia {{number}}",
@@ -549,7 +565,52 @@
       "editAssignments": "Ndrysho punonjësit",
       "editLines": "Ndrysho rreshtat",
       "noAssignees": "Nuk ka punonjës të caktuar.",
-      "saved": "Ndryshimet u ruajtën."
+      "saved": "Ndryshimet u ruajtën.",
+      "discardTitle": "Të ringarkohet porosia?",
+      "discardWarning": "Ndryshimet që nuk janë ruajtur do të hidhen. Do të shihni të dhënat aktuale të porosisë dhe mund t'i ndryshoni përsëri.",
+      "reloaded": "Porosia u ringarkua. Ndryshimet e paruajtura u hodhën."
+    },
+    "attachments": {
+      "title": "Bashkëngjitjet",
+      "empty": "Nuk ka bashkëngjitje.",
+      "upload": "Ngarko skedar",
+      "uploading": "Duke ngarkuar skedarin…",
+      "uploaded": "Skedari u ngarkua.",
+      "allowed": "Lejohen JPG, PNG, PDF, STL, PLY dhe OBJ. Skanimet 3D vetëm shkarkohen, nuk shfaqen.",
+      "cancelledHint": "Porosia është anuluar: bashkëngjitjet mund të shihen dhe shkarkohen, por nuk mund të shtohen ose hiqen.",
+      "download": "Shkarko",
+      "preview": "Shiko",
+      "previewTitle": "Pamje: {{name}}",
+      "previewAlt": "Pamje e skedarit {{name}}",
+      "close": "Mbyll",
+      "remove": "Hiq",
+      "removeTitle": "Të hiqet bashkëngjitja?",
+      "removeWarning": "Skedari nuk do të shfaqet më te porosia. Ai ruhet në server dhe heqja regjistrohet në auditim.",
+      "removed": "Bashkëngjitja u hoq.",
+      "uploadFailed": "Skedari nuk u ngarkua.",
+      "downloadFailed": "Skedari nuk u shkarkua.",
+      "typeNotAllowed": "Ky lloj skedari nuk pranohet. Lejohen vetëm JPG, PNG, PDF, STL, PLY dhe OBJ.",
+      "columns": {
+        "name": "Emri",
+        "type": "Lloji",
+        "size": "Madhësia",
+        "uploadedAt": "Ngarkuar më",
+        "uploadedBy": "Nga",
+        "actions": "Veprimet"
+      },
+      "formats": {
+        "Jpeg": "Foto JPG",
+        "Png": "Foto PNG",
+        "Pdf": "Dokument PDF",
+        "Stl": "Skanim 3D (STL)",
+        "Ply": "Skanim 3D (PLY)",
+        "Obj": "Skanim 3D (OBJ)"
+      },
+      "size": {
+        "bytes": "{{value}} B",
+        "kilobytes": "{{value}} KB",
+        "megabytes": "{{value}} MB"
+      }
     },
     "lifecycle": {
       "title": "Veprimet e statusit",
@@ -722,7 +783,11 @@
       "changedCount": "Rreshta të ndryshuar",
       "added": "Punonjës të shtuar (ID)",
       "removed": "Punonjës të hequr (ID)",
-      "status": "Statusi"
+      "status": "Statusi",
+      "orderId": "Porosia (ID)",
+      "format": "Lloji i skedarit",
+      "sizeBytes": "Madhësia (bajt)",
+      "sha256": "SHA-256"
     },
     "empty": "Nuk ka regjistrime për këto filtra.",
     "entityTypes": {
@@ -734,7 +799,8 @@
       "product_category": "Kategori produkti",
       "product": "Produkt",
       "customer_price": "Çmim individual",
-      "order": "Porosi"
+      "order": "Porosi",
+      "order_attachment": "Bashkëngjitje porosie"
     },
     "actions": {
       "auth": {
@@ -792,6 +858,10 @@
         "status_changed": "Ndryshim statusi të porosisë",
         "cancelled": "Anulim porosie",
         "reopened": "Rihapje porosie"
+      },
+      "order_attachment": {
+        "added": "Shtim bashkëngjitjeje në porosi",
+        "removed": "Heqje bashkëngjitjeje nga porosia"
       }
     }
   },

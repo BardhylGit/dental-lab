@@ -111,6 +111,15 @@ public sealed record OrderListFilter
     public string? Status { get; init; }
 
     public Guid? AssigneeId { get; init; }
+
+    /// <summary>
+    /// Inclusive lower bound of the due date (a business date, <c>yyyy-MM-dd</c>; T17). With either bound,
+    /// orders without a due date are left out.
+    /// </summary>
+    public DateOnly? DueDateFrom { get; init; }
+
+    /// <summary>Inclusive upper bound of the due date (<c>yyyy-MM-dd</c>).</summary>
+    public DateOnly? DueDateTo { get; init; }
 }
 
 /// <summary>
@@ -224,6 +233,7 @@ public static class OrderMessages
     public const string Status = "Unknown order status.";
     public const string Reason = "A reason of at most 500 characters is required.";
     public const string PreviewProducts = "Between 1 and 100 product ids are required.";
+    public const string DueDateRange = "The end of the due-date range can't be before its start.";
 }
 
 public sealed class ChangeOrderStatusRequestValidator : AbstractValidator<ChangeOrderStatusRequest>
@@ -324,6 +334,8 @@ public sealed class OrderListFilterValidator : AbstractValidator<OrderListFilter
     {
         RuleFor(filter => filter.Search).MaximumLength(OrderLimits.MaxSearchLength);
         RuleFor(filter => filter.Status).Must(OrderStatuses.IsDefined).When(filter => filter.Status is not null).WithMessage(OrderMessages.Status);
+        RuleFor(filter => filter.DueDateTo).GreaterThanOrEqualTo(filter => filter.DueDateFrom!.Value)
+            .When(filter => filter.DueDateFrom is not null && filter.DueDateTo is not null).WithMessage(OrderMessages.DueDateRange);
     }
 }
 

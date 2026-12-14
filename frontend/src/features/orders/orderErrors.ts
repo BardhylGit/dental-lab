@@ -19,18 +19,6 @@ export function needsRefresh(error: unknown): boolean {
   return error instanceof ApiError && (error.code === 'order_not_editable' || error.code === 'order_transition_not_allowed');
 }
 
-/**
- * Whether the outcome of a request is unknown: no answer (network), an unreadable answer, or a server
- * error. A 4xx answer is a confirmed rejection: nothing was saved.
- */
-export function isUncertain(error: unknown): boolean {
-  if (!(error instanceof ApiError)) {
-    return true;
-  }
-
-  return error.kind !== 'http' || error.status === undefined || error.status >= 500;
-}
-
 type LineField = keyof Pick<LineForm, 'productId' | 'quantity' | 'teeth' | 'arch' | 'shade' | 'manualPrice'>;
 
 const lineFieldByApiName: Readonly<Record<string, LineField>> = {

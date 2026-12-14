@@ -180,7 +180,60 @@ public sealed class OrderEntryLookupTests(PostgresServerFixture server) : Identi
         Assert.Equal("Dritan Teknik", assignee.GetProperty("name").GetString());
     }
 
+    [Fact]
+    public async Task TheListFiltersByAnInclusiveDueDateRangeBeforePaging()
+    {
+        await CreateAdministratorAsync("admin");
+        var admin = await SignInAsync("admin");
+        var customer = await CreateCustomerAsync(admin, "Klinika Zeta");
+        var other = await CreateCustomerAsync(admin, "Klinika Eta");
+        var crown = await CreateProductAsync(admin, "KZ-51");
+        await SetStandardPricesAsync(admin, crown, 1000m, null);
+
+        var first = await CreateOrderAsync(admin, customer, crown, "2026-02-01");
+        var second = await CreateOrderAsync(admin, customer, crown, "2026-02-10");
+        var third = await CreateOrderAsync(admin, customer, crown, "2026-02-20");
+        await CreateOrderAsync(admin, customer, crown, null);
+        var otherCustomers = await CreateOrderAsync(admin, other, crown, "2026-02-10");
+
+        async Task<List<Guid>> Ids(string query) =>
+            [.. (await GetJsonAsync(admin, "/api/orders?" + query)).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid())];
+
+        // Both bounds are inclusive; orders without a due date are left out whenever a bound is given.
+        Assert.Equal([otherCustomers, third, second], await Ids("dueDateFrom=2026-02-10&dueDateTo=2026-02-20"));
+        Assert.Equal([otherCustomers, third, second], await Ids("dueDateFrom=2026-02-10"));
+        Assert.Equal([otherCustomers, second, first], await Ids("dueDateTo=2026-02-10"));
+        Assert.Equal([second], await Ids("dueDateFrom=2026-02-10&dueDateTo=2026-02-10&customerId=" + customer));
+        Assert.Empty(await Ids("dueDateFrom=2026-03-01"));
+
+        // Filtering happens before paging: the count and the pages cover the filtered orders only.
+        var page = await GetJsonAsync(admin, "/api/orders?dueDateFrom=2026-02-01&pageSize=2&page=2");
+        Assert.Equal(4, page.GetProperty("totalCount").GetInt32());
+        Assert.Equal([second, first], page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToList());
+        Assert.Equal(5, (await GetJsonAsync(admin, "/api/orders")).GetProperty("totalCount").GetInt32());
+
+        foreach (var query in new[] { "dueDateFrom=2026-02-20&dueDateTo=2026-02-10", "dueDateFrom=2026-13-01", "dueDateTo=bad" })
+        {
+            using var response = await GetAsync(admin, "/api/orders?" + query);
+            await ProblemDetailsAssert.IsProblemAsync(response, HttpStatusCode.BadRequest, "validation_failed");
+        }
+    }
+
     // ---- Helpers -----------------------------------------------------------------------------------------
+
+    private static async Task<Guid> CreateOrderAsync(HttpClient client, Guid customerId, Guid productId, string? dueDate)
+    {
+        var token = await AuthTestSupport.GetAntiforgeryTokenAsync(client);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/orders")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(new { customerId, currency = "ALL", receivedDate = "2026-01-15", dueDate, items = new[] { new { productId, quantity = 1 } } }),
+        };
+        request.Headers.Add(AntiforgeryConfiguration.HeaderName, token);
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await JsonAsync(response)).GetProperty("id").GetGuid();
+    }
 
     private static async Task<Dictionary<Guid, JsonElement>> PreviewAsync(HttpClient client, Guid customerId, string currency, params Guid[] productIds)
     {

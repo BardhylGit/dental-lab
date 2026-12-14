@@ -45,6 +45,7 @@ builder.Services.AddDentalLabSettings(builder.Configuration, builder.Environment
 builder.Services.AddDentalLabCustomers();
 builder.Services.AddDentalLabCatalog();
 builder.Services.AddDentalLabOrders();
+builder.Services.AddDentalLabOrderAttachments(builder.Configuration);
 
 builder.Services.AddDentalLabProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<PageRequestValidator>();

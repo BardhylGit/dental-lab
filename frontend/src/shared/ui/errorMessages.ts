@@ -38,7 +38,11 @@ type ErrorMessageKey =
   | 'errors.assigneeInactive'
   | 'errors.idempotencyKeyReused'
   | 'errors.orderTransitionNotAllowed'
-  | 'errors.orderNotEditable';
+  | 'errors.orderNotEditable'
+  | 'errors.unsupportedMediaType'
+  | 'errors.attachmentTypeNotAllowed'
+  | 'errors.attachmentContentInvalid'
+  | 'errors.attachmentFileMissing';
 
 // Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
 const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
@@ -75,6 +79,10 @@ const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
   idempotency_key_reused: 'errors.idempotencyKeyReused',
   order_transition_not_allowed: 'errors.orderTransitionNotAllowed',
   order_not_editable: 'errors.orderNotEditable',
+  unsupported_media_type: 'errors.unsupportedMediaType',
+  attachment_type_not_allowed: 'errors.attachmentTypeNotAllowed',
+  attachment_content_invalid: 'errors.attachmentContentInvalid',
+  attachment_file_missing: 'errors.attachmentFileMissing',
   internal_error: 'errors.serverError',
   service_unavailable: 'errors.serviceUnavailable',
 };

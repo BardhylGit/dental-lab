@@ -5,7 +5,8 @@ import { describeError } from '../../shared/ui/errorMessages';
 import type { Permission } from '../auth/permissions';
 import { allowsEdits, allowsLineEdits, availableActions, isOpen } from './lifecycle';
 import { businessToday, formatDate, isOverdue } from './orderDates';
-import { applyLineErrors, describeOrderError, isUncertain, needsRefresh } from './orderErrors';
+import { applyLineErrors, describeOrderError, needsRefresh } from './orderErrors';
+import { isConfirmedRejection } from './useIdempotentCreate';
 import { lineRequest, newLine } from './OrderLinesEditor';
 import { orderStatuses } from './ordersApi';
 import { fromMinor, lineTotalMinor } from './previewMoney';
@@ -89,13 +90,29 @@ describe('order errors', () => {
   const http = (status: number, code: string, errors: Record<string, string[]> = {}) => new ApiError({ kind: 'http', status, code, errors });
 
   it('tells a confirmed rejection from an uncertain outcome', () => {
-    expect(isUncertain(ApiError.network(new TypeError('offline')))).toBe(true);
-    expect(isUncertain(http(500, 'internal_error'))).toBe(true);
-    expect(isUncertain(http(503, 'service_unavailable'))).toBe(true);
-    expect(isUncertain(new ApiError({ kind: 'invalid-response', code: 'invalid_response', status: 200 }))).toBe(true);
-    expect(isUncertain(http(400, 'validation_failed'))).toBe(false);
-    expect(isUncertain(http(409, 'idempotency_key_reused'))).toBe(false);
-    expect(isUncertain(http(409, 'customer_inactive'))).toBe(false);
+    // Ambiguous: no answer, an unreadable answer, a server error...
+    expect(isConfirmedRejection(ApiError.network(new TypeError('offline')))).toBe(false);
+    expect(isConfirmedRejection(http(500, 'internal_error'))).toBe(false);
+    expect(isConfirmedRejection(http(503, 'service_unavailable'))).toBe(false);
+    expect(isConfirmedRejection(new ApiError({ kind: 'invalid-response', code: 'invalid_response', status: 200 }))).toBe(false);
+    // ...or an answer given before the backend looked at the key (session, permission, antiforgery, throttling).
+    expect(isConfirmedRejection(http(401, 'unauthorized'))).toBe(false);
+    expect(isConfirmedRejection(http(403, 'forbidden'))).toBe(false);
+    expect(isConfirmedRejection(http(403, 'password_change_required'))).toBe(false);
+    expect(isConfirmedRejection(http(400, 'antiforgery_validation_failed'))).toBe(false);
+    expect(isConfirmedRejection(http(429, 'too_many_requests'))).toBe(false);
+    // Every 403 after an ambiguous send is treated as inconclusive (conservative).
+    expect(isConfirmedRejection(http(403, 'price_override_forbidden'))).toBe(false);
+    // Confirmed: the creation logic itself refused the request (after checking the key).
+    expect(isConfirmedRejection(http(400, 'validation_failed'))).toBe(true);
+    expect(isConfirmedRejection(http(409, 'idempotency_key_reused'))).toBe(true);
+    expect(isConfirmedRejection(http(409, 'customer_inactive'))).toBe(true);
+    // On an attempt's first send, any 4xx answer proves that nothing was created.
+    expect(isConfirmedRejection(http(403, 'forbidden'), false)).toBe(true);
+    expect(isConfirmedRejection(http(403, 'price_override_forbidden'), false)).toBe(true);
+    expect(isConfirmedRejection(http(401, 'unauthorized'), false)).toBe(true);
+    expect(isConfirmedRejection(http(500, 'internal_error'), false)).toBe(false);
+    expect(isConfirmedRejection(ApiError.network(new TypeError('offline')), false)).toBe(false);
   });
 
   it('translates every order code without showing server text', () => {

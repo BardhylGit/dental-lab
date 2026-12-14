@@ -721,13 +721,14 @@ stateDiagram-v2
 
 ### Acceptance criteria dhe testet
 
-**Statusi:** Në pritje të miratimit. Pa migrim.
+**Statusi:** Miratuar (vendimet e T17 të miratuara nga përdoruesi; korrigjimet e T17 — filtri i afatit, idempotenca pas rezultatit të pasigurt, ringarkimi pas konfliktit — të verifikuara më 2026-12-14). Pa migrim.
 
 - [x] Krijim me pak klikime: një faqe (klient → produkt → dhëmbë → ruaj); monedha propozohet nga klienti, sasia nga numri i dhëmbëve, data e marrjes sot (Europe/Tirane); lookup-e në server me faqe.
 - [x] Totalet verifikohen nga API: para ruajtjes shumat janë "paraprake" (preview nga `GET /api/orders/price-preview`, aritmetikë e saktë në njësi minimale); pas ruajtjes shfaqen snapshot-et dhe totali i ruajtur; kërkesat nuk dërgojnë totale, burime ose snapshot-e.
-- [x] 409 trajtohet pa humbur input: konflikti shpjegohet, "Ringarko" ruan të dhënat e shkruara dhe kalon në versionin e ri, pa ripërsëritje automatike; `order_not_editable`/`order_transition_not_allowed` rifreskojnë porosinë; krijimi me rezultat të pasigurt ruan çelësin dhe kërkesën për riprovim të qartë.
+- [x] 409 trajtohet pa humbur input: konflikti shpjegohet (një veprim tjetër ndryshoi porosinë) dhe input-i mbetet; "Ringarko" paralajmëron se ndryshimet e paruajtura hidhen, merr porosinë aktuale dhe rinis editorin me vlerat dhe versionin aktual (korrigjim 2026-12-14), pa ripërsëritje automatike dhe pa i bashkëngjitur version të ri payload-it të vjetër; `order_not_editable`/`order_transition_not_allowed` rifreskojnë porosinë; krijimi me rezultat të pasigurt ruan payload-in dhe çelësin në memorie, bllokon dërgimin e të dhënave të ndryshuara me çelës të ri, ofron riprovim të qartë me çelësin origjinal dhe paralajmëron para braktisjes ose largimit (korrigjim 2026-12-14).
+- [x] Filtri i afatit (korrigjim 2026-12-14): `dueDateFrom`/`dueDateTo` opsionale, gjithëpërfshirëse, në server para faqosjes; interval i kundërt → 400; porositë pa afat përjashtohen kur jepet një kufi.
 - [x] Çmimet e fshehura sipas permission: pa `Prices.View` nuk shfaqet asnjë shumë (as 0), krijimi dhe editimi i rreshtave kërkojnë `Prices.View`, çmimi manual `Prices.Override`; query-t e çmimeve kanë gjendjen e `Prices.View` në key dhe `gcTime` 0.
-- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-12): frontend lint, typecheck, 290/290 teste (34 të reja), build, `verify:dist`; backend build 0 warnings/0 errors, 687/687 teste (4 të reja), 0 skipped.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-12): frontend lint, typecheck, 290/290 teste (34 të reja), build, `verify:dist`; backend build 0 warnings/0 errors, 687/687 teste (4 të reja), 0 skipped. Pas korrigjimeve (2026-12-14, bashkë me T18): shih raportin e T18.
 - [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it (README frontend/backend, decision log T17).
 
 ------------------------------------------------------------------------
@@ -750,19 +751,16 @@ stateDiagram-v2
 
 ### Acceptance criteria dhe testet
 
-- [ ] Path traversal dhe akses pa permission refuzohen.
+**Statusi:** Në pritje të miratimit. Migrimi `20261214002257_AddOrderAttachments` (verifikuar vetëm me Testcontainers).
 
-- [ ] Upload mbi limitin refuzohet qartë; skedari nuk arrihet nga URL statike.
-
-- [ ] Backup përfshin skedarët (verifikohet në T34).
-
-- [ ] Upload/download testohen.
-
-- [ ] Pa preview 3D në MVP.
-
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Path traversal dhe akses pa permission refuzohen: emri i klientit është vetëm metadata (pastrohet, nuk bëhet kurrë path), emri i ruajtjes gjenerohet nga serveri; çdo endpoint kërkon `Orders.View` + `Attachments.View`/`Attachments.Manage` (403 të testuara); një bashkëngjitje arrihet vetëm përmes porosisë së saj (404 për porosi tjetër).
+- [x] Upload mbi limitin refuzohet qartë (413 `payload_too_large`, i numëruar gjatë streaming, pa i besuar Content-Length; limit i konfigurueshëm `Attachments:MaxFileSizeBytes`, IIS `maxAllowedContentLength` në `web.config` pak mbi të); skedari nuk arrihet nga URL statike (testuar).
+- [ ] Backup përfshin skedarët (verifikohet në T34). Skedarët janë write-once nën `{DataRoot}/files/attachments`, publikohen para commit-it dhe nuk fshihen kurrë nga aplikacioni.
+- [x] Upload/download testohen (backend: 11 teste integrimi + teste të formateve; frontend: 11 teste).
+- [x] Pa preview 3D në MVP: STL/PLY/OBJ vetëm shkarkohen; preview vetëm për JPG/PNG.
+- [x] Fshirja është logjike (skedari mbetet); fshirja fizike pas dritares së backup-it **shtyhet** (nuk ka punë në sfond në T18; shih decision log T18).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-14, bashkë me korrigjimet e T17): backend build 0 warnings/0 errors, 743/743 teste (Domain 165, Application 151, Architecture 37, Integration 390; 56 të reja), 0 skipped; frontend lint, typecheck, 306/306 teste (16 të reja), build (chunk-u kryesor 1 171 kB), `verify:dist`.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it (README backend/frontend, decision log T18).
 
 ------------------------------------------------------------------------
 

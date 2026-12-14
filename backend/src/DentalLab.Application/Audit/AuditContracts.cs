@@ -66,6 +66,9 @@ public static class AuditActions
     public const string OrderCancelled = "order.cancelled";
     public const string OrderReopened = "order.reopened";
 
+    public const string OrderAttachmentAdded = "order_attachment.added";
+    public const string OrderAttachmentRemoved = "order_attachment.removed";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
@@ -79,6 +82,7 @@ public static class AuditActions
         CustomerPriceCreated, CustomerPriceUpdated, CustomerPriceDeleted,
         OrderCreated, OrderUpdated, OrderItemsUpdated, OrderAssignmentsUpdated,
         OrderStatusChanged, OrderCancelled, OrderReopened,
+        OrderAttachmentAdded, OrderAttachmentRemoved,
     ];
 }
 
@@ -94,8 +98,9 @@ public static class AuditEntityTypes
     public const string Product = "product";
     public const string CustomerPrice = "customer_price";
     public const string Order = "order";
+    public const string OrderAttachment = "order_attachment";
 
-    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order];
+    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order, OrderAttachment];
 }
 
 /// <summary>

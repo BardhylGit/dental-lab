@@ -1,5 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons';
-import { Button, Card, Flex, Input, Select, Table, Typography } from 'antd';
+import { Button, Card, Flex, Input, Select, Space, Table, Typography } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -27,8 +27,22 @@ export function OrdersPage() {
   const [params, setParams] = useState<OrderListParams>({ page: 1, pageSize: defaultPageSize, search: '', customerId: undefined, status: undefined, assigneeId: undefined });
   const [customer, setCustomer] = useState<PartyReference | undefined>(undefined);
   const [assignee, setAssignee] = useState<PartyReference[]>([]);
+  const [dueFrom, setDueFrom] = useState('');
+  const [dueTo, setDueTo] = useState('');
   const orders = useOrdersQuery(params);
   const today = businessToday();
+  const dueRangeInvalid = dueFrom !== '' && dueTo !== '' && dueTo < dueFrom;
+
+  /** Due-date bounds (inclusive business dates); an inverted range is shown as an error and not requested. */
+  const applyDue = (from: string, to: string) => {
+    setDueFrom(from);
+    setDueTo(to);
+    if (from !== '' && to !== '' && to < from) {
+      return;
+    }
+
+    setParams((current) => ({ ...current, page: 1, dueDateFrom: from === '' ? undefined : from, dueDateTo: to === '' ? undefined : to }));
+  };
 
   return (
     <Card>
@@ -84,6 +98,34 @@ export function OrdersPage() {
             setParams((current) => ({ ...current, page: 1, assigneeId: selected[0]?.id }));
           }}
         />
+        <Space orientation="vertical" size={2}>
+          <Space.Compact>
+            <Input
+              type="date"
+              aria-label={t('orders.filters.dueFrom')}
+              title={t('orders.filters.dueFrom')}
+              status={dueRangeInvalid ? 'error' : undefined}
+              value={dueFrom}
+              onChange={(event) => applyDue(event.target.value, dueTo)}
+              style={{ width: 150 }}
+            />
+            <Input
+              type="date"
+              aria-label={t('orders.filters.dueTo')}
+              title={t('orders.filters.dueTo')}
+              status={dueRangeInvalid ? 'error' : undefined}
+              value={dueTo}
+              onChange={(event) => applyDue(dueFrom, event.target.value)}
+              style={{ width: 150 }}
+            />
+            {(dueFrom !== '' || dueTo !== '') && <Button onClick={() => applyDue('', '')}>{t('orders.filters.clearDue')}</Button>}
+          </Space.Compact>
+          {dueRangeInvalid && (
+            <Typography.Text type="danger" role="alert" style={{ fontSize: 12 }}>
+              {t('orders.filters.dueRangeInvalid')}
+            </Typography.Text>
+          )}
+        </Space>
       </Flex>
       {orders.isError && orders.data === undefined ? (
         <ErrorState error={orders.error} onRetry={() => void orders.refetch()} />

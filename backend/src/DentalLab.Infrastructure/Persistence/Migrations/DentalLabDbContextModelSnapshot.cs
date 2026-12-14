@@ -783,6 +783,75 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("order_assignments", "orders");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Orders.OrderAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoredName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeletedByUserId");
+
+                    b.HasIndex("StoredName")
+                        .IsUnique();
+
+                    b.HasIndex("UploadedByUserId");
+
+                    b.HasIndex("OrderId", "UploadedAt");
+
+                    b.ToTable("order_attachments", "orders", t =>
+                        {
+                            t.HasCheckConstraint("ck_order_attachments_deletion", "(\"DeletedAt\" IS NULL) = (\"DeletedByUserId\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_order_attachments_format", "\"Format\" IN ('Jpeg', 'Png', 'Pdf', 'Stl', 'Ply', 'Obj')");
+
+                            t.HasCheckConstraint("ck_order_attachments_sha256", "\"Sha256\" ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_order_attachments_size_positive", "\"SizeBytes\" > 0");
+
+                            t.HasCheckConstraint("ck_order_attachments_stored_name", "\"StoredName\" ~ '^[0-9a-f]{32}\\.(jpg|png|pdf|stl|ply|obj)$'");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Orders.OrderItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1160,6 +1229,28 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Orders.OrderAttachment", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", "UploadedBy")
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("UploadedBy");
                 });
 
             modelBuilder.Entity("DentalLab.Infrastructure.Orders.OrderItem", b =>

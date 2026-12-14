@@ -91,6 +91,15 @@ public static class ErrorCodes
     /// <summary>409: the order's status doesn't allow this edit (T16).</summary>
     public const string OrderNotEditable = Application.Orders.OrderErrorCodes.NotEditable;
 
+    /// <summary>415: the attachment's file extension is not on the allowlist (T18).</summary>
+    public const string AttachmentTypeNotAllowed = Application.Orders.AttachmentErrorCodes.TypeNotAllowed;
+
+    /// <summary>400: the attachment's content doesn't match the format of its extension, or it is empty (T18).</summary>
+    public const string AttachmentContentInvalid = Application.Orders.AttachmentErrorCodes.ContentInvalid;
+
+    /// <summary>404: the attachment's stored file is missing (T18; logged as an integrity problem).</summary>
+    public const string AttachmentFileMissing = Application.Orders.AttachmentErrorCodes.FileMissing;
+
     public const string PayloadTooLarge = "payload_too_large";
     public const string UnsupportedMediaType = "unsupported_media_type";
     public const string TooManyRequests = "too_many_requests";

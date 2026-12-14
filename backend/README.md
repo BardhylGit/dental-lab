@@ -164,7 +164,7 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 
 | Endpoint | Permission |
 |---|---|
-| `GET /api/orders` (`search` on number/customer/patient reference, `customerId`, `status`, `assigneeId`, paging), `GET /api/orders/{id}` | `Orders.View` |
+| `GET /api/orders` (`search` on number/customer/patient reference, `customerId`, `status`, `assigneeId`, `dueDateFrom`/`dueDateTo` since T17, paging), `GET /api/orders/{id}` | `Orders.View` |
 | `POST /api/orders` (header `Idempotency-Key`: a UUID) | `Orders.Create` + `Prices.View` (+ `Orders.Assign` for `assigneeIds`) |
 | `PUT /api/orders/{id}` (dentist, patient reference, dates, notes, `version`) | `Orders.Edit` |
 | `PUT /api/orders/{id}/items` (complete line list, `version`) | `Orders.Edit` + `Prices.View` |
@@ -200,7 +200,28 @@ Read-only endpoints for the orders UI; no persistence, no numbers, no audit, no 
 | `GET /api/orders/assignable-users?search=&page=&pageSize=` | `Orders.View` or `Orders.Assign` | Active users, including those without application access, as `{id, fullName}` (searched by full name; no user name, role or e-mail) |
 
 - `GET /api/orders` rows now also carry `assignees` (`{id, name}`, sorted by name); a backward-compatible addition.
+- `GET /api/orders` also accepts `dueDateFrom` / `dueDateTo` (business dates `yyyy-MM-dd`, inclusive, each optional). They filter on the server before paging; with either bound, orders without a due date are excluded; `dueDateFrom` after `dueDateTo` is 400 `validation_failed` (`dueDateTo`).
 - Inactive customers, products or employees aren't rejected by the preview; they stay rejected (409) when an order is saved.
+
+## Order attachments (T18)
+
+| Endpoint | Permission (all also need `Orders.View`) |
+|---|---|
+| `GET /api/orders/{orderId}/attachments` | `Attachments.View` |
+| `POST /api/orders/{orderId}/attachments` (multipart, exactly one file part named `file`) | `Attachments.Manage` |
+| `GET /api/orders/{orderId}/attachments/{attachmentId}/download` | `Attachments.View` |
+| `DELETE /api/orders/{orderId}/attachments/{attachmentId}` | `Attachments.Manage` |
+
+- **Formats** (strict allowlist): JPG/JPEG, PNG, PDF, STL (binary and ASCII), PLY, OBJ. The extension of the client's file name chooses the format and the content must match it (signatures for JPEG/PNG/PDF; binary STL size = 84 + 50 × triangles, ASCII STL `solid` … `facet`/`endsolid`; PLY header with a known `format` line and `end_header`; OBJ known text statements with at least one vertex). The request `Content-Type` is ignored. Wrong extension → 415 `attachment_type_not_allowed`; content that doesn't match → 400 `attachment_content_invalid`; a non-multipart request → 415 `unsupported_media_type`; no file, a form field or two files → 400 `validation_failed`. These checks are format checks, **not a malware scan**.
+- **Size:** `Attachments:MaxFileSizeBytes` (default 104 857 600 = 100 MiB; 1 byte to 2 GiB). The whole request may be that plus 1 MiB of multipart overhead (105 906 176 bytes by default). The limit is enforced while streaming (Content-Length is not trusted; an over-limit Content-Length is refused early) → 413 `payload_too_large`. Memory stays bounded (80 KiB chunks, 64 KiB kept for the content check).
+- **IIS:** the project's `web.config` sets `requestFiltering/requestLimits maxAllowedContentLength="106954752"` (102 MiB), just above the application's request limit, so the application answers with a 413 ProblemDetails before IIS refuses with its own page. **If `Attachments:MaxFileSizeBytes` is raised, raise `maxAllowedContentLength` to at least the new limit + 1 MiB** (in the package's `web.config`). The Web SDK merges the `aspNetCore` handler into this file at publish (checked). IIS itself is not changed.
+- **Storage:** `{Storage:DataRoot}/files/attachments/{32 hex}.{jpg|png|pdf|stl|ply|obj}`. The file is streamed to a `*.tmp` file (created new, never opened over an existing one) while the SHA-256 is computed, flushed, checked, and then moved to its final name without overwrite, **before** the database row is committed. Client file names are metadata only (cleaned: no folders, control or reserved characters, ≤ 255 characters) and never part of a path; no path is ever returned. Without a data root the endpoints return 503 `service_unavailable`.
+- **Consistency (D024):** files are write-once and never deleted by the application. If the commit fails after the move, the file stays as an unreferenced orphan and a warning (event 1801) logs only its stored name; orphans are harmless and left for a future manual cleanup (no background job). A database row never points at a partial file. A row whose file is missing downloads as 404 `attachment_file_missing` (event 1802).
+- **Removal** is logical (`DeletedAt`, `DeletedByUserId`); the file stays on disk and in backups. Removed attachments disappear from the list and their download is 404.
+- **Lifecycle:** reading works in every status (also `Cancelled`). Upload and removal follow `OrderLifecycle.AllowsAttachmentChanges` (every status except `Cancelled`) → otherwise 409 `order_not_editable`. The check runs in the commit transaction with the order row locked `FOR SHARE`, so a concurrent cancellation either waits for the upload or is seen by it. Attachments don't change the order's `version`.
+- **Downloads** always use `Content-Disposition: attachment` (RFC 6266 `filename*`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and `Content-Security-Policy: default-src 'none'; sandbox`. 3D formats are sent as `application/octet-stream`. There is no static route to the files.
+- **Audit:** `order_attachment.added` (`orderId`, `number`, `format`, `sizeBytes`, `sha256`) and `order_attachment.removed` (`orderId`, `number`, `format`, `sizeBytes`). No file names, paths, content or patient references; refused uploads aren't audited. File names are not logged.
+- Table `orders.order_attachments`; migration `20261214002257_AddOrderAttachments`.
 
 ## Audit value protection
 

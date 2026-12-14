@@ -1,8 +1,8 @@
-import { Alert, App, Button, Card, Col, Flex, Form, Input, Row, Select, Space, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Flex, Form, Input, Modal, Popconfirm, Row, Select, Space, Typography } from 'antd';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, useBlocker, useNavigate } from 'react-router';
 import { ApiError } from '../../shared/api/apiError';
 import { FormField } from '../../shared/forms/FormField';
 import { applyServerErrors } from '../../shared/forms/serverErrors';
@@ -69,6 +69,10 @@ function OrderCreateForm() {
   const canOverride = can('Prices.Override');
   const creation = useIdempotentCreate();
   const [formError, setFormError] = useState<unknown>(undefined);
+  // Set when the operator tries to save changed data while an earlier attempt is unresolved.
+  const [changedWhileUnresolved, setChangedWhileUnresolved] = useState(false);
+  // Leaving the page while an attempt is unresolved asks first (the order may already exist).
+  const blocker = useBlocker(() => creation.isUnresolved());
   const header = useForm<HeaderForm>({
     defaultValues: { customer: null, dentistId: '', currency: 'ALL', patientReference: '', receivedDate: businessToday(), dueDate: '', notes: '', assignees: [] },
   });
@@ -160,7 +164,18 @@ function OrderCreateForm() {
       items: lines.getValues('lines').map((line) => lineRequest(line, values.currency)),
       assigneeIds: canAssign ? values.assignees.map((user) => user.id) : [],
     };
-    creation.submit(request, onSuccess, onRejected);
+    setChangedWhileUnresolved(creation.submit(request, onSuccess, onRejected) === 'blocked');
+  };
+
+  const retry = () => {
+    setFormError(undefined);
+    setChangedWhileUnresolved(false);
+    creation.retry(onSuccess, onRejected);
+  };
+
+  const abandon = () => {
+    creation.abandon();
+    setChangedWhileUnresolved(false);
   };
 
   return (
@@ -172,20 +187,52 @@ function OrderCreateForm() {
           </Typography.Title>
           <Link to="/orders">{t('orders.back')}</Link>
         </Flex>
-        {creation.uncertain && (
+        {creation.unresolved && (
           <Alert
             style={{ marginBottom: 16 }}
             type="warning"
             showIcon
             role="alert"
             title={t('orders.uncertain.title')}
-            description={t('orders.uncertain.description')}
+            description={
+              <Space orientation="vertical" size={4}>
+                <span>{t('orders.uncertain.description')}</span>
+                {creation.lastError !== undefined && <span>{describeOrderError(creation.lastError, t)}</span>}
+                {changedWhileUnresolved && <Typography.Text strong>{t('orders.uncertain.changed')}</Typography.Text>}
+              </Space>
+            }
             action={
-              <Button size="small" loading={creation.pending} onClick={() => creation.retry(onSuccess, onRejected)}>
-                {t('orders.uncertain.retry')}
-              </Button>
+              <Space orientation="vertical" size={4}>
+                <Button size="small" type="primary" loading={creation.pending} onClick={retry}>
+                  {t('orders.uncertain.retry')}
+                </Button>
+                <Popconfirm
+                  title={t('orders.uncertain.abandonTitle')}
+                  description={t('orders.uncertain.abandonWarning')}
+                  okText={t('orders.uncertain.abandonConfirm')}
+                  cancelText={t('common.cancel')}
+                  onConfirm={abandon}
+                >
+                  <Button size="small" disabled={creation.pending}>
+                    {t('orders.uncertain.abandon')}
+                  </Button>
+                </Popconfirm>
+              </Space>
             }
           />
+        )}
+        {blocker.state === 'blocked' && (
+          <Modal
+            open
+            title={t('orders.uncertain.leaveTitle')}
+            okText={t('orders.uncertain.leaveConfirm')}
+            okButtonProps={{ danger: true }}
+            cancelText={t('orders.uncertain.stay')}
+            onOk={() => blocker.proceed()}
+            onCancel={() => blocker.reset()}
+          >
+            {t('orders.uncertain.abandonWarning')}
+          </Modal>
         )}
         {formError !== undefined && <Alert style={{ marginBottom: 16 }} type="error" showIcon role="alert" title={describeOrderError(formError, t)} />}
         <Form layout="vertical" component={false}>

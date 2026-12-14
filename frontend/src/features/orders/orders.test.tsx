@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { http, HttpResponse } from 'msw';
@@ -107,6 +107,7 @@ function lookups(previewRequests: URL[] = []) {
     ),
     http.get(api('/api/customers/c-2/dentists'), () => HttpResponse.json([])),
     http.get(api('/api/products'), () => HttpResponse.json(paged(products))),
+    http.get(api('/api/orders/:orderId/attachments'), () => HttpResponse.json([])),
     http.get(api('/api/orders/assignable-users'), () => HttpResponse.json(paged([{ id: 'u-1', fullName: 'Besa Teknike' }, { id: 'u-2', fullName: 'Dritan Pa Akses' }]))),
     http.get(api('/api/orders/price-preview'), ({ request }) => {
       const url = new URL(request.url);
@@ -186,6 +187,45 @@ describe('order list', () => {
     expect(screen.queryByRole('button', { name: /Porosi e re/u })).not.toBeInTheDocument();
     // No customer filter without Customers.View.
     expect(screen.queryByLabelText('Klienti')).not.toBeInTheDocument();
+  });
+
+  it('filters by an inclusive due-date range on the server, back on page 1, and rejects an inverted range', async () => {
+    const requests: URL[] = [];
+    server.use(
+      ...lookups(),
+      http.get(api('/api/orders'), ({ request }) => {
+        const url = new URL(request.url);
+        requests.push(url);
+        return HttpResponse.json({ items: [summary(order)], page: Number(url.searchParams.get('page')), pageSize: 20, totalCount: 45 });
+      }),
+    );
+    renderRoutes('/orders', { user: administrator() });
+
+    await screen.findByRole('link', { name: 'ORD-2026-00001' });
+    await userEvent.click(within(screen.getByRole('listitem', { name: '2' })).getByText('2'));
+    await waitFor(() => expect(requests.at(-1)?.searchParams.get('page')).toBe('2'));
+
+    fireEvent.change(screen.getByLabelText('Afati nga data'), { target: { value: '2026-02-01' } });
+    await waitFor(() => expect(requests.at(-1)?.searchParams.get('dueDateFrom')).toBe('2026-02-01'));
+    expect(requests.at(-1)?.searchParams.get('page')).toBe('1');
+    expect(requests.at(-1)?.searchParams.has('dueDateTo')).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Afati deri në datën'), { target: { value: '2026-02-10' } });
+    await waitFor(() => expect(requests.at(-1)?.searchParams.get('dueDateTo')).toBe('2026-02-10'));
+    expect(requests.at(-1)?.searchParams.get('dueDateFrom')).toBe('2026-02-01');
+
+    // An inverted range is explained and never sent.
+    const sent = requests.length;
+    fireEvent.change(screen.getByLabelText('Afati deri në datën'), { target: { value: '2026-01-15' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Data e fundit e afatit nuk mund të jetë para datës së fillimit.');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(requests).toHaveLength(sent);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pastro afatin' }));
+    await waitFor(() => expect(requests.at(-1)?.searchParams.has('dueDateFrom')).toBe(false));
+    expect(requests.at(-1)?.searchParams.has('dueDateTo')).toBe(false);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Afati nga data')).toHaveValue('');
   });
 
   it('lists orders only with Orders.View (menu and route)', async () => {
@@ -373,24 +413,97 @@ describe('order creation', () => {
     expect(captured.bodies[2]).toEqual(captured.bodies[0]);
   });
 
-  it('uses a new key when the data changes, never retries automatically, and explains a reused key', async () => {
+  it('never sends changed data under a new key while the first outcome is unknown, and retries the original', async () => {
     const captured: Captured = { bodies: [], keys: [] };
-    server.use(...lookups(), createHandler(captured, () => problem(503, 'service_unavailable'), () => problem(409, 'idempotency_key_reused')));
+    server.use(...lookups(), createHandler(captured, () => problem(503, 'service_unavailable'), created), http.get(api('/api/orders/o-1'), () => HttpResponse.json(order)));
     renderRoutes('/orders/new', { user: administrator() });
 
     await screen.findByRole('heading', { name: 'Porosi e re' });
     await fillOrder();
     await userEvent.click(screen.getByRole('button', { name: named('Ruaj porosinë') }));
     expect(await screen.findByText('Nuk dihet nëse porosia u ruajt')).toBeInTheDocument();
+    // Never retried automatically.
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(captured.bodies).toHaveLength(1);
 
     await userEvent.type(screen.getByLabelText('Shënime (opsionale)'), 'Urgjent');
     await userEvent.click(screen.getByRole('button', { name: named('Ruaj porosinë') }));
-    expect(await screen.findByText(i18n.t('errors.idempotencyKeyReused'))).toBeInTheDocument();
+    expect(await screen.findByText(/Të dhënat e formularit ndryshuan pas përpjekjes së parë/u)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(captured.bodies).toHaveLength(1);
+
+    // The explicit retry sends the original request with the original key, and opens the order.
+    await userEvent.click(screen.getByRole('button', { name: 'Provo përsëri të njëjtën ruajtje' }));
+    expect(await screen.findByRole('heading', { name: 'Porosia ORD-2026-00001' })).toBeInTheDocument();
+    expect(captured.bodies).toHaveLength(2);
+    expect(captured.bodies[1]).toEqual(captured.bodies[0]);
+    expect(captured.keys[1]).toBe(captured.keys[0]);
+    expect(captured.bodies[1]).toMatchObject({ notes: null });
+  });
+
+  it('keeps the attempt unresolved when a retry is refused for authorization, which proves nothing', async () => {
+    const captured: Captured = { bodies: [], keys: [] };
+    server.use(
+      ...lookups(),
+      createHandler(captured, () => HttpResponse.error(), () => problem(403, 'forbidden'), created),
+      http.get(api('/api/orders/o-1'), () => HttpResponse.json(order)),
+    );
+    renderRoutes('/orders/new', { user: administrator() });
+
+    await screen.findByRole('heading', { name: 'Porosi e re' });
+    await fillOrder();
+    await userEvent.click(screen.getByRole('button', { name: named('Ruaj porosinë') }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Provo përsëri të njëjtën ruajtje' }));
+    await waitFor(() => expect(captured.bodies).toHaveLength(2));
+    expect(await screen.findByText('Nuk dihet nëse porosia u ruajt')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: named('Provo përsëri të njëjtën ruajtje') }));
+    expect(await screen.findByRole('heading', { name: 'Porosia ORD-2026-00001' })).toBeInTheDocument();
+    expect(new Set(captured.keys).size).toBe(1);
+  });
+
+  it('abandons the first attempt only after a warning that the order may exist, then uses a new key', async () => {
+    const captured: Captured = { bodies: [], keys: [] };
+    server.use(...lookups(), createHandler(captured, () => problem(500, 'internal_error'), created), http.get(api('/api/orders/o-1'), () => HttpResponse.json(order)));
+    renderRoutes('/orders/new', { user: administrator() });
+
+    await screen.findByRole('heading', { name: 'Porosi e re' });
+    await fillOrder();
+    await userEvent.click(screen.getByRole('button', { name: named('Ruaj porosinë') }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Hiq dorë nga kjo përpjekje' }));
+    const warning = await screen.findByRole('tooltip');
+    expect(within(warning).getByText(/mund të jetë krijuar tashmë/u)).toBeInTheDocument();
+    await userEvent.click(within(warning).getByRole('button', { name: 'Hiq dorë' }));
+    await waitFor(() => expect(screen.queryByText('Nuk dihet nëse porosia u ruajt')).not.toBeInTheDocument());
+
+    await userEvent.type(screen.getByLabelText('Shënime (opsionale)'), 'Urgjent');
+    await userEvent.click(screen.getByRole('button', { name: named('Ruaj porosinë') }));
+    expect(await screen.findByRole('heading', { name: 'Porosia ORD-2026-00001' })).toBeInTheDocument();
     expect(captured.keys[1]).not.toBe(captured.keys[0]);
-    // The input stays for correction.
-    expect(screen.getByLabelText('Shënime (opsionale)')).toHaveValue('Urgjent');
+    expect(captured.bodies[1]).toMatchObject({ notes: 'Urgjent' });
+  });
+
+  it('warns before leaving the page while the outcome is unknown', async () => {
+    const captured: Captured = { bodies: [], keys: [] };
+    server.use(...lookups(), createHandler(captured, () => problem(503, 'service_unavailable')), http.get(api('/api/orders'), () => HttpResponse.json(paged([summary(order)]))));
+    renderRoutes('/orders/new', { user: administrator() });
+
+    await screen.findByRole('heading', { name: 'Porosi e re' });
+    await fillOrder();
+    await userEvent.click(screen.getByRole('button', { name: named('Ruaj porosinë') }));
+    await screen.findByText('Nuk dihet nëse porosia u ruajt');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Porositë' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/mund të jetë krijuar tashmë/u)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Qëndro' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Porosi e re' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Porositë' }));
+    dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Largohu' }));
+    expect(await screen.findByRole('link', { name: 'ORD-2026-00001' })).toBeInTheDocument();
+    expect(captured.bodies).toHaveLength(1);
   });
 
   it('maps validation and inactive-entity errors without showing server text', async () => {
@@ -586,14 +699,14 @@ describe('order details', () => {
     expect(posted).toEqual([{ reason: 'Korrigjim ngjyre', version: 7 }]);
   });
 
-  it('explains a conflict, keeps the input and saves with the reloaded version only when asked', async () => {
+  it('explains a conflict and reloads only after warning that unsaved input is discarded, never replaying it', async () => {
     const puts: unknown[] = [];
     server.use(
       ...lookups(),
-      detailHandler(order, { ...order, version: 9 }),
+      detailHandler(order, { ...order, notes: 'Nga një tjetër', version: 9 }),
       http.put(api('/api/orders/o-1'), async ({ request }) => {
         puts.push(await request.json());
-        return puts.length === 1 ? problem(409, 'concurrency_conflict') : HttpResponse.json({ ...order, notes: 'Ngjyra A3', version: 10 });
+        return puts.length === 1 ? problem(409, 'concurrency_conflict') : HttpResponse.json({ ...order, notes: 'Nga një tjetër. A3', version: 10 });
       }),
     );
     renderRoutes('/orders/o-1', { user: administrator() });
@@ -602,17 +715,75 @@ describe('order details', () => {
     await userEvent.type(screen.getByLabelText('Shënime (opsionale)'), 'Ngjyra A3');
     await userEvent.click(screen.getByRole('button', { name: named('Ruaj') }));
     expect(await screen.findByText(i18n.t('orders.errors.conflict'))).toBeInTheDocument();
+    expect(puts).toEqual([expect.objectContaining({ notes: 'Ngjyra A3', version: 7 })]);
+
+    // The reload asks first; cancelling keeps the input.
+    const reloadButton = within(screen.getByRole('alert')).getByRole('button', { name: 'Ringarko' });
+    await userEvent.click(reloadButton);
+    let warning = await screen.findByRole('tooltip');
+    expect(within(warning).getByText(/Ndryshimet që nuk janë ruajtur do të hidhen/u)).toBeInTheDocument();
+    await userEvent.click(within(warning).getByRole('button', { name: 'Anulo' }));
+    expect(screen.getByLabelText('Shënime (opsionale)')).toHaveValue('Ngjyra A3');
+
+    await userEvent.click(reloadButton);
+    warning = await screen.findByRole('tooltip');
+    await userEvent.click(within(warning).getByRole('button', { name: 'Ringarko' }));
+    // The editor now shows the current order; the stale input is gone and nothing was sent.
+    expect(await screen.findByText('Porosia u ringarkua. Ndryshimet e paruajtura u hodhën.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Shënime (opsionale)')).toHaveValue('Nga një tjetër');
+    expect(screen.queryByText(i18n.t('orders.errors.conflict'))).not.toBeInTheDocument();
     expect(puts).toHaveLength(1);
-    expect(puts[0]).toMatchObject({ notes: 'Ngjyra A3', version: 7 });
+
+    await userEvent.type(screen.getByLabelText('Shënime (opsionale)'), '. A3');
+    await userEvent.click(screen.getByRole('button', { name: named('Ruaj') }));
+    expect(await screen.findByText('Nga një tjetër. A3')).toBeInTheDocument();
+    expect(puts[1]).toMatchObject({ dentistId: 'd-1', patientReference: 'AB-12', notes: 'Nga një tjetër. A3', version: 9 });
+  });
+
+  it('after a line conflict rebuilds the full line list from the current order, never sending stale lines with the new version', async () => {
+    const puts: { items: { id: string | null; quantity: number }[]; version: number }[] = [];
+    const current: Order = {
+      ...order,
+      items: [
+        { ...order.items[0]!, quantity: 5 },
+        { ...order.items[0]!, id: 'i-2', lineNumber: 2, productId: 'p-2', productCode: 'MOD-1', productName: 'Model studimi', quantity: 1, teeth: [], shade: null },
+      ],
+      version: 9,
+    };
+    server.use(
+      ...lookups(),
+      detailHandler(order, current),
+      http.put(api('/api/orders/o-1/items'), async ({ request }) => {
+        puts.push((await request.json()) as (typeof puts)[number]);
+        return puts.length === 1 ? problem(409, 'concurrency_conflict') : HttpResponse.json({ ...current, version: 10 });
+      }),
+    );
+    renderRoutes('/orders/o-1', { user: administrator() });
+
+    await userEvent.click(await screen.findByRole('button', { name: /Ndrysho rreshtat/u }));
+    const quantity = within(screen.getByRole('group', { name: 'Rreshti 1' })).getByLabelText('Sasia');
+    await userEvent.clear(quantity);
+    await userEvent.type(quantity, '3');
+    await userEvent.click(screen.getByRole('button', { name: named('Ruaj') }));
+    expect(await screen.findByText(i18n.t('orders.errors.conflict'))).toBeInTheDocument();
+    expect(puts[0]).toMatchObject({ items: [{ id: 'i-1', quantity: 3 }], version: 7 });
 
     await userEvent.click(screen.getByRole('button', { name: 'Ringarko' }));
-    await waitFor(() => expect(screen.queryByText(i18n.t('orders.errors.conflict'))).not.toBeInTheDocument());
-    expect(screen.getByLabelText('Shënime (opsionale)')).toHaveValue('Ngjyra A3');
+    const warning = await screen.findByRole('tooltip');
+    await userEvent.click(within(warning).getByRole('button', { name: 'Ringarko' }));
+    expect(await screen.findByText('Porosia u ringarkua. Ndryshimet e paruajtura u hodhën.')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Rreshti 2' })).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('orders.errors.conflict'))).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Rreshti 1' })).getByLabelText('Sasia')).toHaveValue('5');
     expect(puts).toHaveLength(1);
 
     await userEvent.click(screen.getByRole('button', { name: named('Ruaj') }));
-    expect(await screen.findByText('Ngjyra A3')).toBeInTheDocument();
-    expect(puts[1]).toMatchObject({ dentistId: 'd-1', patientReference: 'AB-12', notes: 'Ngjyra A3', version: 9 });
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[1]!.version).toBe(9);
+    expect(puts[1]!.items.map((item) => [item.id, item.quantity])).toEqual([
+      ['i-1', 5],
+      ['i-2', 1],
+    ]);
   });
 
   it('edits lines by id without repricing existing ones, and refreshes when the status no longer allows it', async () => {

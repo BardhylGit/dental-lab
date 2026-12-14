@@ -77,6 +77,17 @@ public sealed class OrderService(
             query = query.Where(order => order.Assignments.Any(assignment => assignment.UserId == assigneeId));
         }
 
+        // Due dates are business dates (date-only, Europe/Tirane): compared as dates, no time zone.
+        if (filter.DueDateFrom is { } dueFrom)
+        {
+            query = query.Where(order => order.DueDate != null && order.DueDate >= dueFrom);
+        }
+
+        if (filter.DueDateTo is { } dueTo)
+        {
+            query = query.Where(order => order.DueDate != null && order.DueDate <= dueTo);
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var pattern = "%" + CatalogService.EscapeLike(filter.Search.Trim()) + "%";

@@ -76,6 +76,12 @@ public static class OrderLifecycle
 
     /// <summary>Non-financial details and assignments may change in every status except the terminal <c>Cancelled</c>.</summary>
     public static bool AllowsEdits(string status) => OrderStatuses.IsDefined(status) && status != OrderStatuses.Cancelled;
+
+    /// <summary>
+    /// Attachments may be added or removed in every status except the terminal <c>Cancelled</c> (T18);
+    /// they are never financial data, and the attachments of every order stay readable.
+    /// </summary>
+    public static bool AllowsAttachmentChanges(string status) => AllowsEdits(status);
 }
 
 /// <summary>The optional, informational arch of an order line (D004): upper, lower or both jaws.</summary>
