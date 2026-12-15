@@ -1,6 +1,6 @@
 # ADR 0002 — Technology stack and module layout
 
-- **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-29: .NET 10 → .NET 9** (backlog v1.2). **Amended 2026-11-30: independent `backend/` and `frontend/` applications in one repository** (backlog v1.3). The PDF library is deferred to T19 (D020).
+- **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-29: .NET 10 → .NET 9** (backlog v1.2). **Amended 2026-11-30: independent `backend/` and `frontend/` applications in one repository** (backlog v1.3). **Amended 2026-12-14 (T19): PDF library decided** (D020).
 - **Decisions:** D019, D020, D021, D025, D032
 
 ## Context
@@ -24,7 +24,8 @@ A small team builds a minimalist, maintainable system for one laboratory. The de
 | Forms and validation | Zod 4 (runtime config and API responses, T05); React Hook Form added with the first form (T08) | MIT |
 | i18n | react-i18next (Albanian only in the MVP; bundled, typed resources) | MIT |
 | Frontend tests | Vitest, Testing Library, jsdom, MSW (API mocking) | MIT |
-| PDF | **Deferred to T19**: QuestPDF if licence-eligible, otherwise PDFsharp + MigraDoc (MIT) | — |
+| PDF | PDFsharp + MigraDoc: NuGet `PDFsharp-MigraDoc` **6.2.4** (Core build, Infrastructure only; 6.5.0+ is AGPL-3.0-only and not used). Fonts: Noto Sans Regular/Bold, embedded | MIT; fonts SIL OFL 1.1 |
+| PDF tests | PdfPig 0.1.16 (test project only: text, font and image extraction) | Apache-2.0 |
 
 - Versions are the latest stable releases **compatible with .NET 9**, pinned when each project is created (T02, T03, T05). Microsoft packages (ASP.NET Core, EF Core, EF tools, test host) use the 9.0.x line. Central package management is used for .NET.
 - **Development environment:** Visual Studio 2022 **17.14 or later** within the VS 2022 line, with the .NET 9 SDK. The command-line `dotnet` CLI must also build and test the solution.
@@ -42,7 +43,7 @@ A small team builds a minimalist, maintainable system for one laboratory. The de
 - **Recommended follow-up:** upgrade to a supported LTS release (currently .NET 10, supported until November 2028) as soon as practical, ideally before production use. That upgrade needs a newer IDE (Visual Studio 2026 or VS Code with the .NET 10 SDK) and must be approved as its own change. Keeping the code free of version-specific workarounds keeps that upgrade small.
 - Every new dependency must state its purpose and licence when it is added.
 - **Prohibited:** MediatR, AutoMapper, generic repository / unit-of-work wrappers over EF Core, message brokers, event buses, and frameworks with no concrete requirement.
-- PDF rendering sits behind a simple `IPdfRenderer` interface. No PDF library is installed before T19.
+- PDF rendering sits behind a simple `IPdfRenderer` interface (Application); the PDF library is referenced by Infrastructure only. No QuestPDF, Chromium/HTML-to-PDF or second PDF library. The licence notices of the library and fonts ship in `licenses\` of the published API.
 
 ### Repository and solution layout
 **One Git repository holds two independent applications.** The backend uses the traditional `.sln` format. It is fully supported by every Visual Studio 2022 version and the `dotnet` CLI, while `.slnx` support in Visual Studio 2022 is preview-only.

@@ -223,6 +223,19 @@ Read-only endpoints for the orders UI; no persistence, no numbers, no audit, no 
 - **Audit:** `order_attachment.added` (`orderId`, `number`, `format`, `sizeBytes`, `sha256`) and `order_attachment.removed` (`orderId`, `number`, `format`, `sizeBytes`). No file names, paths, content or patient references; refused uploads aren't audited. File names are not logged.
 - Table `orders.order_attachments`; migration `20261214002257_AddOrderAttachments`.
 
+## Document PDFs (T19)
+
+Shared PDF infrastructure for issued quotations and invoices. **No endpoint yet**: issuance (T20/T23) and downloads (T21/T24) integrate it later.
+
+- **Library (D020):** `PDFsharp-MigraDoc` 6.2.4 (MIT, Core build, `DentalLab.Infrastructure` only). Versions 6.5.0+ are AGPL-3.0-only: don't upgrade. Fonts: Noto Sans Regular/Bold (SIL OFL 1.1) in `src/DentalLab.Infrastructure/Documents/Fonts/`, embedded as resources and served by `PdfFonts` (no system fonts). Licence notices are copied to `licenses\` in the build and publish output. Test-only reader: PdfPig 0.1.16 (Apache-2.0).
+- **Flow:** the issuing transaction builds a `DocumentSnapshot` (Application) and calls `DocumentPdfService.Enqueue` (row `documents.document_pdfs`, Pending, commits with the document). After commit, `GenerateAsync` / the recovery service / `OpenAsync` (download, on demand) take the persistent claim, render with `MigraDocPdfRenderer` from the stored snapshot only, publish the file and record SHA-256 and size. Template version `PdfTemplates.Current` (1) is stored per row.
+- **Storage:** `{Storage:DataRoot}/files/documents/{pdfId:N}.pdf` (temp `*.pdf.tmp`, move without overwrite, never deleted or replaced). No path is returned.
+- **Recovery:** `Documents:PdfRecovery:Enabled` (default `true`) and `Documents:PdfRecovery:IntervalSeconds` (default 120, 5–86 400). Runs at startup (also removes temp files older than 1 h) and then periodically, 20 PDFs per cycle; failures are retried after 1, 2, 4 … minutes (max 1 h). Integration tests disable it by default (`TestApiFactory`).
+- **Logs:** events 1901–1905 (service) and 1910–1913 (recovery) contain the PDF id, document type, attempt, a failure code and the exception type only.
+- **Immutability:** trigger `documents.protect_document_pdf` rejects DELETE/TRUNCATE, changes to the snapshot, number, type, document id or template version, and any change of the recorded file.
+- **Samples:** `PdfRenderingTests.WritesSamplePdfsForManualReview` writes sample PDFs and their text to the git-ignored `.tmp/pdf-samples/` at the repository root.
+- Migration `20261214215407_AddDocumentPdfs`.
+
 ## Audit value protection
 
 `GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.

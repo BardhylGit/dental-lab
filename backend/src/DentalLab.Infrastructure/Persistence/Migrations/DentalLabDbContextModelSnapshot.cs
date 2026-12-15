@@ -324,6 +324,102 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Documents.DocumentPdf", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ClaimToken")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ClaimedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastFailure")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime?>("RetryAfter")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long?>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("StoredName")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("TemplateVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasFilter("\"StoredName\" IS NULL");
+
+                    b.HasIndex("DocumentNumber")
+                        .IsUnique();
+
+                    b.HasIndex("StoredName")
+                        .IsUnique();
+
+                    b.HasIndex("DocumentType", "DocumentId")
+                        .IsUnique();
+
+                    b.ToTable("document_pdfs", "documents", t =>
+                        {
+                            t.HasCheckConstraint("ck_document_pdfs_attempts", "\"Attempts\" >= 0");
+
+                            t.HasCheckConstraint("ck_document_pdfs_claim", "(\"ClaimToken\" IS NULL) = (\"ClaimedUntil\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_document_pdfs_file", "(\"StoredName\" IS NULL AND \"Sha256\" IS NULL AND \"SizeBytes\" IS NULL AND \"GeneratedAt\" IS NULL) OR (\"StoredName\" ~ '^[0-9a-f]{32}\\.pdf$' AND \"Sha256\" ~ '^[0-9a-f]{64}$' AND \"SizeBytes\" > 0 AND \"GeneratedAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_document_pdfs_number", "\"DocumentNumber\" ~ ('^' || \"DocumentType\" || '-[0-9]{4}-[0-9]{5,}$')");
+
+                            t.HasCheckConstraint("ck_document_pdfs_template_version", "\"TemplateVersion\" > 0");
+
+                            t.HasCheckConstraint("ck_document_pdfs_type", "\"DocumentType\" IN ('QUO', 'INV')");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Documents.DocumentSequence", b =>
                 {
                     b.Property<string>("DocumentType")

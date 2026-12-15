@@ -31,6 +31,14 @@
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Documents">
+    <!--
+      PDF composition (MigraDoc) and output (PDFsharp), Core build without GDI+/WPF (D020, T19).
+      6.2.4 is the latest stable MIT release: 6.5.0 and later are AGPL-3.0-only and must not be used.
+    -->
+    <PackageVersion Include="PDFsharp-MigraDoc" Version="6.2.4" />
+  </ItemGroup>
+
   <ItemGroup Label="Testing">
     <!-- Disposable PostgreSQL in Docker for integration tests (MIT). -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
@@ -41,5 +49,7 @@
     <!-- Test framework and its Visual Studio / dotnet test adapter. -->
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <!-- Reads text and structure of generated PDFs in tests only; never shipped (Apache-2.0). -->
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
 </Project>

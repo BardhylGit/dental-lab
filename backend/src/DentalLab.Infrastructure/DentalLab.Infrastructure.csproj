@@ -1,13 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Infrastructure: persistence (EF Core + PostgreSQL), Identity, file store, PDF (later tasks).
+    Infrastructure: persistence (EF Core + PostgreSQL), Identity, file store, PDF documents (T19).
     Implements Application ports. Owns the single DbContext and the migrations.
   -->
 
   <ItemGroup>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <PackageReference Include="PDFsharp-MigraDoc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- PDF fonts (Noto Sans, SIL OFL 1.1) travel inside the assembly: no installed or downloaded fonts. -->
+    <EmbeddedResource Include="Documents\Fonts\*.ttf" LogicalName="DentalLab.Documents.Fonts.%(Filename)%(Extension)" />
+    <!-- Licence notices of the PDF library and the fonts ship with the application (licenses\ in the output). -->
+    <None Include="Documents\Fonts\OFL.txt" Link="licenses\NotoSans-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Documents\Fonts\PDFsharp-MigraDoc-LICENSE.txt" Link="licenses\PDFsharp-MigraDoc-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

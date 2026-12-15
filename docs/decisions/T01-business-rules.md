@@ -42,7 +42,7 @@ This log is the authoritative record of the T01 decisions. If this log and the b
 | D017 | Inventory | Approved | T28, T29, T30 |
 | D018 | Attachments | Approved | T18, T34 |
 | D019 | Technology stack | Approved (amended: .NET 9; independent frontend) | all |
-| D020 | PDF library | **Deferred → T19** | T19, T21, T24 |
+| D020 | PDF library | Approved (T19: PDFsharp + MigraDoc 6.2.4, MIT) | T19, T21, T24 |
 | D021 | Solution architecture | Approved (amended: `.sln`; `backend/` + `frontend/`) | T02, T03, T05, all |
 | D022 | Production deployment | Approved (amended: .NET 9 Hosting Bundle; two IIS sites; partially deferred) | T02, T04, T05, T06, T33 |
 | D023 | LAN HTTPS | Approved (amended: two hostnames) | T06, T33, T34 |
@@ -345,15 +345,17 @@ flowchart LR
 - **Affected tasks:** all (see ADR 0002)
 
 ### D020 — PDF library
-- **Status:** **Deferred → T19**
-- **Decision:** Not decided. During T19:
-  - Check whether the laboratory is eligible for the QuestPDF Community licence. If it is, QuestPDF may be selected.
-  - Otherwise, evaluate PDFsharp + MigraDoc (MIT).
+- **Status:** **Approved (finalized by the user in T19, 2026-12-14)**
+- **Decision:** **PDFsharp + MigraDoc under the MIT licence.** QuestPDF is not evaluated, installed or used.
+  - Package: the official `PDFsharp-MigraDoc` NuGet package (Core build, no WPF/GDI+), pinned at **6.2.4** in `Directory.Packages.props`. Its only PDF dependency is `PDFsharp` 6.2.4 (MIT); the others are Microsoft packages (`Microsoft.Extensions.Logging.Abstractions` 8.0.3, `System.Security.Cryptography.Pkcs` 8.0.1).
+  - **6.2.4 is the latest stable MIT release.** The NuGet metadata of 6.5.0 and 6.5.1 declares `AGPL-3.0-only`, so those and later versions must not be used without a new decision.
+  - Referenced by `DentalLab.Infrastructure` only; Domain and Application have no PDF library types.
+  - MigraDoc composes the document (styles, tables, repeated header rows, footer page numbers, pagination); PDFsharp writes the PDF.
+  - Fonts: **Noto Sans** Regular and Bold (static hinted TTF, SIL Open Font License 1.1, "Copyright 2022 The Noto Project Authors"), embedded in the Infrastructure assembly and served by an explicit font resolver; no installed, user-profile or downloaded fonts.
+  - Licence notices ship in `licenses\` of the published output (`PDFsharp-MigraDoc-LICENSE.txt`, `NotoSans-OFL.txt`).
 - **Rules:**
-  - No PDF library is installed before T19.
-  - PDF rendering sits behind a simple `IPdfRenderer` abstraction.
-  - Fonts are embedded locally and must support ë and ç.
-  - The decision doesn't block T02–T18.
+  - PDF rendering sits behind the `IPdfRenderer` abstraction (Application); no Chromium, HTML-to-PDF, external service or second PDF library.
+  - Fonts are embedded locally and support ë, Ë, ç and Ç; generation is fully offline.
 - **Affected tasks:** T19, T21, T24
 
 ### D021 — Solution architecture
@@ -898,9 +900,13 @@ The user approved: `GET /api/orders/price-preview`; `GET /api/orders/assignable-
 - **T22 / T25:** reuse `OrderLinesEditor`, `FdiSelector`, `useLinePreview` (with a document-specific preview endpoint or the same resolver) and the `useIdempotentCreate` pattern for quotation issue and direct invoices.
 - **T23:** the details page shows backend 409s for actively invoiced orders through the existing error mapping; hide the blocked actions once the order response exposes the invoice link.
 
-## Order attachments (T18, awaiting approval)
+## Order attachments (T18, approved 2026-12-14)
 
 Implementation parameters for T18 within D018, D024 and D026. No business rule changed and no permission added.
+
+**Approved by the user (2026-12-14):** logical deletion; physical cleanup of logically deleted and orphaned files deferred to **T34**; default maximum file size 100 MiB; IIS request limit 102 MiB; configurable application upload limits; mutations allowed on `Delivered` and blocked on `Cancelled` orders; mutations don't change the order version; native date inputs for the T17 due-date filter; a loading state instead of upload progress; basic format validation without an integrated malware scanner in the MVP; published orphan files are retained when the database commit outcome is uncertain.
+
+**Verification history:** the first full backend run had 2 integration failures returning 401 (`OrderTests`, `OrderLifecycleTests`); both classes then passed on their own and the whole integration project passed on rerun (390/390, 1 min 42 s). A host clock jump is a plausible explanation, not an established root cause; investigate only if it recurs.
 
 | Parameter | Decision |
 |---|---|
@@ -923,9 +929,42 @@ Implementation parameters for T18 within D018, D024 and D026. No business rule c
 
 ### Open items (T18)
 
-- Physical deletion of logically removed files and orphan cleanup: not implemented; a later, approved maintenance procedure (after the backup window, D024).
+- Physical deletion of logically removed files and orphan cleanup: not implemented; assigned to **T34** (after the backup window, D024), together with attachment backup sizing.
 - Malware scanning: not in scope; files are only format-checked.
 - IIS request-limit behaviour on the real server: T33.
+
+## Document PDF infrastructure (T19)
+
+Implementation within D014, D015, D020, D024 and ADR 0004. No business rule, permission or endpoint added; quotation and invoice workflows are **not** part of T19 (T20–T25).
+
+| Parameter | Decision |
+|---|---|
+| Library | D020: PDFsharp-MigraDoc 6.2.4 (MIT), Infrastructure only; Noto Sans Regular/Bold (OFL 1.1) embedded as assembly resources with an explicit `IFontResolver`; licence notices in `licenses\` of the publish output |
+| Architecture | Application: `DocumentSnapshot` (+ laboratory, customer, line, bank and logo records), `DocumentSnapshotRules` (validation and printed formats), `PdfTemplates`, `IPdfRenderer`. Infrastructure: `MigraDocPdfRenderer` (pure: snapshot + verified logo bytes → PDF bytes), `DocumentPdfStore` (files), `DocumentPdfService` (lifecycle). Api: `DocumentPdfRecoveryService` (`BackgroundService`). No reporting engine, no job framework |
+| Snapshot | Type, number, issue date, currency; laboratory (name, NIPT, address, phone, email, website, the bank account **of the document currency** only, logo file name + SHA-256); customer (name, NIPT, address, phone, email); optional dentist; quotation `ValidUntil` (never on invoices); the document type's patient-reference print setting (D002); lines (code, description, order number, patient reference, quantity, final unit price, line total); total; optional notes. Validated on enqueue and before every render: number pattern and type, currency, required names, scales, `LineTotal = Money.LineTotal(...)` and `Total = Money.Total(...)`. No VAT, discounts, fiscal data or payment terms. Rendering never reads current customer, catalog or price data and never re-resolves or re-rounds an amount |
+| Layout (template version 1) | A4, Albanian labels; laboratory block with the logo top right; title PREVENTIV / FATURË + "Dokument jofiskal"; customer and document details; table Nr. / Përshkrimi / Sasia / Çmimi për njësi / Vlera with the header row repeated on every page; a reference line per line (Kodi, Porosia, Pacienti — the last only when printing is on); total row kept with the last line; notes; bank details for the currency; footer "{type} {number} · Dokument jofiskal · Faqja X nga Y". Long words are broken to the column width, so nothing is clipped |
+| Amounts and dates | `FormatAmount`: currency scale (ALL 0, EUR 2), "," decimals, space thousands, explicit code ("12 500 ALL", "1 234,50 EUR", "0 ALL"); culture-independent. Dates `dd.MM.yyyy` |
+| Template versioning | `PdfTemplates.Current = 1` is stored with each PDF row; the renderer refuses an unknown version (`template_version`). A future layout change adds a version and keeps the old one renderable for pending rows |
+| Storage | `{DataRoot}/files/documents/{pdfId:N}.pdf`, separate from attachments. Temp file `{random}.pdf.tmp` created new and flushed, then moved **without overwrite** to the single final name; SHA-256 and size are recorded. No path in any result; no static route. Stale temp files (> 1 h) are removed at startup. Published PDFs are never deleted or replaced |
+| Table | `documents.document_pdfs` (migration `20261214215407_AddDocumentPdfs`): id, document type + id (unique), number (unique, pattern), template version, snapshot (`jsonb`), created at, file fields (all-or-none, stored name unique), attempts, claim token + until (together), retry after, last failure code, `xmin`. Trigger `documents.protect_document_pdf` rejects DELETE, TRUNCATE, any change of identity/number/template/snapshot/creation time, and any change of the file fields once recorded |
+| Lifecycle | `Enqueue` (in the issuing transaction, after numbering) → Pending. Claim: one `UPDATE … RETURNING` with a fresh token, lease 5 min, attempts + 1, only when no file is recorded, the claim is free or expired, and (background only) the retry time has passed. Render with no transaction or lock → temp → publish → record with an `UPDATE` that requires the same token. A file already published by a dead attempt is adopted (complete PDF header/trailer), never rendered again; an incomplete one is kept and reported (`published_file_invalid`). Failure: claim released, `LastFailure` = code (`render_failed`, `storage_failed`, `database_failed`, `snapshot:<rule>`, `snapshot:logo_changed` …), background retry after 1, 2, 4 … min (max 1 h); on-demand requests ignore the wait |
+| Recovery | `DocumentPdfRecoveryService`: at startup and every `Documents:PdfRecovery:IntervalSeconds` (default 120, 5–86 400), batch of 20, oldest first; `Documents:PdfRecovery:Enabled` (default true). Never stops the host. Single IIS worker (D027); the claim keeps overlapped recycles safe |
+| Logo | The snapshot keeps the settings logo file name + hash at issuance; logo files are write-once, so a later logo change never affects an issued document. The bytes are hash-checked before rendering (`snapshot:logo_changed` / `logo_missing` → failure, never a different logo) |
+| Privacy | Logs carry PDF id, type, attempt, reason code and exception type only — no number, names, patient references, amounts or exception messages. Exception messages of `InvalidDocumentSnapshotException` contain only the rule code. No audit entries in T19 (issuance is audited by T20/T23) |
+| Tests | 12 rendering tests (PdfPig text/font/image extraction: Albanian letters, embedded Noto subsets, no external links/actions, patient visibility, logo, 140-line pagination, long-text bounds, refusal codes), 11 PostgreSQL lifecycle tests, 28 Application rule tests |
+
+### Backup implications (T34)
+
+- PDFs live under `{DataRoot}/files/documents`; the D024 order (dump first, then files) still holds: a recorded PDF row always has its file, because the file is published before the row records it, and files are never deleted.
+- A restored dump may contain Pending rows (no file yet) or rows whose file was published after the dump: recovery generates the former and adopts the latter (same deterministic name), so a restore needs no manual PDF step.
+- Sample PDFs from the tests are written to the git-ignored `.tmp/pdf-samples/` only.
+
+### Deferred integration (exact requirements)
+
+- **T20 (quotation issue):** inside the issuing transaction, after every check and `DocumentNumberAllocator.AllocateAsync(QUO)`: build the snapshot from the quotation's own stored lines (`CaptureLaboratoryAsync(QUO, currency)` for laboratory + print flag, customer and dentist as locked for issue), call `DocumentPdfService.Enqueue(quotationId, snapshot)` before `SaveChanges`, commit; then call `GenerateAsync(pdfId, onDemand: false)` after the commit (a failure is left to recovery). Add a restricting FK or equivalent consistency check from `document_pdfs` to the quotation table if the table design allows it, and reuse the idempotency pattern so a replay never enqueues twice (the unique (type, document id) index also refuses it).
+- **T21 (quotation PDF download/UI):** an authorized endpoint (`Quotations.View` + price visibility rules) using `OpenAsync(QUO, id)`: stream with `application/pdf`, `Content-Disposition` from the number, no path; 404/"being generated" state when it returns null.
+- **T23/T24 (invoices):** the same with `INV`; `Invoices.View` for download; cancellation never touches the PDF row or file (the UI marks the cancelled state).
+- The recovery service is already registered; the IIS app pool settings (AlwaysRunning, preload) stay a T33 item.
 
 ## Engineering requirements (approved with T01)
 
@@ -962,7 +1001,6 @@ The client sends an idempotency key, which is stored with the result. A repeat r
 
 | Decision | Resolve during | Blocks | Does not block |
 |---|---|---|---|
-| PDF library and QuestPDF licence eligibility (D020) | T19 | T19, T21, T24 (PDF parts) | T02–T18, numbering |
 | Exact Windows edition (D022) | T33 | T33 | T02–T32 |
 | Physical server hardware (D022) | T33 | T33 | T02–T32 |
 | Physical backup destination (D024) | T34 | T34 | T02–T33 |

@@ -29,7 +29,8 @@ Versioni 1.4 \| GitHub Issues / Claude Code \| Zhvillim nga zero
   - **Faturimi:** individual, i përmbledhur dhe direkt i porosive Ready/Delivered të plota.
   - **Pagesat:** në monedhën e faturës, pa parapagime/mbipagesa/kredi.
   - **Inventari dhe bashkëngjitjet:** inventar manual; bashkëngjitje foto/PDF/skanime dentare.
-- **Të shtyra (nuk bllokojnë T02):** libraria PDF dhe licenca QuestPDF (T19), edicioni i Windows dhe hardware (T33), destinacioni fizik i backup dhe kopja off-site (T34), verifikimi i licencës Docker Desktop (para përdorimit; Docker kërkohet për integration tests me PostgreSQL), konformiteti kontabël i dokumenteve jofiskale (para prodhimit).
+- **Libraria PDF (D020, vendosur në T19 më 2026-12-14):** PDFsharp + MigraDoc 6.2.4 (MIT); jo QuestPDF.
+- **Të shtyra (nuk bllokojnë T02):** edicioni i Windows dhe hardware (T33), destinacioni fizik i backup dhe kopja off-site (T34), verifikimi i licencës Docker Desktop (para përdorimit; Docker kërkohet për integration tests me PostgreSQL), konformiteti kontabël i dokumenteve jofiskale (para prodhimit).
 - **Rrezik i pranuar i ciklit të jetës:**
   - .NET 9 nuk është LTS; mbështetja e Microsoft përfundoi më 2026-11-10, ndaj nuk merr më përditësime sigurie.
   - Përdoret patch-i i fundit 9.0.x.
@@ -751,15 +752,15 @@ stateDiagram-v2
 
 ### Acceptance criteria dhe testet
 
-**Statusi:** Në pritje të miratimit. Migrimi `20261214002257_AddOrderAttachments` (verifikuar vetëm me Testcontainers).
+**Statusi:** Miratuar (2026-12-14). Migrimi `20261214002257_AddOrderAttachments` (verifikuar vetëm me Testcontainers). Vendimet e miratuara: shih decision log T18.
 
 - [x] Path traversal dhe akses pa permission refuzohen: emri i klientit është vetëm metadata (pastrohet, nuk bëhet kurrë path), emri i ruajtjes gjenerohet nga serveri; çdo endpoint kërkon `Orders.View` + `Attachments.View`/`Attachments.Manage` (403 të testuara); një bashkëngjitje arrihet vetëm përmes porosisë së saj (404 për porosi tjetër).
 - [x] Upload mbi limitin refuzohet qartë (413 `payload_too_large`, i numëruar gjatë streaming, pa i besuar Content-Length; limit i konfigurueshëm `Attachments:MaxFileSizeBytes`, IIS `maxAllowedContentLength` në `web.config` pak mbi të); skedari nuk arrihet nga URL statike (testuar).
 - [ ] Backup përfshin skedarët (verifikohet në T34). Skedarët janë write-once nën `{DataRoot}/files/attachments`, publikohen para commit-it dhe nuk fshihen kurrë nga aplikacioni.
 - [x] Upload/download testohen (backend: 11 teste integrimi + teste të formateve; frontend: 11 teste).
 - [x] Pa preview 3D në MVP: STL/PLY/OBJ vetëm shkarkohen; preview vetëm për JPG/PNG.
-- [x] Fshirja është logjike (skedari mbetet); fshirja fizike pas dritares së backup-it **shtyhet** (nuk ka punë në sfond në T18; shih decision log T18).
-- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-14, bashkë me korrigjimet e T17): backend build 0 warnings/0 errors, 743/743 teste (Domain 165, Application 151, Architecture 37, Integration 390; 56 të reja), 0 skipped; frontend lint, typecheck, 306/306 teste (16 të reja), build (chunk-u kryesor 1 171 kB), `verify:dist`.
+- [x] Fshirja është logjike (skedari mbetet); fshirja fizike e skedarëve të hequr dhe jetimë pas dritares së backup-it **shtyhet në T34** (miratuar 2026-12-14; shih decision log T18).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-14, bashkë me korrigjimet e T17): backend build 0 warnings/0 errors, 743 teste kalojnë (Domain 165, Application 151, Architecture 37, Integration 390; 56 të reja), 0 skipped. Ekzekutimi i parë i plotë kishte 2 dështime integrimi me 401 (`OrderTests`, `OrderLifecycleTests`); të dyja klasat kaluan më pas veçmas (42/42) dhe i gjithë projekti i integrimit kaloi në riekzekutim (390/390, 1 min 42 s). Një kërcim i orës së host-it është shpjegim i mundshëm, jo shkak i vërtetuar; hetohet vetëm nëse përsëritet; frontend lint, typecheck, 306/306 teste (16 të reja), build (chunk-u kryesor 1 171 kB), `verify:dist`.
 - [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it (README backend/frontend, decision log T18).
 
 ------------------------------------------------------------------------
@@ -773,7 +774,7 @@ stateDiagram-v2
 - Ripërdor DocumentSequence nga T15 për `QUO-YYYY-NNNNN` dhe `INV-YYYY-NNNNN` (numër në lëshim, draft pa numër).
 - UUID/idempotency për issue.
 - **Libraria PDF:**
-  - Vendos libraria PDF: kontrollo licencën QuestPDF; alternativa PDFsharp/MigraDoc (MIT).
+  - Vendos libraria PDF: PDFsharp + MigraDoc (MIT) — vendim përfundimtar i D020 (2026-12-14); QuestPDF nuk vlerësohet.
   - Implemento pas `IPdfRenderer`.
 - **Template PDF:**
   - Font lokal që mbështet ë/ç, logo nga snapshot, pagination.
@@ -785,19 +786,21 @@ stateDiagram-v2
   - Pa transaksion ose lock gjatë renderimit; rimarrje e claim-it të skaduar.
   - Publikim atomik.
 
+**Statusi:** Implementuar (2026-12-14), në pritje të miratimit. Migrimi `20261214215407_AddDocumentPdfs` (tabela `documents.document_pdfs` + trigger imutabiliteti). Detajet: decision log "Document PDF infrastructure (T19)". Integrimi me lëshimin e preventivëve/faturave dhe endpoint-et e shkarkimit mbeten në T20/T21/T23/T24.
+
 ### Acceptance criteria dhe testet
 
-- [ ] PDF pa internet dhe pa remote assets.
+- [x] PDF pa internet dhe pa remote assets: fontet Noto Sans të ngulitura në assembly, logo nga snapshot-i (bytes të verifikuara me SHA-256); testet verifikojnë fontet e ngulitura dhe mungesën e link-eve/veprimeve të jashtme.
 
-- [ ] Dokumentet e lëshuara nuk ndryshojnë kur ndryshon logoja.
+- [x] Dokumentet e lëshuara nuk ndryshojnë kur ndryshon logoja: snapshot-i ruan skedarin dhe hash-in e logos; test me ndryshim logoje pas lëshimit; logo e ndryshuar në disk → dështim i regjistruar, kurrë logo tjetër.
 
-- [ ] Ndërprerja e procesit ose recycle gjatë gjenerimit jep saktësisht një PDF të vlefshëm pas rinisjes.
+- [x] Ndërprerja e procesit ose recycle gjatë gjenerimit jep saktësisht një PDF të vlefshëm pas rinisjes: teste për claim të skaduar para dhe pas publikimit (adoptim i skedarit), fshirje e temp-eve të vjetra, rikuperim në startup të API-së.
 
-- [ ] Përpjekje konkurruese nuk publikojnë skedarë konfliktues; dështimi i PDF nuk ndryshon të dhënat financiare.
+- [x] Përpjekje konkurruese nuk publikojnë skedarë konfliktues; dështimi i PDF nuk ndryshon të dhënat financiare: 8 përpjekje paralele → një skedar; përpjekja me claim të skaduar nuk mbishkruan; dështimi lë snapshot-in, numrin dhe sekuencën të pandryshuara; trigger-i refuzon ndryshimin/fshirjen.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-14): build 0 warnings/0 errors; 794 teste kalojnë (Domain 165, Application 179, Architecture 37, Integration 413; 51 të reja), 0 skipped, integrimi 4 min 42 s; publish Release (IIS-win-x64) përmban PDFsharp/MigraDoc, fontet e ngulitura dhe `licenses\`. Frontend i pandryshuar (nuk u riekzekutua).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it (D020, ADR 0002/0004, decision log T19, README backend, CLAUDE.md).
 
 ------------------------------------------------------------------------
 

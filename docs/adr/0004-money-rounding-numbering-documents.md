@@ -1,6 +1,6 @@
 # ADR 0004 — Money, rounding, numbering and financial documents
 
-- **Status:** Accepted (2026-11-29, T01). The PDF library is deferred to T19 (D020).
+- **Status:** Accepted (2026-11-29, T01). **Amended 2026-12-14 (T19):** PDF library decided (D020: PDFsharp + MigraDoc, MIT); the PDF state lives in one shared table `documents.document_pdfs` instead of `pdf_*` columns on each document table (see "Implementation (T19)").
 - **Decisions:** D006, D007, D009–D016, D020, plus the T01 engineering requirements (financial integrity, idempotency, PDF recovery)
 
 ## Context
@@ -87,7 +87,12 @@ stateDiagram-v2
 - **Publishing:** render to a unique temp file in the target folder, then publish to the final name only if the final file doesn't exist yet. Then mark the document `Generated` with its checksum, provided the claim is still held. Concurrent attempts therefore can't publish conflicting files.
 - A successfully generated original PDF is never regenerated or overwritten, including when the logo or template changes later.
 - PDFs use embedded local fonts that support ë and ç, plus the mandatory label "Dokument jofiskal". There are no remote assets.
-- No Hangfire, RabbitMQ or external job infrastructure. The library is chosen in T19 and sits behind `IPdfRenderer`.
+- No Hangfire, RabbitMQ or external job infrastructure. The library (D020: PDFsharp + MigraDoc 6.2.4, MIT, with embedded Noto Sans fonts) sits behind `IPdfRenderer`.
+
+### Implementation (T19)
+- One table `documents.document_pdfs` per issued document (unique document type + id, unique number) holds the snapshot (`jsonb`), the template version and the generation state (claim token + `ClaimedUntil`, attempts, retry time, last failure code, then stored name, SHA-256, size, generation time). It is shared by quotations and invoices, so T20/T23 add no PDF columns; the issuing transaction calls `DocumentPdfService.Enqueue` and the row commits with the document. A database trigger keeps the snapshot and identity immutable, the recorded file immutable, and rejects DELETE/TRUNCATE.
+- The claim above is implemented as one `UPDATE … RETURNING` with a random claim token (lease 5 min); the result is recorded only by the token holder. Each document has a single deterministic file name, so a file published by an attempt that died before recording it is adopted instead of being rendered again.
+- Details, failure codes, retry policy and the deferred T20/T21/T23/T24 integration: decision log, "Document PDF infrastructure (T19)".
 
 ## Alternatives considered
 | Alternative | Why rejected |

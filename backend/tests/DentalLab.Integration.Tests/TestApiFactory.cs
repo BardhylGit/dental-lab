@@ -73,6 +73,9 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment(_environment);
         builder.UseSetting(DataRootConfiguration.DataRootKey, _dataRoot);
         builder.UseSetting("ConnectionStrings:" + DatabaseConfiguration.ConnectionStringName, _connectionString);
+
+        // The PDF recovery loop (T19) is off unless a test turns it on through its settings.
+        builder.UseSetting(DentalLab.Api.Documents.DocumentsConfiguration.RecoveryEnabledKey, "false");
         foreach (var (key, value) in _settings)
         {
             builder.UseSetting(key, value);
