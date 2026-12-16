@@ -821,7 +821,7 @@ stateDiagram-v2
 - Anulim i kontrolluar me Quotations.Cancel dhe arsye.
 - `ValidUntil` informative.
 
-**Statusi:** Implementuar (2026-12-15), në pritje të miratimit. Migrimi `20261215211807_AddQuotations` (verifikuar vetëm me Testcontainers). Detajet: decision log "Quotations (T20)". Pyetje e hapur: statusi i lejuar i porosisë burim.
+**Statusi:** Miratuar (2026-12-16), me korrigjimin e implementuar: preventivi nuk krijohet nga porosi e anuluar (409 `quotation_source_order_cancelled`, amendamenti i D011). Migrimi `20261215211807_AddQuotations` (verifikuar vetëm me Testcontainers). Detajet: decision log "Quotations (T20)".
 
 ### Acceptance criteria dhe testet
 
@@ -851,21 +851,23 @@ stateDiagram-v2
   - Preventivi i konvertuar nuk anulohet.
 - Recovery sipas mekanizmit të T19 nëse gjenerimi PDF dështon pas commit.
 
+**Statusi:** Implementuar (2026-12-16), në pritje të miratimit. Migrimi `20261216082837_AddQuotationConversion` (verifikuar vetëm me Testcontainers). Detajet: decision log "Quotation conversion and PDF download (T21)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] PDF shumëfaqësh dhe ë/ç.
+- [x] PDF shumëfaqësh dhe ë/ç: renderimi i T19 (140 rreshta, fonte Noto të ngulitura, ë/ç) ripërdoret pa ndryshim; PDF-ja e shkarkuar është skedari origjinal (bytes identike).
 
-- [ ] Retry nuk krijon porosi/dokument të dyfishtë.
+- [x] Retry nuk krijon porosi/dokument të dyfishtë: 8 kërkesa paralele me të njëjtin çelës → një porosi; retry i mëvonshëm → e njëjta porosi; 6 çelësa të ndryshëm → një porosi; një numër `ORD` dhe një rresht PDF.
 
-- [ ] Konvertimi i dytë dhe konvertimi i preventivit nga porosi refuzohen.
+- [x] Konvertimi i dytë dhe konvertimi i preventivit nga porosi refuzohen (409 `quotation_already_converted`, `quotation_created_from_order`), edhe pas anulimit të porosisë; preventivi i konvertuar nuk anulohet; gara konvertim/anulim → vetëm njëri sukses.
 
-- [ ] PDF download i autorizuar.
+- [x] PDF download i autorizuar: `Quotations.View` + `Prices.View`; 401/403/404/409; `attachment`, `nosniff`, `no-store`; origjinali mbetet pas anulimit; PDF në pritje → gjenerim on-demand ose 503 `document_pdf_unavailable` me `Retry-After`.
 
-- [ ] Test pa internet.
+- [x] Test pa internet: gjenerimi dhe shkarkimi nuk përdorin asete të jashtme (testet e T19 për fontet/link-et); verifikimi manual në LAN pa WAN mbetet në T33.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-16): build 0 warnings/0 errors; 857 teste kalojnë (Domain 181, Application 200, Architecture 37, Integration 439; 23 të reja), 0 skipped, integrimi 2 min 19 s. Frontend i pandryshuar (nuk u riekzekutua).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it (D011, decision log T20/T21, ADR 0004, README backend, CLAUDE.md).
 
 ------------------------------------------------------------------------
 

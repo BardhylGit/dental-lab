@@ -182,6 +182,13 @@ internal sealed class QuotationConfiguration : IEntityTypeConfiguration<Quotatio
             .HasPrincipalKey(order => new { order.Id, order.Currency })
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Conversion (T21): the order created from the quotation references it with (SourceQuotationId,
+        // Currency), so both share one currency; the unique index allows at most one order per quotation.
+        builder.HasMany<Order>().WithOne()
+            .HasForeignKey(order => new { order.SourceQuotationId, order.Currency })
+            .HasPrincipalKey(quotation => new { quotation.Id, quotation.Currency })
+            .OnDelete(DeleteBehavior.Restrict);
+
         // The PDF row belongs to this quotation and carries its number: (PdfId, Id, Number) references
         // (Id, DocumentId, DocumentNumber). Both rows commit in the issuing transaction; neither changes later.
         builder.HasOne<DocumentPdf>().WithMany()

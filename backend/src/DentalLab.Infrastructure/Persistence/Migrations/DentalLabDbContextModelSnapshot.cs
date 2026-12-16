@@ -807,6 +807,9 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .HasColumnType("character(64)")
                         .IsFixedLength();
 
+                    b.Property<Guid?>("SourceQuotationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -837,11 +840,16 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.HasIndex("Number")
                         .IsUnique();
 
+                    b.HasIndex("SourceQuotationId")
+                        .IsUnique();
+
                     b.HasIndex("Status");
 
                     b.HasIndex("CustomerId", "CreatedAt");
 
                     b.HasIndex("DentistId", "CustomerId");
+
+                    b.HasIndex("SourceQuotationId", "Currency");
 
                     b.ToTable("orders", "orders", t =>
                         {
@@ -1532,6 +1540,12 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("DentistId", "CustomerId")
                         .HasPrincipalKey("Id", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Quotations.Quotation", null)
+                        .WithMany()
+                        .HasForeignKey("SourceQuotationId", "Currency")
+                        .HasPrincipalKey("Id", "Currency")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Customer");

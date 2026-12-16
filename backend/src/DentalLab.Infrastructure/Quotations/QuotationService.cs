@@ -46,9 +46,12 @@ public sealed class QuotationService(
     PriceResolver prices,
     DocumentNumberAllocator numbers,
     DocumentPdfService pdfs,
+    OrderService orders,
     TimeProvider timeProvider)
 {
     private const string IssueIdempotencyIndexName = "IX_quotations_IssueIdempotencyKey";
+    private const string OrderIdempotencyIndexName = "IX_orders_IdempotencyKey";
+    private const string OrderSourceQuotationIndexName = "IX_orders_SourceQuotationId";
 
     // ---- Reading ----------------------------------------------------------------------------------
 
@@ -117,6 +120,8 @@ public sealed class QuotationService(
                 ItemCount = quotation.Items.Count,
                 quotation.Total,
                 quotation.CreatedAt,
+                ConvertedOrderId = db.Set<Order>().Where(order => order.SourceQuotationId == quotation.Id).Select(order => (Guid?)order.Id).FirstOrDefault(),
+                ConvertedOrderNumber = db.Set<Order>().Where(order => order.SourceQuotationId == quotation.Id).Select(order => order.Number).FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
 
@@ -133,7 +138,8 @@ public sealed class QuotationService(
             row.ValidUntil,
             row.ItemCount,
             includePrices ? Currencies.AtScale(row.Currency, row.Total) : null,
-            row.CreatedAt))
+            row.CreatedAt,
+            row.ConvertedOrderId is { } convertedId ? new QuotationOrderReference(convertedId, row.ConvertedOrderNumber!) : null))
             .ToList();
 
         return new PagedResult<QuotationSummaryResponse>(items, paging.Page, paging.PageSize, total);
@@ -148,7 +154,16 @@ public sealed class QuotationService(
             .Include(row => row.Items)
             .AsSplitQuery()
             .SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
-        return quotation is null ? AdministrationResult.NotFound<QuotationResponse>() : AdministrationResult.Ok(ToResponse(quotation, includePrices));
+        if (quotation is null)
+        {
+            return AdministrationResult.NotFound<QuotationResponse>();
+        }
+
+        var converted = await db.Set<Order>().AsNoTracking()
+            .Where(order => order.SourceQuotationId == id)
+            .Select(order => new QuotationOrderReference(order.Id, order.Number))
+            .SingleOrDefaultAsync(cancellationToken);
+        return AdministrationResult.Ok(ToResponse(quotation, includePrices) with { ConvertedOrder = converted });
     }
 
     // ---- Creation ---------------------------------------------------------------------------------
@@ -227,9 +242,15 @@ public sealed class QuotationService(
     /// Creates a draft from an existing order (D011): the order's customer, dentist, patient reference,
     /// currency and lines are copied with their stored product and price snapshots (never repriced). The
     /// order is only read: later changes to either side never affect the other. The customer, dentist and
-    /// products must still be usable for a new document. The order's status isn't restricted (no rule).
+    /// products must still be usable for a new document. A cancelled order can't be copied (D011
+    /// amendment); a quotation copied earlier stays valid if the order is cancelled later.
     /// </summary>
-    /// <returns>The draft; or 400 on <c>orderId</c> for an unknown order, 409 <c>customer_inactive</c>, <c>dentist_inactive</c>, <c>product_inactive</c>.</returns>
+    /// <remarks>
+    /// The order row is locked <c>FOR SHARE</c> first (before customer, dentist and products), so a
+    /// concurrent cancellation or edit of the order waits for this transaction, and a cancellation that
+    /// committed first is seen here.
+    /// </remarks>
+    /// <returns>The draft; or 400 on <c>orderId</c> for an unknown order, 409 <c>quotation_source_order_cancelled</c>, <c>customer_inactive</c>, <c>dentist_inactive</c>, <c>product_inactive</c>.</returns>
     public async Task<AdministrationResult<QuotationResponse>> CreateFromOrderAsync(CreateQuotationFromOrderRequest request, QuotationCaller caller, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -237,12 +258,21 @@ public sealed class QuotationService(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        // One statement reads the order with its lines, so the copy is a consistent committed state.
-        var order = await db.Set<Order>().AsNoTracking().Include(row => row.Items).SingleOrDefaultAsync(row => row.Id == request.OrderId, cancellationToken);
-        if (order is null)
+        var status = await db.Database
+            .SqlQuery<string>($"""SELECT "Status" AS "Value" FROM orders.orders WHERE "Id" = {request.OrderId} FOR SHARE""")
+            .ToListAsync(cancellationToken);
+        if (status.Count == 0)
         {
             return AdministrationResult.Invalid<QuotationResponse>("orderId", "The order does not exist.");
         }
+
+        if (!QuotationLifecycle.AcceptsSourceOrder(status[0]))
+        {
+            return AdministrationResult.Conflict<QuotationResponse>(QuotationErrorCodes.SourceOrderCancelled);
+        }
+
+        // The locked row can't change until commit, so the order and its lines are a consistent state.
+        var order = await db.Set<Order>().AsNoTracking().Include(row => row.Items).SingleAsync(row => row.Id == request.OrderId, cancellationToken);
 
         var usable = await customers.CheckUsableForNewDocumentAsync(order.CustomerId, order.DentistId, cancellationToken);
         if (!usable.Succeeded)
@@ -673,9 +703,13 @@ public sealed class QuotationService(
 
     /// <summary>
     /// Cancels a draft or an issued quotation with a reason (D013). The number, lines, snapshots and the
-    /// original PDF are kept unchanged. A cancelled quotation can't be cancelled again.
+    /// original PDF are kept unchanged. A cancelled quotation can't be cancelled again, and a converted
+    /// one can't be cancelled at all (D011), even after its order was cancelled.
     /// </summary>
-    /// <remarks>T21 (conversion) must also refuse cancelling a converted quotation here (D011).</remarks>
+    /// <remarks>
+    /// The quotation row is locked first, as by the conversion, so of a concurrent cancellation and
+    /// conversion exactly one succeeds and the other sees its result.
+    /// </remarks>
     public async Task<AdministrationResult<QuotationResponse>> CancelAsync(Guid id, QuotationReasonRequest request, bool includePrices, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -690,6 +724,11 @@ public sealed class QuotationService(
         if (quotation.Version != request.Version)
         {
             return AdministrationResult.Conflict<QuotationResponse>(AdministrationErrorCodes.ConcurrencyConflict);
+        }
+
+        if (await IsConvertedAsync(id, cancellationToken))
+        {
+            return AdministrationResult.Conflict<QuotationResponse>(QuotationErrorCodes.AlreadyConverted);
         }
 
         if (!QuotationLifecycle.CanCancel(quotation.Status))
@@ -707,7 +746,192 @@ public sealed class QuotationService(
         return await SaveEditAsync(transaction, quotation, request.Version, AuditActions.QuotationCancelled, changes, includePrices, cancellationToken);
     }
 
+    // ---- Conversion (T21) -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Converts an issued direct quotation into a new <c>Pending</c> order (D011), once and idempotently
+    /// for <paramref name="idempotencyKey"/>. In one transaction: the quotation row is locked, the version,
+    /// status, origin and earlier conversion are checked, the customer, dentist and products are checked
+    /// again (locked), the order is created from the quotation's stored snapshots (never repriced) with
+    /// the next <c>ORD</c> number, and both audit entries are written. The quotation itself, its number,
+    /// snapshots and PDF are not changed; <c>ValidUntil</c> and the PDF state are not conditions.
+    /// </summary>
+    /// <returns>
+    /// The new order (also for a retry of the same request by the same user, before any status or version
+    /// check); 404; 409 <c>idempotency_key_reused</c>, <c>concurrency_conflict</c>,
+    /// <c>quotation_already_converted</c>, <c>quotation_transition_not_allowed</c> (not issued),
+    /// <c>quotation_created_from_order</c>, <c>customer_inactive</c>, <c>dentist_inactive</c>, <c>product_inactive</c>.
+    /// </returns>
+    public async Task<AdministrationResult<OrderResponse>> ConvertToOrderAsync(Guid id, Guid idempotencyKey, ConvertQuotationRequest request, QuotationCaller caller, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(caller);
+
+        var fingerprint = ConvertFingerprint(id, request.Version);
+        if (await ReplayConversionAsync(idempotencyKey, fingerprint, caller, cancellationToken) is { } replay)
+        {
+            return replay;
+        }
+
+        Guid orderId;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            var quotation = await LockAsync(id, includeItems: true, cancellationToken);
+            if (quotation is null)
+            {
+                return AdministrationResult.NotFound<OrderResponse>();
+            }
+
+            // A concurrent request with this key may have converted it while this one waited for the lock.
+            var existingKey = await db.Set<Order>().AsNoTracking()
+                .Where(order => order.SourceQuotationId == id)
+                .Select(order => (Guid?)order.IdempotencyKey)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (existingKey == idempotencyKey)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return await ReplayConversionAsync(idempotencyKey, fingerprint, caller, cancellationToken)
+                    ?? throw new InvalidOperationException("The order carries the key, but no replay was found.");
+            }
+
+            if (quotation.Version != request.Version)
+            {
+                return AdministrationResult.Conflict<OrderResponse>(AdministrationErrorCodes.ConcurrencyConflict);
+            }
+
+            switch (QuotationLifecycle.CheckConversion(quotation.Status, quotation.SourceOrderId is not null, existingKey is not null))
+            {
+                case QuotationConversionRefusal.AlreadyConverted:
+                    return AdministrationResult.Conflict<OrderResponse>(QuotationErrorCodes.AlreadyConverted);
+                case QuotationConversionRefusal.Status:
+                    return AdministrationResult.Conflict<OrderResponse>(QuotationErrorCodes.TransitionNotAllowed);
+                case QuotationConversionRefusal.CreatedFromOrder:
+                    return AdministrationResult.Conflict<OrderResponse>(QuotationErrorCodes.CreatedFromOrder);
+            }
+
+            // A new operational order: the new-order eligibility rules apply (locked until commit).
+            var usable = await customers.CheckUsableForNewDocumentAsync(quotation.CustomerId, quotation.DentistId, cancellationToken);
+            if (!usable.Succeeded)
+            {
+                return AdministrationResult.Fail<OrderResponse>(usable.Error!);
+            }
+
+            var items = quotation.Items.OrderBy(item => item.LineNumber).ToList();
+            var productsUsable = await catalog.CheckUsableForNewDocumentAsync([.. items.Select(item => item.ProductId)], index => $"items[{index}].productId", cancellationToken);
+            if (!productsUsable.Succeeded)
+            {
+                return AdministrationResult.Fail<OrderResponse>(productsUsable.Error!);
+            }
+
+            var order = await orders.AddConvertedFromQuotationAsync(
+                new ConvertedOrderSource(
+                    quotation.Id,
+                    quotation.Number!,
+                    quotation.CustomerId,
+                    quotation.DentistId,
+                    quotation.PatientReference,
+                    quotation.Currency,
+                    [.. items.Select(item => new ConvertedOrderLine(
+                        item.ProductId, item.ProductCode, item.ProductName, item.ProductUnit, item.Quantity, item.Teeth, item.Arch, item.Shade,
+                        item.StandardPrice, item.SuggestedPrice, item.UnitPrice, item.PriceSource, item.LineTotal))],
+                    quotation.Total,
+                    caller.UserId,
+                    idempotencyKey,
+                    fingerprint),
+                cancellationToken);
+
+            audit.Add(AuditActions.QuotationConverted, AuditEntityTypes.Quotation, quotation.Id.ToString(), new Dictionary<string, object?>
+            {
+                ["number"] = quotation.Number,
+                ["orderId"] = order.Id,
+                ["orderNumber"] = order.Number,
+            });
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: OrderIdempotencyIndexName })
+            {
+                // The key was committed concurrently by another request: roll back (releasing the number) and replay.
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return await ReplayConversionAsync(idempotencyKey, fingerprint, caller, cancellationToken)
+                    ?? throw new InvalidOperationException("The idempotency key was taken, but no order with it exists.");
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: OrderSourceQuotationIndexName })
+            {
+                // Not reachable while the quotation row is locked first; the unique index is the final guard.
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return AdministrationResult.Conflict<OrderResponse>(QuotationErrorCodes.AlreadyConverted);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            orderId = order.Id;
+        }
+
+        db.ChangeTracker.Clear();
+        return await orders.GetAsync(orderId, caller.CanSeePrices, cancellationToken);
+    }
+
+    // ---- PDF (T21) --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The original PDF of an issued (or issued and later cancelled) quotation, found through the
+    /// quotation's own PDF reference. A PDF not generated yet is generated on demand under the T19 claim
+    /// (never twice, never from current data). No transaction or lock is held while rendering or streaming.
+    /// </summary>
+    /// <returns>The download; 404; 409 <c>quotation_not_issued</c>; 503 <c>document_pdf_unavailable</c> (as a Conflict-kind error, mapped by the API).</returns>
+    public async Task<AdministrationResult<DocumentPdfDownload>> OpenPdfAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var quotation = await db.Set<Quotation>().AsNoTracking()
+            .Where(row => row.Id == id)
+            .Select(row => new { row.PdfId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (quotation is null)
+        {
+            return AdministrationResult.NotFound<DocumentPdfDownload>();
+        }
+
+        if (quotation.PdfId is null)
+        {
+            return AdministrationResult.Conflict<DocumentPdfDownload>(QuotationErrorCodes.NotIssued);
+        }
+
+        var download = await pdfs.OpenAsync(DocumentTypes.Quotation, id, cancellationToken);
+        return download is null
+            ? AdministrationResult.Conflict<DocumentPdfDownload>(QuotationErrorCodes.PdfUnavailable)
+            : AdministrationResult.Ok(download);
+    }
+
     // ---- Helpers ----------------------------------------------------------------------------------
+
+    private Task<bool> IsConvertedAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Set<Order>().AnyAsync(order => order.SourceQuotationId == id, cancellationToken);
+
+    /// <summary>The order of a repeated conversion key, or 409 for a reused key; null when the key is new.</summary>
+    /// <remarks>Order keys are one namespace: a key used for creating an order is "reused" here (other fingerprint), and vice versa.</remarks>
+    private async Task<AdministrationResult<OrderResponse>?> ReplayConversionAsync(Guid idempotencyKey, string fingerprint, QuotationCaller caller, CancellationToken cancellationToken)
+    {
+        var original = await db.Set<Order>().AsNoTracking()
+            .Where(order => order.IdempotencyKey == idempotencyKey)
+            .Select(order => new { order.Id, order.RequestFingerprint, order.CreatedByUserId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (original is null)
+        {
+            return null;
+        }
+
+        return original.CreatedByUserId == caller.UserId && original.RequestFingerprint == fingerprint
+            ? await orders.GetAsync(original.Id, caller.CanSeePrices, cancellationToken)
+            : AdministrationResult.Conflict<OrderResponse>(QuotationErrorCodes.IdempotencyKeyReused);
+    }
+
+    /// <summary>SHA-256 of the conversion request (the quotation and the version the caller reviewed).</summary>
+    private static string ConvertFingerprint(Guid id, uint version) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"quotation-convert|{id:N}|{version}"))));
 
     /// <summary>Locks the quotation row for the transaction (always first) and loads it tracked; null when it doesn't exist.</summary>
     private async Task<Quotation?> LockAsync(Guid id, bool includeItems, CancellationToken cancellationToken)

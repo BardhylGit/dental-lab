@@ -61,6 +61,12 @@ public sealed class Order
     /// <summary>SHA-256 (hex) of the creating request, to tell a retry from a different request with a reused key.</summary>
     public string RequestFingerprint { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The issued direct quotation this order was converted from (T21), set once at creation and never
+    /// changed; unique, so a quotation produces at most one order. Configured by the quotations module.
+    /// </summary>
+    public Guid? SourceQuotationId { get; set; }
+
     /// <summary>Optimistic-concurrency token (PostgreSQL <c>xmin</c>); every change to lines or assignments also writes the order row.</summary>
     public uint Version { get; set; }
 
@@ -153,6 +159,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         builder.HasIndex(order => order.Number).IsUnique();
         builder.HasIndex(order => order.IdempotencyKey).IsUnique();
+        builder.HasIndex(order => order.SourceQuotationId).IsUnique();
         builder.HasIndex(order => new { order.CustomerId, order.CreatedAt });
         builder.HasIndex(order => order.Status);
         builder.HasIndex(order => order.CreatedAt);

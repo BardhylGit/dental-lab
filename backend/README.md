@@ -225,7 +225,7 @@ Read-only endpoints for the orders UI; no persistence, no numbers, no audit, no 
 
 ## Document PDFs (T19)
 
-Shared PDF infrastructure for issued quotations and invoices. Quotation issuance (T20) uses it; invoice issuance (T23) and downloads (T21/T24) integrate it later.
+Shared PDF infrastructure for issued quotations and invoices. Quotation issuance (T20) and download (T21) use it; invoices (T23/T24) integrate it later.
 
 - **Library (D020):** `PDFsharp-MigraDoc` 6.2.4 (MIT, Core build, `DentalLab.Infrastructure` only). Upgrades follow the D020 policy: never to a non-MIT version (6.5.0/6.5.1 declare AGPL-3.0-only), never without checking the exact target version's licence and compatibility, and a licensing-model change needs explicit approval. Fonts: Noto Sans Regular/Bold (SIL OFL 1.1) in `src/DentalLab.Infrastructure/Documents/Fonts/`, embedded as resources and served by `PdfFonts` (no system fonts). Licence notices are copied to `licenses\` in the build and publish output. Test-only reader: PdfPig 0.1.16 (Apache-2.0).
 - **Flow:** the issuing transaction builds a `DocumentSnapshot` (Application) and calls `DocumentPdfService.Enqueue` (row `documents.document_pdfs`, Pending, commits with the document). After commit, `GenerateAsync` / the recovery service / `OpenAsync` (download, on demand) take the persistent claim, render with `MigraDocPdfRenderer` from the stored snapshot only, publish the file and record SHA-256 and size. Template version `PdfTemplates.Current` (1) is stored per row.
@@ -247,14 +247,19 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 | `PUT /api/quotations/{id}/items` (complete line list, `version`) | `Quotations.Manage` + `Prices.View` |
 | `POST /api/quotations/{id}/issue` (header `Idempotency-Key`: a UUID; `version`) | `Quotations.Issue` + `Prices.View` |
 | `POST /api/quotations/{id}/cancel` (`reason`, `version`) | `Quotations.Cancel` |
+| `POST /api/quotations/{id}/convert-to-order` (header `Idempotency-Key`: a UUID; `version`) — T21 | `Orders.Create` + `Quotations.View` + `Prices.View` |
+| `GET /api/quotations/{id}/pdf` — T21 | `Quotations.View` + `Prices.View` |
 
 - Tables `quotations.quotations` and `quotations.quotation_items`; migration `20261215211807_AddQuotations` (also adds an alternate key on `documents.document_pdfs`).
 - `Draft → Issued`, `Draft/Issued → Cancelled`; only drafts are edited (409 `quotation_not_editable`), other transitions 409 `quotation_transition_not_allowed`. No draft deletion. `ValidUntil` is informational.
 - Prices: `PriceResolver` on creation and for new lines; kept lines and order copies keep their stored snapshots; manual prices need `Prices.Override`. Without `Prices.View`, line `prices` and `total` are omitted.
 - Issue: one transaction (row lock, version, status, eligibility `FOR SHARE`, laboratory settings → 409 `laboratory_settings_incomplete` without a name, `QUO-YYYY-NNNNN`, snapshot, Pending PDF row, audit); the PDF is generated after the commit, and a failure is left to recovery. A retry with the same key returns the issued quotation; the key with another quotation, version or user → 409 `idempotency_key_reused`.
 - Integrity: FK `(PdfId, Id, Number)` → `document_pdfs (Id, DocumentId, DocumentNumber)`; all references are `RESTRICT`.
-- Audit: `quotation.created`/`updated`/`items_updated`/`issued`/`cancelled`; amounts of created/items/issued are protected by `Prices.View`.
-- Details: decision log "Quotations (T20)".
+- From an order: not from a `Cancelled` order (409 `quotation_source_order_cancelled`); the order row is locked `FOR SHARE` during the copy.
+- Audit: `quotation.created`/`updated`/`items_updated`/`issued`/`cancelled`/`converted`; amounts of created/items/issued are protected by `Prices.View`.
+- **Conversion (T21):** only an issued direct quotation, once (unique `orders.orders.SourceQuotationId`, FK `(SourceQuotationId, Currency)` → quotation; migration `20261216082837_AddQuotationConversion`). One transaction creates a `Pending` order with the quotation's snapshots (no repricing, no override needed), the next `ORD` number and both audit entries; the quotation stays `Issued` and unchanged and then shows `convertedOrder`. Replays return the same order (201); errors 409 `quotation_already_converted`, `quotation_created_from_order`, `quotation_transition_not_allowed`. A converted quotation can't be cancelled.
+- **PDF (T21):** the original PDF as an attachment (`no-store`, `nosniff`); generated on demand when pending; 409 `quotation_not_issued` for drafts; 503 `document_pdf_unavailable` + `Retry-After: 30` when no file can be served now.
+- Details: decision log "Quotations (T20)" and "Quotation conversion and PDF download (T21)".
 
 ## Audit value protection
 

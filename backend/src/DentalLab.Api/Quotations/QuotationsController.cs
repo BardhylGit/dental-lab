@@ -1,11 +1,15 @@
+using DentalLab.Api.ErrorHandling;
 using DentalLab.Api.Identity;
 using DentalLab.Api.Orders;
 using DentalLab.Application.Common;
 using DentalLab.Application.Identity;
+using DentalLab.Application.Orders;
 using DentalLab.Application.Quotations;
+using DentalLab.Infrastructure.Documents;
 using DentalLab.Infrastructure.Identity;
 using DentalLab.Infrastructure.Quotations;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 
 namespace DentalLab.Api.Quotations;
@@ -16,12 +20,15 @@ namespace DentalLab.Api.Quotations;
 /// creating from an order also <c>Orders.View</c>). Issuing needs <c>Quotations.Issue</c> and
 /// <c>Prices.View</c> plus an <c>Idempotency-Key</c> header (a UUID); cancelling needs
 /// <c>Quotations.Cancel</c>. Manual unit prices need <c>Prices.Override</c>. Quotations are never deleted.
-/// PDF downloads belong to T21.
+/// Conversion into an order and the PDF download: T21.
 /// </summary>
 [ApiController]
 [Route("api/quotations")]
-public sealed class QuotationsController(QuotationService quotations, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
+public sealed class QuotationsController(QuotationService quotations, DocumentPdfStore pdfStore, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
 {
+    /// <summary>The <c>Retry-After</c> (seconds) of a 503 <c>document_pdf_unavailable</c>.</summary>
+    public const string PdfRetryAfterSeconds = "30";
+
     /// <summary>
     /// Quotations, newest first, filtered server-side (<c>search</c>, <c>customerId</c>, <c>status</c>,
     /// <c>currency</c>, inclusive <c>issueDateFrom</c>/<c>issueDateTo</c>) and paged.
@@ -96,6 +103,76 @@ public sealed class QuotationsController(QuotationService quotations, ProblemDet
         return Result(await quotations.IssueAsync(id, key, request, caller, cancellationToken));
     }
 
+    /// <summary>
+    /// Converts an issued direct quotation into a new <c>Pending</c> order with the quotation's price
+    /// snapshots (T21, D011), once. Needs <c>Orders.Create</c> (it creates an order), <c>Quotations.View</c>
+    /// and <c>Prices.View</c>, plus an <c>Idempotency-Key</c> header (a UUID). Returns the order (201); a
+    /// retry with the same key returns the same order (201); the key with another request is 409
+    /// <c>idempotency_key_reused</c>.
+    /// </summary>
+    [HttpPost("{id:guid}/convert-to-order")]
+    [RequirePermission(Permissions.OrdersCreate)]
+    public async Task<ActionResult<OrderResponse>> ConvertToOrder(
+        Guid id, [FromHeader(Name = OrdersController.IdempotencyKeyHeader)] string? idempotencyKey, ConvertQuotationRequest request, CancellationToken cancellationToken)
+    {
+        var caller = Caller();
+        if (!caller.CanSeePrices || !CurrentAccess().HasPermission(Permissions.QuotationsView))
+        {
+            return ForbiddenProblem();
+        }
+
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+        {
+            return AdministrationResults.Problem(this, problemDetailsFactory, new AdministrationError(
+                AdministrationFailure.Invalid, AdministrationErrorCodes.ValidationFailed, OrdersController.IdempotencyKeyHeader, "A UUID Idempotency-Key header is required."));
+        }
+
+        var result = await quotations.ConvertToOrderAsync(id, key, request, caller, cancellationToken);
+        return result.Succeeded
+            ? CreatedAtAction(nameof(OrdersController.Get), "Orders", new { id = result.Value!.Id }, result.Value)
+            : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
+    }
+
+    /// <summary>
+    /// Downloads the original PDF of an issued (also later cancelled) quotation. Needs <c>Quotations.View</c>
+    /// and <c>Prices.View</c> (the PDF shows amounts). A PDF not generated yet is generated on demand; when
+    /// that isn't possible now the answer is 503 <c>document_pdf_unavailable</c> with <c>Retry-After</c>.
+    /// Never cached, never sniffed, always an attachment.
+    /// </summary>
+    [HttpGet("{id:guid}/pdf")]
+    [RequirePermission(Permissions.QuotationsView)]
+    public async Task<IActionResult> Pdf(Guid id, CancellationToken cancellationToken)
+    {
+        if (!Caller().CanSeePrices)
+        {
+            return ForbiddenProblem();
+        }
+
+        if (!pdfStore.IsConfigured)
+        {
+            return StatusProblem(StatusCodes.Status503ServiceUnavailable, ErrorCodes.ServiceUnavailable);
+        }
+
+        var result = await quotations.OpenPdfAsync(id, cancellationToken);
+        if (!result.Succeeded)
+        {
+            if (result.Error!.Code == QuotationErrorCodes.PdfUnavailable)
+            {
+                Response.Headers.RetryAfter = PdfRetryAfterSeconds;
+                return StatusProblem(StatusCodes.Status503ServiceUnavailable, QuotationErrorCodes.PdfUnavailable);
+            }
+
+            return AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+
+        // File(...) with a download name sets "Content-Disposition: attachment" (server-controlled name from the number).
+        return File(result.Value!.Content, "application/pdf", result.Value.FileName);
+    }
+
     /// <summary>Cancels a draft or issued quotation with a reason; the number and the original PDF are kept.</summary>
     [HttpPost("{id:guid}/cancel")]
     [RequirePermission(Permissions.QuotationsCancel)]
@@ -110,6 +187,14 @@ public sealed class QuotationsController(QuotationService quotations, ProblemDet
     {
         var access = CurrentAccess();
         return new QuotationCaller(access.UserId, access.HasPermission(Permissions.PricesView), access.HasPermission(Permissions.PricesOverride));
+    }
+
+    private ObjectResult StatusProblem(int status, string code)
+    {
+        var problem = problemDetailsFactory.CreateProblemDetails(HttpContext, status);
+        problem.Title ??= ReasonPhrases.GetReasonPhrase(status);
+        problem.Extensions["code"] = code;
+        return new ObjectResult(problem) { StatusCode = status };
     }
 
     private ObjectResult ForbiddenProblem() =>

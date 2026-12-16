@@ -74,6 +74,7 @@ public static class AuditActions
     public const string QuotationItemsUpdated = "quotation.items_updated";
     public const string QuotationIssued = "quotation.issued";
     public const string QuotationCancelled = "quotation.cancelled";
+    public const string QuotationConverted = "quotation.converted";
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -89,7 +90,7 @@ public static class AuditActions
         OrderCreated, OrderUpdated, OrderItemsUpdated, OrderAssignmentsUpdated,
         OrderStatusChanged, OrderCancelled, OrderReopened,
         OrderAttachmentAdded, OrderAttachmentRemoved,
-        QuotationCreated, QuotationUpdated, QuotationItemsUpdated, QuotationIssued, QuotationCancelled,
+        QuotationCreated, QuotationUpdated, QuotationItemsUpdated, QuotationIssued, QuotationCancelled, QuotationConverted,
     ];
 }
 
@@ -125,6 +126,7 @@ public static class AuditValueProtection
         "customerId", "productId", "productCode", "currency",
         "number", "dentistId", "itemCount", "assigneeCount", "addedCount", "removedCount", "changedCount",
         "sourceOrderId", "sourceOrderNumber", "issueDate",
+        "sourceQuotationId", "sourceQuotationNumber", "orderId", "orderNumber",
     };
 
     /// <summary>The permission needed to see the values of <paramref name="action"/>, or null when Audit.View suffices.</summary>

@@ -337,6 +337,94 @@ public sealed class OrderService(
         return await GetAsync(order.Id, caller.CanSeePrices, cancellationToken);
     }
 
+    /// <summary>
+    /// Adds a <see cref="OrderStatuses.Pending"/> order converted from an issued quotation (T21) to the
+    /// caller's open transaction, which has already locked the quotation and checked the customer, dentist
+    /// and products. The lines copy the quotation's product and price snapshots unchanged (never repriced,
+    /// no override needed: they were authorized when the quotation was priced); <see cref="Money"/> only
+    /// verifies them. The received date is today (Europe/Tirane), as for a new order without one; there is
+    /// no due date, no notes and no assignment. The number comes last; the caller saves and commits, so a
+    /// failure leaves nothing and consumes no number. Audited as <c>order.created</c> with the source quotation.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The stored snapshot violates the money invariants (never expected: the database checks them).</exception>
+    public async Task<Order> AddConvertedFromQuotationAsync(ConvertedOrderSource source, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            CustomerId = source.CustomerId,
+            DentistId = source.DentistId,
+            PatientReference = source.PatientReference,
+            ReceivedDate = BusinessCalendar.Today(timeProvider),
+            Currency = source.Currency,
+            Status = OrderStatuses.Initial,
+            CreatedAt = now,
+            UpdatedAt = now,
+            CreatedByUserId = source.UserId,
+            IdempotencyKey = source.IdempotencyKey,
+            RequestFingerprint = source.RequestFingerprint,
+            SourceQuotationId = source.QuotationId,
+        };
+
+        foreach (var line in source.Lines)
+        {
+            var item = new OrderItem
+            {
+                Id = Guid.NewGuid(),
+                Currency = order.Currency,
+                LineNumber = order.Items.Count + 1,
+                ProductId = line.ProductId,
+                ProductCode = line.ProductCode,
+                ProductName = line.ProductName,
+                ProductUnit = line.ProductUnit,
+                Quantity = line.Quantity,
+                Teeth = [.. line.Teeth],
+                Arch = line.Arch,
+                Shade = line.Shade,
+                StandardPrice = line.StandardPrice,
+                SuggestedPrice = line.SuggestedPrice,
+                UnitPrice = line.UnitPrice,
+                PriceSource = line.PriceSource,
+            };
+            if (!TrySetLineTotal(item) || item.LineTotal != line.LineTotal)
+            {
+                throw new InvalidOperationException("The quotation line total doesn't match its snapshot.");
+            }
+
+            order.Items.Add(item);
+        }
+
+        if (!TrySetTotal(order) || order.Total != source.Total)
+        {
+            throw new InvalidOperationException("The quotation total doesn't match its lines.");
+        }
+
+        order.Number = await numbers.AllocateAsync(DocumentTypes.Order, cancellationToken);
+        db.Add(order);
+
+        var changes = new Dictionary<string, object?>
+        {
+            ["number"] = order.Number,
+            ["customerId"] = order.CustomerId,
+            ["currency"] = order.Currency,
+            ["itemCount"] = order.Items.Count,
+            ["assigneeCount"] = 0,
+            ["total"] = order.Total,
+            ["sourceQuotationId"] = source.QuotationId,
+            ["sourceQuotationNumber"] = source.QuotationNumber,
+        };
+        if (order.DentistId is { } dentistId)
+        {
+            changes["dentistId"] = dentistId;
+        }
+
+        audit.Add(AuditActions.OrderCreated, AuditEntityTypes.Order, order.Id.ToString(), changes);
+        return order;
+    }
+
     // ---- Editing ----------------------------------------------------------------------------------
 
     /// <summary>
@@ -880,3 +968,33 @@ public sealed class OrderService(
 
     private sealed record ProductSnapshot(string Code, string Name, string Unit);
 }
+
+/// <summary>What an order converted from an issued quotation copies (T21), with the conversion's idempotency key.</summary>
+public sealed record ConvertedOrderSource(
+    Guid QuotationId,
+    string QuotationNumber,
+    Guid CustomerId,
+    Guid? DentistId,
+    string? PatientReference,
+    string Currency,
+    IReadOnlyList<ConvertedOrderLine> Lines,
+    decimal Total,
+    Guid UserId,
+    Guid IdempotencyKey,
+    string RequestFingerprint);
+
+/// <summary>A quotation line as stored: product and price snapshots and the line total.</summary>
+public sealed record ConvertedOrderLine(
+    Guid ProductId,
+    string ProductCode,
+    string ProductName,
+    string ProductUnit,
+    int Quantity,
+    IReadOnlyList<int> Teeth,
+    string? Arch,
+    string? Shade,
+    decimal? StandardPrice,
+    decimal? SuggestedPrice,
+    decimal UnitPrice,
+    string PriceSource,
+    decimal LineTotal);

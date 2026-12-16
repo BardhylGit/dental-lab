@@ -24,5 +24,26 @@ public sealed class QuotationLifecycleTests
         Assert.Equal(editable, QuotationLifecycle.AllowsEdits(status));
         Assert.Equal(issuable, QuotationLifecycle.CanIssue(status));
         Assert.Equal(cancellable, QuotationLifecycle.CanCancel(status));
+        Assert.False(QuotationLifecycle.CanCancel(status, converted: true)); // a converted quotation is never cancelled
     }
+
+    [Theory]
+    [InlineData("Issued", false, false, QuotationConversionRefusal.None)]
+    [InlineData("Draft", false, false, QuotationConversionRefusal.Status)]
+    [InlineData("Cancelled", false, false, QuotationConversionRefusal.Status)]
+    [InlineData("Issued", true, false, QuotationConversionRefusal.CreatedFromOrder)]
+    [InlineData("Issued", false, true, QuotationConversionRefusal.AlreadyConverted)]
+    [InlineData("Issued", true, true, QuotationConversionRefusal.AlreadyConverted)]
+    public void OnlyAnIssuedDirectQuotationIsConvertedOnce(string status, bool fromOrder, bool converted, QuotationConversionRefusal expected) =>
+        Assert.Equal(expected, QuotationLifecycle.CheckConversion(status, fromOrder, converted));
+
+    [Theory]
+    [InlineData("Pending", true)]
+    [InlineData("InProgress", true)]
+    [InlineData("Ready", true)]
+    [InlineData("Delivered", true)]
+    [InlineData("Cancelled", false)]
+    [InlineData("pending", false)]
+    public void AQuotationIsCopiedFromEveryOrderStatusExceptCancelled(string orderStatus, bool accepted) =>
+        Assert.Equal(accepted, QuotationLifecycle.AcceptsSourceOrder(orderStatus));
 }

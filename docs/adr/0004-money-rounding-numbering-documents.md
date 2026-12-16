@@ -96,6 +96,7 @@ stateDiagram-v2
 
 ### Referential integrity (T20)
 - An issued document references its PDF row with a composite foreign key `(PdfId, Id, Number)` → `document_pdfs (Id, DocumentId, DocumentNumber)` (an alternate key on `document_pdfs`), `RESTRICT`, plus a check that the number and every issue field are set together. The document can only point at the PDF row of the same document and number, the row can't be removed, and the number can't change. Quotations use it since T20; invoices (T23) use the same pattern. Details: decision log, "Quotations (T20)".
+- One-time quotation conversion (T21) is enforced by the database: `orders.orders.SourceQuotationId` is unique and references `(quotations.Id, Currency)` with `RESTRICT`. Its idempotency reuses the order's own key and fingerprint (no separate table). Details: decision log, "Quotation conversion and PDF download (T21)".
 
 ## Alternatives considered
 | Alternative | Why rejected |

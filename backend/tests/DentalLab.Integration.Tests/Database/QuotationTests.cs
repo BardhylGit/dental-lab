@@ -21,7 +21,7 @@ namespace DentalLab.Integration.Tests.Database;
 /// commit and its failure recovery, cancellation, filters, restricting foreign keys and privacy.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
-public sealed class QuotationTests(PostgresServerFixture server) : IdentityApiTestBase(server)
+public sealed partial class QuotationTests(PostgresServerFixture server) : IdentityApiTestBase(server)
 {
     private const string PatientMarker = "PAC-QT-5519";
 

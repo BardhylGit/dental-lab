@@ -118,6 +118,21 @@ public sealed class QuotationContractTests
         Assert.False(redacted.TryGetProperty("total", out _));
     }
 
+    [Fact]
+    public void TheConversionIsAuditedWithoutAmountsAndTheConvertedOrderKeepsItsSourceVisible()
+    {
+        Assert.Contains(AuditActions.QuotationConverted, AuditActions.All);
+        Assert.Null(AuditValueProtection.RequiredPermission(AuditActions.QuotationConverted));
+
+        const string changes = """{"number":"ORD-2026-00001","customerId":"c1","currency":"ALL","itemCount":1,"assigneeCount":0,"total":39517,"sourceQuotationId":"q1","sourceQuotationNumber":"QUO-2026-00001"}""";
+        var redacted = JsonDocument.Parse(AuditValueProtection.ForCaller(AuditActions.OrderCreated, changes, _ => false)!).RootElement;
+
+        Assert.Equal("QUO-2026-00001", redacted.GetProperty("sourceQuotationNumber").GetString());
+        Assert.Equal("q1", redacted.GetProperty("sourceQuotationId").GetString());
+        Assert.True(redacted.GetProperty("totalChanged").GetBoolean());
+        Assert.False(redacted.TryGetProperty("total", out _));
+    }
+
     private static FluentValidation.Results.ValidationResult Validate(CreateQuotationRequest request) => new CreateQuotationRequestValidator().Validate(request);
 
     private static void AssertInvalid(CreateQuotationRequest request, string field)

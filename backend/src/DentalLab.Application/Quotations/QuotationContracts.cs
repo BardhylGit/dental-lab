@@ -29,8 +29,23 @@ public static class QuotationErrorCodes
     /// <summary>409: the laboratory name (required on every PDF) isn't set in the settings, so nothing can be issued.</summary>
     public const string LaboratorySettingsIncomplete = "laboratory_settings_incomplete";
 
-    /// <summary>409: the <c>Idempotency-Key</c> was already used for another issue request (other quotation, version or user).</summary>
+    /// <summary>409: the <c>Idempotency-Key</c> was already used for another request (other quotation, version, user or operation).</summary>
     public const string IdempotencyKeyReused = OrderErrorCodes.IdempotencyKeyReused;
+
+    /// <summary>409: a quotation can't be created from a cancelled order (T20 correction).</summary>
+    public const string SourceOrderCancelled = "quotation_source_order_cancelled";
+
+    /// <summary>409: the quotation was already converted into an order (no second conversion, no cancellation).</summary>
+    public const string AlreadyConverted = "quotation_already_converted";
+
+    /// <summary>409: a quotation created from an existing order is never converted into an order (D011).</summary>
+    public const string CreatedFromOrder = "quotation_created_from_order";
+
+    /// <summary>409: the quotation was never issued, so it has no PDF.</summary>
+    public const string NotIssued = "quotation_not_issued";
+
+    /// <summary>503: the original PDF isn't available right now (still being generated or generation failed); retry later.</summary>
+    public const string PdfUnavailable = "document_pdf_unavailable";
 }
 
 /// <summary>
@@ -87,6 +102,12 @@ public sealed record ReplaceQuotationItemsRequest(IReadOnlyList<QuotationItemReq
 /// <summary><c>POST /api/quotations/{id}/issue</c> (with an <c>Idempotency-Key</c> header): the version the caller reviewed.</summary>
 public sealed record IssueQuotationRequest(uint Version);
 
+/// <summary>
+/// <c>POST /api/quotations/{id}/convert-to-order</c> (with an <c>Idempotency-Key</c> header): the version
+/// the caller reviewed. Nothing else is accepted: the order copies the issued quotation.
+/// </summary>
+public sealed record ConvertQuotationRequest(uint Version);
+
 /// <summary><c>POST /api/quotations/{id}/cancel</c>: a mandatory reason.</summary>
 public sealed record QuotationReasonRequest(string Reason, uint Version);
 
@@ -113,7 +134,7 @@ public sealed record QuotationListFilter
 
 public sealed record QuotationPartyReference(Guid Id, string Name);
 
-/// <summary>The order a quotation was created from.</summary>
+/// <summary>An order linked to a quotation: the order it was created from, or the order it was converted into.</summary>
 public sealed record QuotationOrderReference(Guid Id, string Number);
 
 /// <summary>The price snapshot and total of a line (only with <c>Prices.View</c>); null standard/suggested prices were missing.</summary>
@@ -154,7 +175,8 @@ public sealed record QuotationResponse(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     DateTime? IssuedAt,
-    uint Version);
+    uint Version,
+    QuotationOrderReference? ConvertedOrder = null);
 
 /// <summary>A row of <c>GET /api/quotations</c>; <see cref="Total"/> only with <c>Prices.View</c>.</summary>
 public sealed record QuotationSummaryResponse(
@@ -170,7 +192,8 @@ public sealed record QuotationSummaryResponse(
     DateOnly? ValidUntil,
     int ItemCount,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Total,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    QuotationOrderReference? ConvertedOrder = null);
 
 // ---- Validation -----------------------------------------------------------------------------------
 
