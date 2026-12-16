@@ -786,7 +786,7 @@ stateDiagram-v2
   - Pa transaksion ose lock gjatë renderimit; rimarrje e claim-it të skaduar.
   - Publikim atomik.
 
-**Statusi:** Implementuar (2026-12-14), në pritje të miratimit. Migrimi `20261214215407_AddDocumentPdfs` (tabela `documents.document_pdfs` + trigger imutabiliteti). Detajet: decision log "Document PDF infrastructure (T19)". Integrimi me lëshimin e preventivëve/faturave dhe endpoint-et e shkarkimit mbeten në T20/T21/T23/T24.
+**Statusi:** Miratuar (2026-12-15); licenca MIT e PDFsharp-MigraDoc 6.2.4 u verifikua me tag-un upstream `v6.2.4`, dhe politika e përditësimit u zëvendësua (D020). Idempotenca reale e lëshimit: T20 (preventivë) dhe T23 (fatura). Migrimi `20261214215407_AddDocumentPdfs` (tabela `documents.document_pdfs` + trigger imutabiliteti). Detajet: decision log "Document PDF infrastructure (T19)". Integrimi me lëshimin e preventivëve/faturave dhe endpoint-et e shkarkimit mbeten në T20/T21/T23/T24.
 
 ### Acceptance criteria dhe testet
 
@@ -821,17 +821,19 @@ stateDiagram-v2
 - Anulim i kontrolluar me Quotations.Cancel dhe arsye.
 - `ValidUntil` informative.
 
+**Statusi:** Implementuar (2026-12-15), në pritje të miratimit. Migrimi `20261215211807_AddQuotations` (verifikuar vetëm me Testcontainers). Detajet: decision log "Quotations (T20)". Pyetje e hapur: statusi i lejuar i porosisë burim.
+
 ### Acceptance criteria dhe testet
 
-- [ ] Teste për totals/rounding, permissions, retry, status, klient dhe currency.
+- [x] Teste për totals/rounding (ALL 0, EUR 2 shifra, away-from-zero për rresht), permissions (401/403 për çdo endpoint, fshehja e çmimeve pa `Prices.View`), retry (idempotency e lëshimit, kërkesa paralele), status, klient (joaktiv, dentist i klientit tjetër) dhe currency (pa konvertim).
 
-- [ ] Ndryshimi i katalogut nuk prek issued.
+- [x] Ndryshimi i katalogut nuk prek issued: snapshot-i, rreshtat dhe skedari PDF mbeten të pandryshuar pas ndryshimit të klientit, produktit, çmimit dhe laboratorit.
 
-- [ ] Preventivi nga porosi nuk modifikon porosinë.
+- [x] Preventivi nga porosi nuk modifikon porosinë: porosia (JSON dhe version) identike para/pas krijimit, editimit dhe lëshimit të preventivit; snapshot-et kopjohen pa riçmim.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-15): build 0 warnings/0 errors; 834 teste kalojnë (Domain 169, Application 199, Architecture 37, Integration 429; 40 të reja), 0 skipped, integrimi 2 min 12 s. Frontend i pandryshuar (nuk u riekzekutua).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it (decision log T19/T20 dhe D020, ADR 0002/0004, README backend, CLAUDE.md).
 
 ------------------------------------------------------------------------
 

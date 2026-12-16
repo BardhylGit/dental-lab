@@ -1049,6 +1049,235 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Quotations.Quotation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DentistId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("IssueDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("IssueIdempotencyKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IssueRequestFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("IssuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("IssuedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Number")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("PatientReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("PdfId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourceOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("ValidUntil")
+                        .HasColumnType("date");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("IssueDate");
+
+                    b.HasIndex("IssueIdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("IssuedByUserId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("PdfId")
+                        .IsUnique();
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("CustomerId", "CreatedAt");
+
+                    b.HasIndex("DentistId", "CustomerId");
+
+                    b.HasIndex("SourceOrderId", "Currency");
+
+                    b.HasIndex("PdfId", "Id", "Number");
+
+                    b.ToTable("quotations", "quotations", t =>
+                        {
+                            t.HasCheckConstraint("ck_quotations_currency", "\"Currency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_quotations_fingerprint", "\"IssueRequestFingerprint\" IS NULL OR \"IssueRequestFingerprint\" ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_quotations_issue_fields", "(\"Number\" IS NULL) = (\"IssueDate\" IS NULL) AND (\"Number\" IS NULL) = (\"IssuedAt\" IS NULL) AND (\"Number\" IS NULL) = (\"PdfId\" IS NULL) AND (\"Number\" IS NULL) = (\"IssueIdempotencyKey\" IS NULL) AND (\"Number\" IS NULL) = (\"IssueRequestFingerprint\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_quotations_number_format", "\"Number\" IS NULL OR \"Number\" ~ '^QUO-[0-9]{4}-[0-9]{5,}$'");
+
+                            t.HasCheckConstraint("ck_quotations_number_status", "(\"Status\" <> 'Draft' OR \"Number\" IS NULL) AND (\"Status\" <> 'Issued' OR \"Number\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_quotations_status", "\"Status\" IN ('Draft', 'Issued', 'Cancelled')");
+
+                            t.HasCheckConstraint("ck_quotations_total_all_whole", "\"Currency\" <> 'ALL' OR \"Total\" = trunc(\"Total\")");
+
+                            t.HasCheckConstraint("ck_quotations_total_not_negative", "\"Total\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Quotations.QuotationItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Arch")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("LineTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("PriceSource")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("ProductCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProductUnit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("QuotationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Shade")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("StandardPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("SuggestedPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.PrimitiveCollection<int[]>("Teeth")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("QuotationId", "Currency");
+
+                    b.HasIndex("QuotationId", "LineNumber");
+
+                    b.ToTable("quotation_items", "quotations", t =>
+                        {
+                            t.HasCheckConstraint("ck_quotation_items_all_whole", "\"Currency\" <> 'ALL' OR (\"UnitPrice\" = trunc(\"UnitPrice\") AND \"LineTotal\" = trunc(\"LineTotal\") AND (\"StandardPrice\" IS NULL OR \"StandardPrice\" = trunc(\"StandardPrice\")) AND (\"SuggestedPrice\" IS NULL OR \"SuggestedPrice\" = trunc(\"SuggestedPrice\")))");
+
+                            t.HasCheckConstraint("ck_quotation_items_arch", "\"Arch\" IS NULL OR \"Arch\" IN ('Upper', 'Lower', 'Both')");
+
+                            t.HasCheckConstraint("ck_quotation_items_currency", "\"Currency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_quotation_items_line_number_positive", "\"LineNumber\" > 0");
+
+                            t.HasCheckConstraint("ck_quotation_items_line_total", "\"LineTotal\" = round(\"Quantity\" * \"UnitPrice\", CASE WHEN \"Currency\" = 'ALL' THEN 0 ELSE 2 END)");
+
+                            t.HasCheckConstraint("ck_quotation_items_price_source", "\"PriceSource\" IN ('Standard', 'Customer', 'Manual')");
+
+                            t.HasCheckConstraint("ck_quotation_items_prices_not_negative", "\"UnitPrice\" >= 0 AND \"LineTotal\" >= 0 AND (\"StandardPrice\" IS NULL OR \"StandardPrice\" >= 0) AND (\"SuggestedPrice\" IS NULL OR \"SuggestedPrice\" >= 0)");
+
+                            t.HasCheckConstraint("ck_quotation_items_quantity_positive", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("ck_quotation_items_teeth", "\"Teeth\" <@ ARRAY[11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38, 41, 42, 43, 44, 45, 46, 47, 48]::integer[] AND cardinality(\"Teeth\") <= 32");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Settings.LaboratorySettings", b =>
                 {
                     b.Property<int>("Id")
@@ -1365,6 +1594,65 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Quotations.Quotation", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Customers.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("IssuedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Customers.Dentist", "Dentist")
+                        .WithMany()
+                        .HasForeignKey("DentistId", "CustomerId")
+                        .HasPrincipalKey("Id", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Orders.Order", "SourceOrder")
+                        .WithMany()
+                        .HasForeignKey("SourceOrderId", "Currency")
+                        .HasPrincipalKey("Id", "Currency")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Documents.DocumentPdf", null)
+                        .WithMany()
+                        .HasForeignKey("PdfId", "Id", "Number")
+                        .HasPrincipalKey("Id", "DocumentId", "DocumentNumber")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Dentist");
+
+                    b.Navigation("SourceOrder");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Quotations.QuotationItem", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Quotations.Quotation", null)
+                        .WithMany("Items")
+                        .HasForeignKey("QuotationId", "Currency")
+                        .HasPrincipalKey("Id", "Currency")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
                     b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
@@ -1411,6 +1699,11 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("Assignments");
 
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Quotations.Quotation", b =>
+                {
                     b.Navigation("Items");
                 });
 #pragma warning restore 612, 618

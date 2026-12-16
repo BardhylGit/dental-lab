@@ -135,12 +135,16 @@ public sealed class DocumentPdfTests(PostgresServerFixture server) : IAsyncLifet
             "UPDATE documents.document_pdfs SET \"TemplateVersion\" = 2",
             "UPDATE documents.document_pdfs SET \"DocumentId\" = gen_random_uuid()",
             "DELETE FROM documents.document_pdfs",
-            "TRUNCATE documents.document_pdfs",
+            "TRUNCATE documents.document_pdfs CASCADE", // reaches the trigger even past the quotations FK (T20)
         })
         {
             var exception = await Assert.ThrowsAsync<PostgresException>(() => Database.ExecuteAsync(change));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, exception.SqlState);
         }
+
+        // Since T20 a plain TRUNCATE is already refused by the referencing quotations foreign key.
+        var truncate = await Assert.ThrowsAsync<PostgresException>(() => Database.ExecuteAsync("TRUNCATE documents.document_pdfs"));
+        Assert.Equal(PostgresErrorCodes.FeatureNotSupported, truncate.SqlState);
 
         // Generation state may change until the file is recorded; the recorded file never changes.
         await Database.ExecuteAsync("UPDATE documents.document_pdfs SET \"Attempts\" = 0");
@@ -252,6 +256,30 @@ public sealed class DocumentPdfTests(PostgresServerFixture server) : IAsyncLifet
         Assert.Equal(published, await File.ReadAllBytesAsync(Assert.Single(Directory.GetFiles(DocumentsFolder))));
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(published)), await Database.ScalarAsync<string>($"SELECT \"Sha256\" FROM documents.document_pdfs WHERE \"Id\" = '{pdfId}'"));
         Assert.Contains(_logger.Messages, message => message.Contains("already published file was recorded", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnIncompleteFileUnderTheFinalNameNeverBecomesTheOfficialPdf()
+    {
+        var (pdfId, documentId, _) = await IssueAsync(DocumentTypes.Invoice, snapshot => snapshot);
+
+        // A truncated file under the final name (not produced by the service, which only moves complete files).
+        var complete = _renderer.Render(PdfTestData.InvoiceInEur(3) with { Number = "INV-2026-00001" }, PdfTemplates.Current, logo: null);
+        var truncated = complete[..(complete.Length / 2)];
+        Directory.CreateDirectory(DocumentsFolder);
+        var final = Path.Combine(DocumentsFolder, pdfId.ToString("N") + ".pdf");
+        await File.WriteAllBytesAsync(final, truncated);
+
+        await using (var db = Database.CreateContext())
+        {
+            Assert.Equal(PdfGenerationOutcome.Failed, await Service(db).GenerateAsync(pdfId, onDemand: false, CancellationToken.None));
+            Assert.Null(await Service(db).OpenAsync(DocumentTypes.Invoice, documentId, CancellationToken.None)); // on demand: still not served
+        }
+
+        // Neither recorded nor replaced: kept as it was for inspection.
+        Assert.Equal("published_file_invalid", await Database.ScalarAsync<string>($"SELECT \"LastFailure\" FROM documents.document_pdfs WHERE \"Id\" = '{pdfId}'"));
+        Assert.Null(await Database.ScalarAsync<string>($"SELECT \"StoredName\" FROM documents.document_pdfs WHERE \"Id\" = '{pdfId}'"));
+        Assert.Equal(truncated, await File.ReadAllBytesAsync(Assert.Single(Directory.GetFiles(DocumentsFolder))));
     }
 
     [Fact]

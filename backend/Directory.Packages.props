@@ -34,7 +34,9 @@
   <ItemGroup Label="Documents">
     <!--
       PDF composition (MigraDoc) and output (PDFsharp), Core build without GDI+/WPF (D020, T19).
-      6.2.4 is the latest stable MIT release: 6.5.0 and later are AGPL-3.0-only and must not be used.
+      Pinned at 6.2.4 (MIT, verified against the upstream v6.2.4 LICENSE). Upgrade policy (D020): never to a
+      non-MIT version (6.5.0/6.5.1 declare AGPL-3.0-only); never without verifying the exact target version's
+      licence and compatibility; any change of licensing model needs explicit approval.
     -->
     <PackageVersion Include="PDFsharp-MigraDoc" Version="6.2.4" />
   </ItemGroup>

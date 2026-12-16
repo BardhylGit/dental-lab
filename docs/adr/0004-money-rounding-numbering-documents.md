@@ -94,6 +94,9 @@ stateDiagram-v2
 - The claim above is implemented as one `UPDATE … RETURNING` with a random claim token (lease 5 min); the result is recorded only by the token holder. Each document has a single deterministic file name, so a file published by an attempt that died before recording it is adopted instead of being rendered again.
 - Details, failure codes, retry policy and the deferred T20/T21/T23/T24 integration: decision log, "Document PDF infrastructure (T19)".
 
+### Referential integrity (T20)
+- An issued document references its PDF row with a composite foreign key `(PdfId, Id, Number)` → `document_pdfs (Id, DocumentId, DocumentNumber)` (an alternate key on `document_pdfs`), `RESTRICT`, plus a check that the number and every issue field are set together. The document can only point at the PDF row of the same document and number, the row can't be removed, and the number can't change. Quotations use it since T20; invoices (T23) use the same pattern. Details: decision log, "Quotations (T20)".
+
 ## Alternatives considered
 | Alternative | Why rejected |
 |---|---|

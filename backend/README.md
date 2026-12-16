@@ -225,9 +225,9 @@ Read-only endpoints for the orders UI; no persistence, no numbers, no audit, no 
 
 ## Document PDFs (T19)
 
-Shared PDF infrastructure for issued quotations and invoices. **No endpoint yet**: issuance (T20/T23) and downloads (T21/T24) integrate it later.
+Shared PDF infrastructure for issued quotations and invoices. Quotation issuance (T20) uses it; invoice issuance (T23) and downloads (T21/T24) integrate it later.
 
-- **Library (D020):** `PDFsharp-MigraDoc` 6.2.4 (MIT, Core build, `DentalLab.Infrastructure` only). Versions 6.5.0+ are AGPL-3.0-only: don't upgrade. Fonts: Noto Sans Regular/Bold (SIL OFL 1.1) in `src/DentalLab.Infrastructure/Documents/Fonts/`, embedded as resources and served by `PdfFonts` (no system fonts). Licence notices are copied to `licenses\` in the build and publish output. Test-only reader: PdfPig 0.1.16 (Apache-2.0).
+- **Library (D020):** `PDFsharp-MigraDoc` 6.2.4 (MIT, Core build, `DentalLab.Infrastructure` only). Upgrades follow the D020 policy: never to a non-MIT version (6.5.0/6.5.1 declare AGPL-3.0-only), never without checking the exact target version's licence and compatibility, and a licensing-model change needs explicit approval. Fonts: Noto Sans Regular/Bold (SIL OFL 1.1) in `src/DentalLab.Infrastructure/Documents/Fonts/`, embedded as resources and served by `PdfFonts` (no system fonts). Licence notices are copied to `licenses\` in the build and publish output. Test-only reader: PdfPig 0.1.16 (Apache-2.0).
 - **Flow:** the issuing transaction builds a `DocumentSnapshot` (Application) and calls `DocumentPdfService.Enqueue` (row `documents.document_pdfs`, Pending, commits with the document). After commit, `GenerateAsync` / the recovery service / `OpenAsync` (download, on demand) take the persistent claim, render with `MigraDocPdfRenderer` from the stored snapshot only, publish the file and record SHA-256 and size. Template version `PdfTemplates.Current` (1) is stored per row.
 - **Storage:** `{Storage:DataRoot}/files/documents/{pdfId:N}.pdf` (temp `*.pdf.tmp`, move without overwrite, never deleted or replaced). No path is returned.
 - **Recovery:** `Documents:PdfRecovery:Enabled` (default `true`) and `Documents:PdfRecovery:IntervalSeconds` (default 120, 5–86 400). Runs at startup (also removes temp files older than 1 h) and then periodically, 20 PDFs per cycle; failures are retried after 1, 2, 4 … minutes (max 1 h). Integration tests disable it by default (`TestApiFactory`).
@@ -236,9 +236,29 @@ Shared PDF infrastructure for issued quotations and invoices. **No endpoint yet*
 - **Samples:** `PdfRenderingTests.WritesSamplePdfsForManualReview` writes sample PDFs and their text to the git-ignored `.tmp/pdf-samples/` at the repository root.
 - Migration `20261214215407_AddDocumentPdfs`.
 
+## Quotations (T20)
+
+| Endpoint (body) | Permission |
+|---|---|
+| `GET /api/quotations` (`search` on number/customer/patient reference, `customerId`, `status`, `currency`, `issueDateFrom`/`issueDateTo`, paging), `GET /api/quotations/{id}` | `Quotations.View` |
+| `POST /api/quotations` (`customerId`, `dentistId?`, `currency`, `patientReference?`, `validUntil?`, `notes?`, `items`) | `Quotations.Manage` + `Prices.View` |
+| `POST /api/quotations/from-order` (`orderId`, `validUntil?`, `notes?`) | `Quotations.Manage` + `Prices.View` + `Orders.View` |
+| `PUT /api/quotations/{id}` (`dentistId?`, `patientReference?`, `validUntil?`, `notes?`, `version`) | `Quotations.Manage` |
+| `PUT /api/quotations/{id}/items` (complete line list, `version`) | `Quotations.Manage` + `Prices.View` |
+| `POST /api/quotations/{id}/issue` (header `Idempotency-Key`: a UUID; `version`) | `Quotations.Issue` + `Prices.View` |
+| `POST /api/quotations/{id}/cancel` (`reason`, `version`) | `Quotations.Cancel` |
+
+- Tables `quotations.quotations` and `quotations.quotation_items`; migration `20261215211807_AddQuotations` (also adds an alternate key on `documents.document_pdfs`).
+- `Draft → Issued`, `Draft/Issued → Cancelled`; only drafts are edited (409 `quotation_not_editable`), other transitions 409 `quotation_transition_not_allowed`. No draft deletion. `ValidUntil` is informational.
+- Prices: `PriceResolver` on creation and for new lines; kept lines and order copies keep their stored snapshots; manual prices need `Prices.Override`. Without `Prices.View`, line `prices` and `total` are omitted.
+- Issue: one transaction (row lock, version, status, eligibility `FOR SHARE`, laboratory settings → 409 `laboratory_settings_incomplete` without a name, `QUO-YYYY-NNNNN`, snapshot, Pending PDF row, audit); the PDF is generated after the commit, and a failure is left to recovery. A retry with the same key returns the issued quotation; the key with another quotation, version or user → 409 `idempotency_key_reused`.
+- Integrity: FK `(PdfId, Id, Number)` → `document_pdfs (Id, DocumentId, DocumentNumber)`; all references are `RESTRICT`.
+- Audit: `quotation.created`/`updated`/`items_updated`/`issued`/`cancelled`; amounts of created/items/issued are protected by `Prices.View`.
+- Details: decision log "Quotations (T20)".
+
 ## Audit value protection
 
-`GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.
+`GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`, `quotation.created`, `quotation.items_updated`, `quotation.issued`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.
 
 ## Settings and audit (T09)
 

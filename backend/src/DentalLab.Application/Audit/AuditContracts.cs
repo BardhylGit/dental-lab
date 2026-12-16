@@ -69,6 +69,12 @@ public static class AuditActions
     public const string OrderAttachmentAdded = "order_attachment.added";
     public const string OrderAttachmentRemoved = "order_attachment.removed";
 
+    public const string QuotationCreated = "quotation.created";
+    public const string QuotationUpdated = "quotation.updated";
+    public const string QuotationItemsUpdated = "quotation.items_updated";
+    public const string QuotationIssued = "quotation.issued";
+    public const string QuotationCancelled = "quotation.cancelled";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
@@ -83,6 +89,7 @@ public static class AuditActions
         OrderCreated, OrderUpdated, OrderItemsUpdated, OrderAssignmentsUpdated,
         OrderStatusChanged, OrderCancelled, OrderReopened,
         OrderAttachmentAdded, OrderAttachmentRemoved,
+        QuotationCreated, QuotationUpdated, QuotationItemsUpdated, QuotationIssued, QuotationCancelled,
     ];
 }
 
@@ -99,8 +106,9 @@ public static class AuditEntityTypes
     public const string CustomerPrice = "customer_price";
     public const string Order = "order";
     public const string OrderAttachment = "order_attachment";
+    public const string Quotation = "quotation";
 
-    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order, OrderAttachment];
+    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order, OrderAttachment, Quotation];
 }
 
 /// <summary>
@@ -116,6 +124,7 @@ public static class AuditValueProtection
     {
         "customerId", "productId", "productCode", "currency",
         "number", "dentistId", "itemCount", "assigneeCount", "addedCount", "removedCount", "changedCount",
+        "sourceOrderId", "sourceOrderNumber", "issueDate",
     };
 
     /// <summary>The permission needed to see the values of <paramref name="action"/>, or null when Audit.View suffices.</summary>
@@ -126,7 +135,10 @@ public static class AuditValueProtection
             or AuditActions.CustomerPriceUpdated
             or AuditActions.CustomerPriceDeleted
             or AuditActions.OrderCreated
-            or AuditActions.OrderItemsUpdated => Identity.Permissions.PricesView,
+            or AuditActions.OrderItemsUpdated
+            or AuditActions.QuotationCreated
+            or AuditActions.QuotationItemsUpdated
+            or AuditActions.QuotationIssued => Identity.Permissions.PricesView,
         _ => null,
     };
 

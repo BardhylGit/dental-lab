@@ -8,6 +8,7 @@ using DentalLab.Api.ErrorHandling;
 using DentalLab.Api.Identity;
 using DentalLab.Api.Logging;
 using DentalLab.Api.Orders;
+using DentalLab.Api.Quotations;
 using DentalLab.Api.Validation;
 using DentalLab.Application.Common;
 using DentalLab.Infrastructure.Persistence;
@@ -50,6 +51,9 @@ builder.Services.AddDentalLabOrderAttachments(builder.Configuration);
 
 // Quotation and invoice PDFs: renderer, write-once store, generation service and recovery loop (T19).
 builder.Services.AddDentalLabDocuments(builder.Configuration);
+
+// Quotations: drafts, idempotent issuance with numbering and PDF snapshot, cancellation (T20).
+builder.Services.AddDentalLabQuotations();
 
 builder.Services.AddDentalLabProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<PageRequestValidator>();

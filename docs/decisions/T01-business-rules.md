@@ -348,7 +348,12 @@ flowchart LR
 - **Status:** **Approved (finalized by the user in T19, 2026-12-14)**
 - **Decision:** **PDFsharp + MigraDoc under the MIT licence.** QuestPDF is not evaluated, installed or used.
   - Package: the official `PDFsharp-MigraDoc` NuGet package (Core build, no WPF/GDI+), pinned at **6.2.4** in `Directory.Packages.props`. Its only PDF dependency is `PDFsharp` 6.2.4 (MIT); the others are Microsoft packages (`Microsoft.Extensions.Logging.Abstractions` 8.0.3, `System.Security.Cryptography.Pkcs` 8.0.1).
-  - **6.2.4 is the latest stable MIT release.** The NuGet metadata of 6.5.0 and 6.5.1 declares `AGPL-3.0-only`, so those and later versions must not be used without a new decision.
+  - **Licence verification (2026-12-15):** the upstream tag `v6.2.4` of `github.com/empira/PDFsharp` (the source repository named by both NuGet packages) has a single root `LICENSE`: MIT, "Copyright (c) 2001-2026 empira Software GmbH, Troisdorf (Cologne Area), Germany". The NuGet pages of `PDFsharp-MigraDoc` 6.2.4 and its dependency `PDFsharp` 6.2.4 declare MIT. The shipped notice reproduces that upstream text verbatim. That MigraDoc lives in the same repository is taken from the NuGet metadata; the repository tree was not browsed.
+  - **Upgrade policy (approved 2026-12-15, replaces the earlier "never upgrade" wording):**
+    - Do not upgrade to a non-MIT version. The NuGet metadata of 6.5.0 and 6.5.1 declares `AGPL-3.0-only`.
+    - Do not upgrade without verifying the exact target version's licence and compatibility.
+    - Any change of licensing model requires explicit approval.
+    - Later MIT maintenance releases are not ruled out; each one is checked individually under these rules.
   - Referenced by `DentalLab.Infrastructure` only; Domain and Application have no PDF library types.
   - MigraDoc composes the document (styles, tables, repeated header rows, footer page numbers, pagination); PDFsharp writes the PDF.
   - Fonts: **Noto Sans** Regular and Bold (static hinted TTF, SIL Open Font License 1.1, "Copyright 2022 The Noto Project Authors"), embedded in the Infrastructure assembly and served by an explicit font resolver; no installed, user-profile or downloaded fonts.
@@ -965,6 +970,45 @@ Implementation within D014, D015, D020, D024 and ADR 0004. No business rule, per
 - **T21 (quotation PDF download/UI):** an authorized endpoint (`Quotations.View` + price visibility rules) using `OpenAsync(QUO, id)`: stream with `application/pdf`, `Content-Disposition` from the number, no path; 404/"being generated" state when it returns null.
 - **T23/T24 (invoices):** the same with `INV`; `Invoices.View` for download; cancellation never touches the PDF row or file (the UI marks the cancelled state).
 - The recovery service is already registered; the IIS app pool settings (AlwaysRunning, preload) stay a T33 item.
+
+### T19 approval (2026-12-15)
+
+- **Approved:** PDFsharp-MigraDoc 6.2.4 (MIT, licence verified against upstream tag `v6.2.4`, see D020, with the D020 upgrade policy); the shared `documents.document_pdfs` table and the ADR 0004 amendment; PdfPig 0.1.16 (Apache-2.0) as a test-only dependency; embedded Noto Sans Regular/Bold; the 5-minute claim lease; the configurable 120-second recovery interval; exponential retry backoff capped at 1 hour.
+- **Safety review (finalization):** an expired claim can't overwrite (publish moves without overwrite; the recording `UPDATE` requires the claim token); a stale attempt can't record metadata (same token rule); an incomplete file never becomes official (adoption checks the PDF header and trailer; regression test `AnIncompleteFileUnderTheFinalNameNeverBecomesTheOfficialPdf` added); content comes only from the stored snapshot; a failure only sets `LastFailure` and the retry time.
+- **Assigned:** actual idempotent issuance is T20 (quotations) and T23 (invoices).
+
+## Quotations (T20)
+
+Implementation of D011, D013, D014, D015 and the engineering requirements for quotations. No conversion to an order (T21), no PDF download (T21), no UI (T22).
+
+| Parameter | Decision |
+|---|---|
+| Tables | `quotations.quotations` and `quotations.quotation_items` (migration `20261215211807_AddQuotations`). Quotation: customer, optional dentist **of that customer** (composite FK), optional patient reference, optional source order (composite FK on (order, currency), so currencies always match), currency, status, number (null until issue), issue date, `ValidUntil`, notes, total, created/updated/issued metadata, issue idempotency key + request fingerprint, `PdfId`, `xmin`. Items mirror order items (product, code/name/unit snapshot, quantity > 0, teeth, arch, shade, standard/suggested/final price, source, line total) with the same database checks (`LineTotal = round(qty × price, scale)`, ALL whole) and `(QuotationId, Currency)` FK. No VAT, discount, fiscal, payment-term or patient-registry fields; no Accepted/Rejected/Expired/Converted status |
+| Constraints | Number pattern `QUO-YYYY-NNNNN`, unique; `Draft ⇔ no number`, `Issued ⇒ number`; number, issue date, issued-at, `PdfId`, key and fingerprint are all null or all set; total ≥ 0. Every reference (customer, dentist, product, source order, users, PDF row) is `RESTRICT`, so history can't be deleted |
+| PDF integrity | FK `(PdfId, Id, Number)` → `document_pdfs (Id, DocumentId, DocumentNumber)` (new alternate key on the T19 table). An issued quotation therefore always points at the PDF row of the **same** document and number; the row can't be deleted (trigger + FK) and the quotation number can't change. Plain `TRUNCATE` of `document_pdfs` is now refused by this FK (previously by the trigger; `CASCADE` still hits the trigger). **T23** gives `billing.invoices` the same pattern; no fake invoice entities are created |
+| Lifecycle | `Draft → Issued`, `Draft → Cancelled`, `Issued → Cancelled`; `Cancelled` is terminal. Only drafts are edited. **No draft deletion** (not in the backlog; a draft is cancelled). `ValidUntil` never changes the status; no expiry job. T21 must refuse cancelling a converted quotation (`QuotationLifecycle` remarks) |
+| Direct creation | Customer → dentist → products checked and locked `FOR SHARE` in the transaction (`CheckUsableForNewDocumentAsync`), so a concurrent deactivation can't slip through. Prices only through `PriceResolver` (customer price → standard price in the quotation currency → 409 `price_missing`; explicit zero valid; no conversion); a manual price needs `Prices.Override` (403 `price_override_forbidden`) and is allowed even without a catalog price. Client totals and sources are never accepted. `Money.LineTotal`/`Money.Total` with storability checks (400 on overflow or wrong scale). Creation is not idempotent (only issue is, per the targeted-idempotency list) |
+| From an order | `POST /api/quotations/from-order`: copies customer, dentist, patient reference, currency and every line **with its stored snapshots unchanged** (no repricing), and records the source order (number shown in responses and on the PDF lines). The order is only read, never locked for update or changed. Customer, dentist and products must still be usable (same checks). Needs `Orders.View` in addition, because it reads order data. **Open question:** no approved rule restricts the source order's status, so any status (including `Cancelled`) is accepted — see blockers in the T20 report |
+| Draft editing | `PUT /{id}` (dentist, patient reference, `ValidUntil`, notes) and `PUT /{id}/items` (full replacement): row `FOR UPDATE`, version check (409 `concurrency_conflict`), then `Draft` check (409 `quotation_not_editable`). A kept line (sent with its id) keeps its product and price snapshot unless a different manual price is sent (`Prices.Override`); changing its product, or an unknown line id, → 400; new lines are priced now |
+| Issue | `POST /{id}/issue` with `Idempotency-Key` (UUID, required) and `{ version }`; `Quotations.Issue` + `Prices.View`. One transaction: replay check → row `FOR UPDATE` → version → `Draft` → customer, dentist, products usable (`FOR SHARE`, no repricing) → laboratory settings (`CaptureLaboratoryAsync`; a blank laboratory name → 409 `laboratory_settings_incomplete`) → issue date = Europe/Tirane today → `DocumentNumberAllocator.AllocateAsync(QUO)` → snapshot from the stored lines (laboratory, customer, dentist, `ValidUntil`, quotation print-patient setting, source order number) → `DocumentPdfService.Enqueue` → audit `quotation.issued` → commit. Any failure rolls back the number, the PDF row and the audit entry |
+| Idempotency | Key + SHA-256 fingerprint (`quotation-issue|id|version`) stored on the quotation (unique index). A replay by the same user with the same fingerprint returns the stored result **before** the status/version checks (so a retry after success is not 409); a different quotation, version or user → 409 `idempotency_key_reused`. Concurrent duplicates serialize on the row lock; a unique-violation race is caught and replayed. Authorization is enforced before any replay |
+| PDF | Generated right after the commit (`GenerateAsync`, `onDemand: false`, no transaction); a failure (`render_failed` …) leaves the quotation issued and is retried by the recovery service or on demand (T21 download). No renumbering, no second row |
+| Cancel | `POST /{id}/cancel` with `{ reason, version }`; `Quotations.Cancel`. Row `FOR UPDATE`, version, then `Draft`/`Issued` (409 `quotation_transition_not_allowed` otherwise). Number, lines, snapshots, PDF row and file are kept; the reason goes to the audit entry only (as for orders) |
+| Read API | `GET /api/quotations` (filters `search` (number, customer name, patient reference), `customerId`, `status`, `currency`, `issueDateFrom`/`issueDateTo`; applied before paging; order `CreatedAt` desc, `Id` desc) and `GET /{id}`; `Quotations.View`. Without `Prices.View` the `prices` of each line and the `total` are **omitted** (never 0) |
+| Permissions | View: `Quotations.View`; create/edit: `Quotations.Manage` (+ `Prices.View` for create and line replacement; + `Orders.View` for from-order); issue: `Quotations.Issue` + `Prices.View`; cancel: `Quotations.Cancel`; manual prices: `Prices.Override`. No role names |
+| Audit | `quotation.created`, `quotation.updated`, `quotation.items_updated`, `quotation.issued`, `quotation.cancelled` (entity type `quotation`). Created/items/issued values are protected by `Prices.View` (`AuditValueProtection`); `number`, `issueDate`, `sourceOrderId`, `sourceOrderNumber` stay visible. The patient reference is recorded only as `patientReferenceChanged`; no document content, snapshots or paths |
+| Errors | `quotation_not_editable`, `quotation_transition_not_allowed`, `laboratory_settings_incomplete` (new); reused: `validation_failed`, `concurrency_conflict`, `price_missing`, `price_override_forbidden`, `customer_inactive`, `product_inactive`, `idempotency_key_reused`, `forbidden` |
+
+### For T22 (UI) — proposed Albanian texts
+
+| Key | Albanian |
+|---|---|
+| `quotation.created` / `updated` / `items_updated` / `issued` / `cancelled` | Preventivi u krijua / Preventivi u ndryshua / Rreshtat e preventivit u ndryshuan / Preventivi u lëshua / Preventivi u anulua |
+| Entity `quotation` | Preventiv |
+| Statuses Draft / Issued / Cancelled | Draft / I lëshuar / I anuluar |
+| `quotation_not_editable` | Vetëm preventivat draft mund të ndryshohen. |
+| `quotation_transition_not_allowed` | Ky veprim nuk lejohet për statusin aktual të preventivit. |
+| `laboratory_settings_incomplete` | Plotësoni emrin e laboratorit te Konfigurimet përpara lëshimit. |
 
 ## Engineering requirements (approved with T01)
 

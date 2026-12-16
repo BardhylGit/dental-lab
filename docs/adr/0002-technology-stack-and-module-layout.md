@@ -24,7 +24,7 @@ A small team builds a minimalist, maintainable system for one laboratory. The de
 | Forms and validation | Zod 4 (runtime config and API responses, T05); React Hook Form added with the first form (T08) | MIT |
 | i18n | react-i18next (Albanian only in the MVP; bundled, typed resources) | MIT |
 | Frontend tests | Vitest, Testing Library, jsdom, MSW (API mocking) | MIT |
-| PDF | PDFsharp + MigraDoc: NuGet `PDFsharp-MigraDoc` **6.2.4** (Core build, Infrastructure only; 6.5.0+ is AGPL-3.0-only and not used). Fonts: Noto Sans Regular/Bold, embedded | MIT; fonts SIL OFL 1.1 |
+| PDF | PDFsharp + MigraDoc: NuGet `PDFsharp-MigraDoc` **6.2.4** (Core build, Infrastructure only; upgrades only to a verified MIT version, see D020: 6.5.0/6.5.1 declare AGPL-3.0-only). Fonts: Noto Sans Regular/Bold, embedded | MIT; fonts SIL OFL 1.1 |
 | PDF tests | PdfPig 0.1.16 (test project only: text, font and image extraction) | Apache-2.0 |
 
 - Versions are the latest stable releases **compatible with .NET 9**, pinned when each project is created (T02, T03, T05). Microsoft packages (ASP.NET Core, EF Core, EF tools, test host) use the 9.0.x line. Central package management is used for .NET.
