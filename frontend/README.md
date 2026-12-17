@@ -133,6 +133,18 @@ scripts/verify-dist.mjs     production output checks
   - Errors are shown in Albanian by code (`attachment_type_not_allowed`, `attachment_content_invalid`, `payload_too_large`, `unsupported_media_type`, `attachment_file_missing`, `order_not_editable` — which also reloads the order); server text is never shown. The size limit is configured on the server only, so the browser doesn't pre-check it.
 - **Lifecycle:** only the actions the status and the permissions allow (Orders.UpdateStatus, Orders.Cancel, Orders.Reopen). Cancel and reopen ask for a reason (≤ 500, with the patient-data warning) in a confirmation dialog; cancelling keeps the order.
 - **Cached amounts:** order queries carry the Prices.View state in their key and use `gcTime: 0`.
+- **Source quotation (T22):** with Quotations.View, an order converted from a quotation shows "Preventivi burimor" as a link; the reference survives edits (mutation responses don't carry it). "Krijo preventiv" (Quotations.Manage + Prices.View, not on cancelled orders) opens `/quotations/from-order/:orderId`.
+
+## Quotations (T22)
+
+- **Routes:** `/quotations` (Quotations.View; menu "Preventivët"), `/quotations/new` (Quotations.Manage; also needs Prices.View, Customers.View, Products.View), `/quotations/from-order/:orderId` (Quotations.Manage; also Orders.View, Prices.View), `/quotations/:quotationId` (Quotations.View). Lazy chunks behind the permission guard.
+- **List:** server-side search, customer, status, currency and issue-date filters plus paging; every filter change returns to page 1. Drafts show "Draft (pa numër)"; a converted quotation shows "Lëshuar" with the "Konvertuar në porosi" marker; source/converted orders are links only with Orders.View; totals only with Prices.View. Patient references are not listed.
+- **Editing (drafts only):** details and lines editors like the order details page, reusing `OrderLinesEditor` with `/api/quotations/price-preview` (`useQuotationLinePreview`). Same conflict workflow: explain, warn, reload, rebuild the editor from the server (never a stale payload with a fresh version). Issued and cancelled quotations are read-only.
+- **Creation is not idempotent** (no key in the T20 contract): a second click in flight is ignored; after an uncertain outcome the page explains that the draft may already exist, links to the list and asks for confirmation before saving again; nothing is retried automatically.
+- **Issue and convert** (`useKeyedAttempt`): one UUID `Idempotency-Key` per attempt with the version reviewed; after an uncertain outcome only the explicit retry resends the same key and version, no new attempt starts, and 401/403/408/425/429/antiforgery on a retry keep it unresolved; "Rifresko preventivin" settles it only when the reloaded quotation shows the effect. Both have confirmation dialogs (numbering and edit lock; one-time conversion).
+- **Cancel:** reason dialog (non-blank, ≤ 500) for drafts and issued, unconverted quotations; number, values and PDF stay.
+- **PDF:** "Shkarko PDF" (Issued, or Cancelled after issue; Prices.View) through `api.send` → Blob → revoked object URL, named `{number}.pdf` from the quotation number (the server's `Content-Disposition` isn't used). 503 `document_pdf_unavailable` shows "PDF-ja po përgatitet" and re-enables the button after `Retry-After` (`ApiError.retryAfterSeconds`); no polling, no viewer, nothing stored.
+- **Cached amounts:** quotation queries carry the Prices.View state in their key and use `gcTime: 0`.
 
 ## Settings and audit (T09)
 

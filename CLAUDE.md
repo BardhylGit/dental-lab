@@ -197,6 +197,7 @@ npm run dev                         # https://localhost:5173 (needs the exported
 - Session and permissions (T08): read them with `useAuth()` / `useCan()` (from `GET /api/auth/me`, memory only). Protect pages with `RequirePermission`, using exact catalog identifiers; never role names. Never store session data, tokens or permissions in browser storage.
 - Forms use React Hook Form + `FormField`; show API validation errors with `applyServerErrors` and Albanian messages, never the server's text.
 - Prices in the UI (T14): format backend amounts with `features/catalog/money.ts`, never compute or convert them; an omitted `prices` property (hidden) and `null` (missing) are never shown as 0. Price-bearing queries put the `Prices.View` state in their key and use `gcTime: 0`.
+- Keyed document actions (T22): issue/convert-style endpoints with an `Idempotency-Key` use `useKeyedAttempt` (key and version kept after an uncertain outcome, explicit retry only); non-idempotent draft creation uses `useNonIdempotentCreate` (no automatic retry, "may already exist" warning). Document PDFs are downloaded through `api.send` as a Blob; 503 `document_pdf_unavailable` honours `ApiError.retryAfterSeconds` without polling.
 - Don't add dependencies without approval (state purpose and licence).
 
 ## Task workflow

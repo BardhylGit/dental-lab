@@ -249,6 +249,7 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 | `POST /api/quotations/{id}/cancel` (`reason`, `version`) | `Quotations.Cancel` |
 | `POST /api/quotations/{id}/convert-to-order` (header `Idempotency-Key`: a UUID; `version`) — T21 | `Orders.Create` + `Quotations.View` + `Prices.View` |
 | `GET /api/quotations/{id}/pdf` — T21 | `Quotations.View` + `Prices.View` |
+| `GET /api/quotations/price-preview?customerId=&currency=&productIds=…` — T22 | `Quotations.Manage` **and** `Prices.View` (checked in the action); same query, validation and answer as the order preview, no order permission needed |
 
 - Tables `quotations.quotations` and `quotations.quotation_items`; migration `20261215211807_AddQuotations` (also adds an alternate key on `documents.document_pdfs`).
 - `Draft → Issued`, `Draft/Issued → Cancelled`; only drafts are edited (409 `quotation_not_editable`), other transitions 409 `quotation_transition_not_allowed`. No draft deletion. `ValidUntil` is informational.
@@ -259,7 +260,8 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 - Audit: `quotation.created`/`updated`/`items_updated`/`issued`/`cancelled`/`converted`; amounts of created/items/issued are protected by `Prices.View`.
 - **Conversion (T21):** only an issued direct quotation, once (unique `orders.orders.SourceQuotationId`, FK `(SourceQuotationId, Currency)` → quotation; migration `20261216082837_AddQuotationConversion`). One transaction creates a `Pending` order with the quotation's snapshots (no repricing, no override needed), the next `ORD` number and both audit entries; the quotation stays `Issued` and unchanged and then shows `convertedOrder`. Replays return the same order (201); errors 409 `quotation_already_converted`, `quotation_created_from_order`, `quotation_transition_not_allowed`. A converted quotation can't be cancelled.
 - **PDF (T21):** the original PDF as an attachment (`no-store`, `nosniff`); generated on demand when pending; 409 `quotation_not_issued` for drafts; 503 `document_pdf_unavailable` + `Retry-After: 30` when no file can be served now.
-- Details: decision log "Quotations (T20)" and "Quotation conversion and PDF download (T21)".
+- **Source-quotation reference (T22):** `GET /api/orders/{id}` returns `sourceQuotation {id, number}` for callers with `Quotations.View` (null otherwise and in order mutation responses); no amounts; the order list is unchanged. No migration.
+- Details: decision log "Quotations (T20)", "Quotation conversion and PDF download (T21)" and "Quotation UI (T22)".
 
 ## Audit value protection
 

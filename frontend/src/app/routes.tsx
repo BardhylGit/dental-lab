@@ -25,6 +25,10 @@ const ProductEditorPage = lazyPage(() => import('../features/catalog/ProductEdit
 const OrdersPage = lazyPage(() => import('../features/orders/OrdersPage'), (module) => module.OrdersPage);
 const OrderCreatePage = lazyPage(() => import('../features/orders/OrderCreatePage'), (module) => module.OrderCreatePage);
 const OrderDetailsPage = lazyPage(() => import('../features/orders/OrderDetailsPage'), (module) => module.OrderDetailsPage);
+const QuotationsPage = lazyPage(() => import('../features/quotations/QuotationsPage'), (module) => module.QuotationsPage);
+const QuotationCreatePage = lazyPage(() => import('../features/quotations/QuotationCreatePage'), (module) => module.QuotationCreatePage);
+const QuotationFromOrderPage = lazyPage(() => import('../features/quotations/QuotationFromOrderPage'), (module) => module.QuotationFromOrderPage);
+const QuotationDetailsPage = lazyPage(() => import('../features/quotations/QuotationDetailsPage'), (module) => module.QuotationDetailsPage);
 const SettingsPage = lazyPage(() => import('../features/settings/SettingsPage'), (module) => module.SettingsPage);
 const AuditPage = lazyPage(() => import('../features/audit/AuditPage'), (module) => module.AuditPage);
 
@@ -86,6 +90,10 @@ export const appRoutes: RouteObject[] = [
               { path: 'orders', element: guarded('Orders.View', <OrdersPage />) },
               { path: 'orders/new', element: guarded('Orders.Create', <OrderCreatePage />) },
               { path: 'orders/:orderId', element: guarded('Orders.View', <OrderDetailsPage />) },
+              { path: 'quotations', element: guarded('Quotations.View', <QuotationsPage />) },
+              { path: 'quotations/new', element: guarded('Quotations.Manage', <QuotationCreatePage />) },
+              { path: 'quotations/from-order/:orderId', element: guarded('Quotations.Manage', <QuotationFromOrderPage />) },
+              { path: 'quotations/:quotationId', element: guarded('Quotations.View', <QuotationDetailsPage />) },
               { path: 'settings', element: guarded('Settings.Manage', <SettingsPage />) },
               { path: 'audit', element: guarded('Audit.View', <AuditPage />) },
               { path: '*', element: <NotFoundPage /> },

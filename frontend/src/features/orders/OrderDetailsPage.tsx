@@ -99,7 +99,19 @@ function OrderView({ order, reload }: { order: Order; reload: Reload }) {
           </Space>
           <Link to="/orders">{t('orders.back')}</Link>
         </Flex>
-        <OrderLifecycleActions order={order} onReload={() => void reload()} />
+        {can('Quotations.View') && order.sourceQuotation !== undefined && order.sourceQuotation !== null && (
+          <Typography.Paragraph>
+            {t('quotations.sourceQuotation')}: <Link to={`/quotations/${order.sourceQuotation.id}`}>{order.sourceQuotation.number}</Link>
+          </Typography.Paragraph>
+        )}
+        <Space wrap align="start">
+          <OrderLifecycleActions order={order} onReload={() => void reload()} />
+          {can('Quotations.Manage') && canSeePrices && order.status !== 'Cancelled' && (
+            <Link to={`/quotations/from-order/${order.id}`}>
+              <Button>{t('quotations.createFromOrder')}</Button>
+            </Link>
+          )}
+        </Space>
       </Card>
 
       <Card

@@ -27,9 +27,16 @@ const isReason = (value: unknown): value is AuditReason => typeof value === 'str
 type OrderStatusLabel = keyof typeof sq.orders.status;
 const isOrderStatus = (value: unknown): value is OrderStatusLabel => typeof value === 'string' && Object.hasOwn(sq.orders.status, value);
 
-/** A field's value; order statuses (`status`) are shown with their Albanian labels. */
+type QuotationStatusLabel = keyof typeof sq.quotations.status;
+const isQuotationStatus = (value: unknown): value is QuotationStatusLabel => typeof value === 'string' && Object.hasOwn(sq.quotations.status, value);
+
+/** A field's value; order and quotation statuses (`status`) are shown with their Albanian labels. */
 function formatFieldValue(key: string, value: unknown, t: TFunction): string {
-  return key === 'status' && isOrderStatus(value) ? t(`orders.status.${value}`) : formatValue(value, t);
+  if (key === 'status' && isOrderStatus(value)) {
+    return t(`orders.status.${value}`);
+  }
+
+  return key === 'status' && isQuotationStatus(value) ? t(`quotations.status.${value}`) : formatValue(value, t);
 }
 
 /** A browser-local calendar date (yyyy-mm-dd) as the UTC instant of its start; `nextDay` for an exclusive end. */

@@ -851,7 +851,7 @@ stateDiagram-v2
   - Preventivi i konvertuar nuk anulohet.
 - Recovery sipas mekanizmit të T19 nëse gjenerimi PDF dështon pas commit.
 
-**Statusi:** Implementuar (2026-12-16), në pritje të miratimit. Migrimi `20261216082837_AddQuotationConversion` (verifikuar vetëm me Testcontainers). Detajet: decision log "Quotation conversion and PDF download (T21)".
+**Statusi:** Miratuar (2026-12-16). Historiku i verifikimit: ekzekutimi i parë i plotë u ndërpre nga një 401 në testin e konkurrencës së lëshimit (kohëzgjatja e raportuar 12 h 38 m; gjumë i makinës ose kërcim i orës është shpjegim i mundshëm, jo shkak i konfirmuar); riekzekutimi i projektit të integrimit: 439/439 në 2 min 19 s. Migrimi `20261216082837_AddQuotationConversion` (verifikuar vetëm me Testcontainers). Detajet: decision log "Quotation conversion and PDF download (T21)".
 
 ### Acceptance criteria dhe testet
 
@@ -885,17 +885,19 @@ stateDiagram-v2
   - Konverto në porosi vetëm për preventiv direkt të lëshuar dhe të pakonvertuar.
 - Pa workflow aprovimi.
 
+**Statusi:** Implementuar (2026-12-17), në pritje të miratimit. Shtesat e backend-it (pa migrim): `sourceQuotation` {id, number} në `GET /api/orders/{id}` vetëm me `Quotations.View`, dhe `GET /api/quotations/price-preview` (`Quotations.Manage` + `Prices.View`). Detajet: decision log "Quotation UI (T22)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] E2E preventiv me çmim individual dhe manual.
+- [ ] E2E preventiv me çmim individual dhe manual: **pjesërisht.** Rrjedha e plotë në UI (çmim individual 0, çmim manual 0, pa çmim, lëshim, konvertim, PDF) mbulohet me teste Vitest + MSW. Shtresa e backend-it mbulohet me testet e integrimit të T20/T21/T22. Testi Playwright kundër dy site-ve të vendosura në IIS mbetet në T35 (nuk ka ende infrastrukturë E2E).
 
-- [ ] PDF i njëjtë me snapshot.
+- [x] PDF i njëjtë me snapshot: UI shkarkon vetëm skedarin origjinal përmes API-së së autentikuar (Blob, emër i sigurt nga numri, URL e revokuar, pa ruajtje). Identiteti i bytes me origjinalin verifikohet në backend (T21).
 
-- [ ] Gabimi i gjenerimit nuk nxit finalizim të dyfishtë.
+- [x] Gabimi i gjenerimit nuk nxit finalizim të dyfishtë: 503 `document_pdf_unavailable` shfaqet si "PDF-ja po përgatitet", jo si dështim i preventivit, dhe rishkarkimi lejohet vetëm pas `Retry-After`, pa polling. Lëshimi dhe konvertimi me rezultat të pasigurt ruajnë çelësin dhe versionin dhe provohen përsëri vetëm me veprim të qartë, me të njëjtin çelës. 401/403 në riprovim nuk e zgjidh përpjekjen.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-17): backend build 0 warnings/0 errors; 859 teste kalojnë (Domain 181, Application 200, Architecture 37, Integration 441; 2 të reja), 0 skipped, integrimi 2 min 16 s, pa dështime 401. Frontend: lint, typecheck, 331/331 teste (25 të reja), build (chunk-u kryesor 1 180,67 kB, 376,88 kB gzip; kufiri 1 200 kB i pandryshuar), `verify:dist`.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it (decision log T22, README backend/frontend, CLAUDE.md).
 
 ------------------------------------------------------------------------
 

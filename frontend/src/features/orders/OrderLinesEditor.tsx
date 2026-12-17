@@ -112,12 +112,15 @@ export function OrderLinesEditor({
   preview,
   canOverride,
   disabled = false,
+  missingPriceHint,
 }: {
   form: UseFormReturn<LinesFormValues>;
   currency: Currency;
   preview: PreviewState;
   canOverride: boolean;
   disabled?: boolean;
+  /** The document-specific text for a missing price without Prices.Override (defaults to the order's). */
+  missingPriceHint?: string;
 }) {
   const { t } = useTranslation();
   const { control, getValues, setValue, formState } = form;
@@ -256,6 +259,7 @@ export function OrderLinesEditor({
                   canOverride={canOverride}
                   disabled={disabled}
                   lineTotal={lineTotal}
+                  missingPriceHint={missingPriceHint}
                 />
               </Col>
             </Row>
@@ -307,6 +311,7 @@ function LinePrice({
   canOverride,
   disabled,
   lineTotal,
+  missingPriceHint,
 }: {
   index: number;
   form: UseFormReturn<LinesFormValues>;
@@ -317,6 +322,7 @@ function LinePrice({
   canOverride: boolean;
   disabled: boolean;
   lineTotal: number | undefined;
+  missingPriceHint: string | undefined;
 }) {
   const { t } = useTranslation();
   const manual = line.manualPrice.trim().length > 0;
@@ -338,7 +344,7 @@ function LinePrice({
     suggestion = (
       <Space size={4} wrap>
         <Tag color="warning">{t('catalog.prices.missing')}</Tag>
-        <Typography.Text type="secondary">{t(canOverride ? 'orders.lines.missingManual' : 'orders.lines.missingNoOverride')}</Typography.Text>
+        <Typography.Text type="secondary">{canOverride ? t('orders.lines.missingManual') : (missingPriceHint ?? t('orders.lines.missingNoOverride'))}</Typography.Text>
       </Space>
     );
   } else {

@@ -160,7 +160,15 @@ public sealed class OrderService(
             .Select(price => new OrderPricePreviewItem(price.ProductId, price.StandardPrice, price.SuggestedPrice, price.Source))];
     }
 
-    public async Task<AdministrationResult<OrderResponse>> GetAsync(Guid id, bool includePrices, CancellationToken cancellationToken)
+    /// <summary>
+    /// One order. With <paramref name="includeSourceQuotation"/> (callers with <c>Quotations.View</c>, T22)
+    /// the response names the quotation it was converted from (id and number only).
+    /// </summary>
+    public Task<AdministrationResult<OrderResponse>> GetAsync(Guid id, bool includePrices, CancellationToken cancellationToken) =>
+        GetAsync(id, includePrices, includeSourceQuotation: false, cancellationToken);
+
+    /// <inheritdoc cref="GetAsync(Guid, bool, CancellationToken)"/>
+    public async Task<AdministrationResult<OrderResponse>> GetAsync(Guid id, bool includePrices, bool includeSourceQuotation, CancellationToken cancellationToken)
     {
         var order = await db.Set<Order>().AsNoTracking()
             .Include(row => row.Customer)
@@ -169,7 +177,23 @@ public sealed class OrderService(
             .Include(row => row.Assignments).ThenInclude(assignment => assignment.User)
             .AsSplitQuery()
             .SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
-        return order is null ? AdministrationResult.NotFound<OrderResponse>() : AdministrationResult.Ok(ToResponse(order, includePrices));
+        if (order is null)
+        {
+            return AdministrationResult.NotFound<OrderResponse>();
+        }
+
+        var response = ToResponse(order, includePrices);
+        if (includeSourceQuotation && order.SourceQuotationId is { } quotationId)
+        {
+            // A converted quotation is always issued, so it has a number (the reference never names a draft).
+            var source = await db.Set<Quotations.Quotation>().AsNoTracking()
+                .Where(quotation => quotation.Id == quotationId && quotation.Number != null)
+                .Select(quotation => new OrderSourceQuotationReference(quotation.Id, quotation.Number!))
+                .SingleOrDefaultAsync(cancellationToken);
+            response = response with { SourceQuotation = source };
+        }
+
+        return AdministrationResult.Ok(response);
     }
 
     // ---- Creation ---------------------------------------------------------------------------------

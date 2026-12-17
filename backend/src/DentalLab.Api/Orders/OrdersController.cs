@@ -56,7 +56,8 @@ public sealed class OrdersController(OrderService orders, UserAdministrationServ
     [HttpGet("{id:guid}")]
     [RequirePermission(Permissions.OrdersView)]
     public async Task<ActionResult<OrderResponse>> Get(Guid id, CancellationToken cancellationToken) =>
-        Result(await orders.GetAsync(id, Caller().CanSeePrices, cancellationToken));
+        Result(await orders.GetAsync(
+            id, Caller().CanSeePrices, includeSourceQuotation: CurrentUserAccess.Get(HttpContext)?.HasPermission(Permissions.QuotationsView) == true, cancellationToken));
 
     /// <summary>
     /// Creates a <c>Pending</c> order numbered <c>ORD-YYYY-NNNNN</c>, priced by the server. A retry with the

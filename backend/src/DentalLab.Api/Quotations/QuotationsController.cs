@@ -38,6 +38,17 @@ public sealed class QuotationsController(QuotationService quotations, DocumentPd
     public async Task<ActionResult<PagedResult<QuotationSummaryResponse>>> List([FromQuery] PageRequest paging, [FromQuery] QuotationListFilter filter, CancellationToken cancellationToken) =>
         Ok(await quotations.ListAsync(paging, filter, Caller().CanSeePrices, cancellationToken));
 
+    /// <summary>
+    /// Quotation-editor price preview (T22): what new lines of the products would be priced at now for the
+    /// customer in the currency (customer price → standard price → missing), with the same query and
+    /// answer as <c>GET /api/orders/price-preview</c>. Needs <c>Quotations.Manage</c> and <c>Prices.View</c>
+    /// (no order permission). Read-only; saving the draft resolves the prices again.
+    /// </summary>
+    [HttpGet("price-preview")]
+    [RequirePermission(Permissions.QuotationsManage)]
+    public async Task<ActionResult<IReadOnlyList<OrderPricePreviewItem>>> PricePreview([FromQuery] OrderPricePreviewQuery query, CancellationToken cancellationToken) =>
+        Caller().CanSeePrices ? Ok(await quotations.PreviewPricesAsync(query, cancellationToken)) : ForbiddenProblem();
+
     [HttpGet("{id:guid}")]
     [RequirePermission(Permissions.QuotationsView)]
     public async Task<ActionResult<QuotationResponse>> Get(Guid id, CancellationToken cancellationToken) =>

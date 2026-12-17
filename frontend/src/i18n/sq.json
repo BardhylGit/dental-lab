@@ -10,6 +10,7 @@
     "users": "Përdoruesit",
     "roles": "Rolet",
     "orders": "Porositë",
+    "quotations": "Preventivët",
     "customers": "Klientët",
     "catalog": "Katalogu",
     "settings": "Konfigurimet",
@@ -79,7 +80,15 @@
     "unsupportedMediaType": "Lloji i përmbajtjes së dërguar nuk pranohet.",
     "attachmentTypeNotAllowed": "Ky lloj skedari nuk pranohet. Lejohen vetëm JPG, PNG, PDF, STL, PLY dhe OBJ.",
     "attachmentContentInvalid": "Përmbajtja e skedarit nuk përputhet me llojin e tij ose skedari është bosh.",
-    "attachmentFileMissing": "Skedari nuk u gjet në server. Njoftoni administratorin."
+    "attachmentFileMissing": "Skedari nuk u gjet në server. Njoftoni administratorin.",
+    "quotationNotEditable": "Vetëm preventivat draft mund të ndryshohen.",
+    "quotationTransitionNotAllowed": "Ky veprim nuk lejohet për statusin aktual të preventivit.",
+    "quotationSourceOrderCancelled": "Nuk mund të krijohet preventiv nga një porosi e anuluar.",
+    "quotationCreatedFromOrder": "Preventivi i krijuar nga një porosi nuk konvertohet në porosi.",
+    "quotationAlreadyConverted": "Ky preventiv është konvertuar tashmë në porosi; nuk mund të konvertohet ose anulohet.",
+    "quotationNotIssued": "Preventivi nuk është lëshuar, prandaj nuk ka PDF.",
+    "laboratorySettingsIncomplete": "Plotësoni emrin e laboratorit te Konfigurimet përpara lëshimit.",
+    "documentPdfUnavailable": "PDF-ja po përgatitet ose nuk është ende e disponueshme. Provoni përsëri pas pak."
   },
   "config": {
     "title": "Aplikacioni nuk mund të niset",
@@ -631,6 +640,121 @@
       "reasonPrivacy": "Mos përfshini emrin ose të dhëna personale të pacientit në këtë fushë."
     }
   },
+  "quotations": {
+    "title": "Preventivët",
+    "create": "Preventiv i ri",
+    "createTitle": "Preventiv i ri",
+    "createNeeds": "Për këtë veprim nevojiten edhe këto leje: {{permissions}}.",
+    "createFromOrder": "Krijo preventiv",
+    "fromOrderTitle": "Preventiv nga porosia",
+    "fromOrderExplain": "Preventivi kopjon klientin, dentistin, referencën e pacientit, monedhën dhe rreshtat e porosisë me çmimet e ruajtura (pa i rillogaritur). Porosia nuk ndryshon.",
+    "fromOrderSave": "Krijo preventivin",
+    "backToOrder": "Kthehu te porosia",
+    "search": "Kërko sipas numrit, klientit ose referencës",
+    "empty": "Nuk ka preventiva për këto filtra.",
+    "back": "Kthehu te preventivët",
+    "save": "Ruaj preventivin",
+    "created": "Preventivi draft u krijua.",
+    "draftLabel": "Draft (pa numër)",
+    "convertedMarker": "Konvertuar në porosi",
+    "missingNoOverride": "Pa çmim: preventivi nuk mund të ruhet pa një çmim të konfiguruar.",
+    "validUntilHelp": "Vetëm informuese: data e kaluar nuk e pengon konvertimin.",
+    "sourceOrder": "Porosia burimore",
+    "sourceQuotation": "Preventivi burimor",
+    "convertedOrder": "Porosia e krijuar",
+    "sourceOrderShort": "Nga porosia",
+    "convertedOrderShort": "Porosia e krijuar:",
+    "actions": "Veprimet e preventivit",
+    "reloadQuotation": "Rifresko preventivin",
+    "status": {
+      "Draft": "Draft",
+      "Issued": "Lëshuar",
+      "Cancelled": "Anuluar"
+    },
+    "filters": {
+      "customer": "Klienti",
+      "status": "Statusi",
+      "currency": "Monedha",
+      "allCurrencies": "Të gjitha monedhat",
+      "issueFrom": "Lëshuar nga data",
+      "issueTo": "Lëshuar deri në datën",
+      "clearIssue": "Pastro datat",
+      "issueRangeInvalid": "Data e fundit nuk mund të jetë para datës së fillimit."
+    },
+    "fields": {
+      "number": "Numri",
+      "customer": "Klienti",
+      "issueDate": "Data e lëshimit",
+      "validUntil": "Vlefshmëria",
+      "validUntilOptional": "Vlefshmëria (opsionale)",
+      "status": "Statusi",
+      "currency": "Monedha",
+      "total": "Totali",
+      "orders": "Porositë e lidhura"
+    },
+    "validation": {
+      "validUntil": "Vendosni një datë të vlefshme."
+    },
+    "errors": {
+      "conflict": "Preventivi është ndryshuar ndërkohë nga një veprim tjetër, prandaj ndryshimi juaj nuk u ruajt. Ringarkoni preventivin për të parë të dhënat aktuale."
+    },
+    "uncertain": {
+      "title": "Nuk dihet nëse preventivi u krijua",
+      "description": "Përgjigjja e shërbimit nuk konfirmoi nëse preventivi draft u krijua. Krijimi nuk përsëritet automatikisht: kontrolloni listën e preventivave përpara se ta ruani përsëri, që të mos dyfishohet.",
+      "checkList": "Kontrollo listën e preventivave",
+      "saveAgainTitle": "Të ruhet përsëri?",
+      "saveAgainWarning": "Preventivi i përpjekjes së parë mund të jetë krijuar tashmë. Nëse e ruani përsëri, mund të krijohet një draft i dytë.",
+      "saveAgain": "Ruaj përsëri"
+    },
+    "details": {
+      "title": "Preventivi {{number}}",
+      "draftTitle": "Preventiv draft",
+      "info": "Të dhënat",
+      "editDetails": "Ndrysho të dhënat",
+      "editLines": "Ndrysho rreshtat",
+      "saved": "Ndryshimet u ruajtën.",
+      "issuedReadOnly": "Preventivi është lëshuar: numri, vlerat dhe PDF-ja nuk ndryshojnë më.",
+      "cancelledReadOnly": "Preventivi është anuluar: ruhet me historikun e tij dhe nuk ndryshon më.",
+      "discardTitle": "Të ringarkohet preventivi?",
+      "discardWarning": "Ndryshimet që nuk janë ruajtur do të hidhen. Do të shihni të dhënat aktuale të preventivit dhe mund t'i ndryshoni përsëri.",
+      "reloaded": "Preventivi u ringarkua. Ndryshimet e paruajtura u hodhën."
+    },
+    "issue": {
+      "action": "Lësho preventivin",
+      "title": "Lësho preventivin",
+      "confirm": "Lësho",
+      "explain": "Preventivi merr numrin e radhës (QUO-VVVV-NNNNN) dhe datën e sotme. Pas lëshimit, të dhënat, rreshtat dhe çmimet nuk mund të ndryshohen më; mund vetëm të anulohet ose të konvertohet në porosi.",
+      "done": "Preventivi {{number}} u lëshua.",
+      "uncertainTitle": "Nuk dihet nëse preventivi u lëshua",
+      "uncertainDescription": "Përgjigjja nuk konfirmoi lëshimin. Provoni përsëri të njëjtin lëshim: nëse preventivi u lëshua, shërbimi kthen të njëjtin rezultat pa e lëshuar dy herë.",
+      "retry": "Provo përsëri të njëjtin lëshim"
+    },
+    "cancel": {
+      "action": "Anulo preventivin",
+      "title": "Anulo preventivin",
+      "confirm": "Anulo preventivin",
+      "explainDraft": "Drafti nuk fshihet: ruhet me historikun e tij, por nuk mund të ndryshohet ose lëshohet më.",
+      "explainIssued": "Preventivi nuk fshihet: ruan numrin, vlerat dhe PDF-në origjinale, por nuk mund të konvertohet më në porosi.",
+      "done": "Preventivi u anulua."
+    },
+    "convert": {
+      "action": "Krijo porosi",
+      "title": "Krijo porosi nga preventivi",
+      "confirm": "Krijo porosinë",
+      "explain": "Krijohet një porosi e re në pritje me rreshtat dhe çmimet e preventivit (pa i rillogaritur). Konvertimi bëhet vetëm një herë; pas tij preventivi nuk mund të anulohet.",
+      "done": "U krijua porosia {{number}}.",
+      "uncertainTitle": "Nuk dihet nëse porosia u krijua",
+      "uncertainDescription": "Përgjigjja nuk konfirmoi konvertimin. Provoni përsëri të njëjtin konvertim: nëse porosia u krijua, shërbimi kthen të njëjtën porosi pa krijuar një të dytë.",
+      "retry": "Provo përsëri të njëjtin konvertim"
+    },
+    "pdf": {
+      "download": "Shkarko PDF",
+      "preparing": "PDF-ja po përgatitet",
+      "wait": "PDF-ja e preventivit nuk është ende gati. Preventivi është i rregullt; provoni shkarkimin përsëri pas pak.",
+      "tryAgain": "Mund ta provoni shkarkimin përsëri tani.",
+      "failed": "PDF-ja nuk u shkarkua."
+    }
+  },
   "settings": {
     "title": "Konfigurimet e laboratorit",
     "identity": "Identifikimi dhe kontaktet",
@@ -785,6 +909,13 @@
       "removed": "Punonjës të hequr (ID)",
       "status": "Statusi",
       "orderId": "Porosia (ID)",
+      "orderNumber": "Porosia",
+      "issueDate": "Data e lëshimit",
+      "validUntil": "Vlefshmëria",
+      "sourceOrderId": "Porosia burimore (ID)",
+      "sourceOrderNumber": "Porosia burimore",
+      "sourceQuotationId": "Preventivi burimor (ID)",
+      "sourceQuotationNumber": "Preventivi burimor",
       "format": "Lloji i skedarit",
       "sizeBytes": "Madhësia (bajt)",
       "sha256": "SHA-256"
@@ -800,7 +931,8 @@
       "product": "Produkt",
       "customer_price": "Çmim individual",
       "order": "Porosi",
-      "order_attachment": "Bashkëngjitje porosie"
+      "order_attachment": "Bashkëngjitje porosie",
+      "quotation": "Preventiv"
     },
     "actions": {
       "auth": {
@@ -862,6 +994,14 @@
       "order_attachment": {
         "added": "Shtim bashkëngjitjeje në porosi",
         "removed": "Heqje bashkëngjitjeje nga porosia"
+      },
+      "quotation": {
+        "created": "Preventivi u krijua",
+        "updated": "Preventivi u ndryshua",
+        "items_updated": "Rreshtat e preventivit u ndryshuan",
+        "issued": "Preventivi u lëshua",
+        "cancelled": "Preventivi u anulua",
+        "converted": "Preventivi u konvertua në porosi"
       }
     }
   },

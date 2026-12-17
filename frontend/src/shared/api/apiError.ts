@@ -14,6 +14,8 @@ export class ApiError extends Error {
   readonly code: string;
   readonly correlationId: string | undefined;
   readonly errors: Readonly<Record<string, readonly string[]>>;
+  /** A `Retry-After` in whole seconds (only the delta-seconds form, 1–3600), e.g. on 503 `document_pdf_unavailable`. */
+  readonly retryAfterSeconds: number | undefined;
 
   constructor(init: {
     kind: ApiErrorKind;
@@ -21,6 +23,7 @@ export class ApiError extends Error {
     status?: number | undefined;
     correlationId?: string | undefined;
     errors?: Readonly<Record<string, readonly string[]>> | undefined;
+    retryAfterSeconds?: number | undefined;
     cause?: unknown;
   }) {
     super(`API request failed (${init.kind}${init.status === undefined ? '' : ` ${init.status}`}, ${init.code}).`, {
@@ -32,6 +35,7 @@ export class ApiError extends Error {
     this.status = init.status;
     this.correlationId = init.correlationId;
     this.errors = init.errors ?? {};
+    this.retryAfterSeconds = init.retryAfterSeconds;
   }
 
   static network(cause: unknown): ApiError {
@@ -85,7 +89,17 @@ export async function apiErrorFromResponse(response: Response): Promise<ApiError
     code: problem?.code ?? codeForStatus(response.status),
     correlationId: problem?.correlationId ?? response.headers.get(correlationHeader) ?? undefined,
     errors: problem?.errors,
+    retryAfterSeconds: retryAfterOf(response.headers.get('Retry-After')),
   });
+}
+
+/** The delta-seconds form of Retry-After (an HTTP date is ignored); bounded to 1–3600 seconds. */
+function retryAfterOf(value: string | null): number | undefined {
+  if (value === null || !/^\d{1,6}$/.test(value.trim())) {
+    return undefined;
+  }
+
+  return Math.min(3600, Math.max(1, Number(value.trim())));
 }
 
 /** Mirrors the backend's default codes (ErrorCodes.ForStatus) for bodies without a code. */

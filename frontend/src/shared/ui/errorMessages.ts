@@ -42,7 +42,15 @@ type ErrorMessageKey =
   | 'errors.unsupportedMediaType'
   | 'errors.attachmentTypeNotAllowed'
   | 'errors.attachmentContentInvalid'
-  | 'errors.attachmentFileMissing';
+  | 'errors.attachmentFileMissing'
+  | 'errors.quotationNotEditable'
+  | 'errors.quotationTransitionNotAllowed'
+  | 'errors.quotationSourceOrderCancelled'
+  | 'errors.quotationCreatedFromOrder'
+  | 'errors.quotationAlreadyConverted'
+  | 'errors.quotationNotIssued'
+  | 'errors.laboratorySettingsIncomplete'
+  | 'errors.documentPdfUnavailable';
 
 // Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
 const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
@@ -83,6 +91,14 @@ const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
   attachment_type_not_allowed: 'errors.attachmentTypeNotAllowed',
   attachment_content_invalid: 'errors.attachmentContentInvalid',
   attachment_file_missing: 'errors.attachmentFileMissing',
+  quotation_not_editable: 'errors.quotationNotEditable',
+  quotation_transition_not_allowed: 'errors.quotationTransitionNotAllowed',
+  quotation_source_order_cancelled: 'errors.quotationSourceOrderCancelled',
+  quotation_created_from_order: 'errors.quotationCreatedFromOrder',
+  quotation_already_converted: 'errors.quotationAlreadyConverted',
+  quotation_not_issued: 'errors.quotationNotIssued',
+  laboratory_settings_incomplete: 'errors.laboratorySettingsIncomplete',
+  document_pdf_unavailable: 'errors.documentPdfUnavailable',
   internal_error: 'errors.serverError',
   service_unavailable: 'errors.serviceUnavailable',
 };

@@ -66,6 +66,11 @@ export interface Order {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly version: number;
+  /**
+   * The quotation the order was converted from (T22): only in `GET /api/orders/{id}` for Quotations.View
+   * (null otherwise, and in mutation responses). The link never changes once set.
+   */
+  readonly sourceQuotation?: { readonly id: string; readonly number: string } | null;
 }
 
 export interface OrderSummary {
@@ -225,7 +230,10 @@ function useOrderSaved(id: string) {
   const queryClient = useQueryClient();
   const pricesVisible = usePricesVisible();
   return (saved: Order) => {
-    queryClient.setQueryData(detailKey(id, pricesVisible), saved);
+    // Mutation responses don't carry the (immutable) source-quotation reference: keep the one shown.
+    const previous = queryClient.getQueryData<Order>(detailKey(id, pricesVisible));
+    const sourceQuotation = saved.sourceQuotation ?? previous?.sourceQuotation;
+    queryClient.setQueryData(detailKey(id, pricesVisible), sourceQuotation === undefined ? saved : { ...saved, sourceQuotation });
     void queryClient.invalidateQueries({ queryKey: listKey });
   };
 }

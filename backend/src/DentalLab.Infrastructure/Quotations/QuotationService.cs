@@ -55,6 +55,14 @@ public sealed class QuotationService(
 
     // ---- Reading ----------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The prices new quotation lines of these products would get now (T22 quotation editor): the same
+    /// read-only preview as order entry (<see cref="PriceResolver"/>: customer price → standard price in
+    /// the currency → missing). Nothing is stored; creating or editing the draft prices again.
+    /// </summary>
+    public Task<IReadOnlyList<OrderPricePreviewItem>> PreviewPricesAsync(OrderPricePreviewQuery query, CancellationToken cancellationToken) =>
+        orders.PreviewPricesAsync(query, cancellationToken);
+
     /// <summary>Quotations, newest first, filtered server-side and paged. <see cref="QuotationSummaryResponse.Total"/> only with <paramref name="includePrices"/>.</summary>
     public async Task<PagedResult<QuotationSummaryResponse>> ListAsync(PageRequest paging, QuotationListFilter filter, bool includePrices, CancellationToken cancellationToken)
     {

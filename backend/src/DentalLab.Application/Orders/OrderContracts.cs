@@ -185,7 +185,15 @@ public sealed record OrderResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Total,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    uint Version);
+    uint Version,
+    OrderSourceQuotationReference? SourceQuotation = null);
+
+/// <summary>
+/// The quotation an order was converted from (T22): only its id and number, no amounts. Set only in
+/// <c>GET /api/orders/{id}</c> for callers with <c>Quotations.View</c>; null otherwise (also in the
+/// responses of order mutations, which leave the immutable conversion link unchanged).
+/// </summary>
+public sealed record OrderSourceQuotationReference(Guid Id, string Number);
 
 /// <summary>A row of <c>GET /api/orders</c>; <see cref="Total"/> only with <c>Prices.View</c>. <see cref="Assignees"/> since T17.</summary>
 public sealed record OrderSummaryResponse(
