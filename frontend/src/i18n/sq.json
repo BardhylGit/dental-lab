@@ -260,7 +260,7 @@
     "back": "Kthehu te klientët",
     "financial": {
       "title": "Porositë, dokumentet dhe pagesat",
-      "placeholder": "Porositë, ofertat, faturat dhe pagesat e klientit do të shfaqen këtu kur këto module të vihen në përdorim."
+      "placeholder": "Porositë, preventivët, faturat dhe pagesat e klientit do të shfaqen këtu kur këto module të vihen në përdorim."
     },
     "validation": {
       "name": "Shkruani emrin e klientit (deri në 200 karaktere).",
@@ -760,7 +760,7 @@
     "identity": "Identifikimi dhe kontaktet",
     "banking": "Llogaritë bankare (opsionale)",
     "printing": "Printimi i referencës së pacientit",
-    "printingHelp": "Përcakton nëse referenca e pacientit shfaqet në PDF-të e ofertave dhe të faturave.",
+    "printingHelp": "Përcakton nëse referenca e pacientit shfaqet në PDF-të e preventivëve dhe të faturave.",
     "fields": {
       "name": "Emri i laboratorit",
       "address": "Adresa",
@@ -771,7 +771,7 @@
       "bankName": "Banka",
       "iban": "IBAN",
       "swift": "SWIFT/BIC",
-      "printOnQuotations": "Printo referencën e pacientit në oferta",
+      "printOnQuotations": "Printo referencën e pacientit në preventivë",
       "printOnInvoices": "Printo referencën e pacientit në fatura"
     },
     "allAccount": "Llogaria në ALL",
@@ -860,7 +860,7 @@
       "eurBankName": "Banka (EUR)",
       "eurIban": "IBAN (EUR)",
       "eurSwift": "SWIFT (EUR)",
-      "printPatientReferenceOnQuotations": "Referenca e pacientit në oferta",
+      "printPatientReferenceOnQuotations": "Referenca e pacientit në preventivë",
       "printPatientReferenceOnInvoices": "Referenca e pacientit në fatura",
       "contentType": "Lloji",
       "sizeBytes": "Madhësia (bajt)",

@@ -275,13 +275,18 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 | `PUT /api/invoices/{id}/items` (direct drafts; complete line list, `version`) | `Invoices.Create` + `Prices.View` |
 | `PUT /api/invoices/{id}/orders` (order drafts; complete order list, re-copied; `version`) | `Invoices.Create` + `Prices.View` + `Orders.View` |
 | `POST /api/invoices/{id}/issue` (header `Idempotency-Key`: a UUID; `version`) | `Invoices.Create` + `Prices.View` |
+| `POST /api/invoices/{id}/cancel` (`reason` ≤ 500, `version`) — T24 | `Invoices.Cancel` (amounts in the response only with `Prices.View`) |
+| `GET /api/invoices/{id}/pdf` — T24 | `Invoices.View` + `Prices.View` |
 
 - Tables `billing.invoices`, `billing.invoice_items`, `billing.invoice_orders`; migration `20261218062709_AddInvoices` (also adds the alternate key `(Id, CustomerId, Currency)` on `orders.orders` and, as raw SQL, `AK_invoices_Id_Status` plus the cascading FK that makes order links follow the invoice status).
 - At most one active issued invoice per order: partial unique index `IX_invoice_orders_OrderId_active` + order row locks at issue. Drafts reserve nothing.
 - Amounts only with `Prices.View` (omitted, never 0); manual prices on direct lines need `Prices.Override`; lines copied from orders are never repriced or edited.
 - Issuance revalidates the orders' billing data (409 `invoice_billing_data_changed`; recovery: `PUT /{id}/orders` with the same list, review, issue with a new key). `Ready → Delivered` and non-financial order changes never block it.
 - Orders on an active issued invoice: only `Ready → Delivered`; rework, reopen, cancel and line replacement are 409 `order_invoiced`.
-- Cancellation and PDF download: T24. Details: decision log "Invoices (T23)".
+- **Cancellation (T24):** Draft or Issued → Cancelled (409 `invoice_transition_not_allowed` when already cancelled). Number, dates, lines, totals, snapshot, PDF and order links are kept; an issued invoice's links become `Cancelled` in the same statement, releasing the orders for a new invoice with a new number. Orders are never changed. The payment guard (no cancellation with active payment allocations) is **T26**.
+- **PDF (T24):** the original PDF as an attachment (`no-store`, `nosniff`), for issued and cancelled-after-issue invoices; 409 `invoice_not_issued` for drafts; generated on demand when pending; 503 `document_pdf_unavailable` + `Retry-After: 30` otherwise.
+- **Raw-SQL constraints:** `AK_invoices_Id_Status` and the cascading `FK_invoice_orders_invoices_InvoiceId_InvoiceStatus` are outside the EF model; a migration that changes `invoices.Status` or `invoice_orders.InvoiceStatus` must recreate them (guarded by `TheRawSqlInvoiceConstraintsSurviveTheFullMigrationChain`).
+- Details: decision log "Invoices (T23)" and "Invoice cancellation and PDF download (T24)".
 
 ## Audit value protection
 

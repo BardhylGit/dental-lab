@@ -65,8 +65,8 @@ public sealed partial class InvoiceTests
         // The invoice is unchanged by all of it.
         Assert.Equal(invoice.GetRawText(), (await GetJsonAsync(admin, $"/api/invoices/{Id(invoice)}")).GetRawText());
 
-        // After the invoice is cancelled (T24, simulated by its status) the normal rules return.
-        await Database.ExecuteAsync($"UPDATE billing.invoices SET \"Status\" = 'Cancelled' WHERE \"Id\" = '{Id(invoice)}'");
+        // After the invoice is cancelled through the API (T24) the normal rules return.
+        await CancelInvoiceAsync(admin, invoice);
         using (var reopen = await SendAsync(admin, HttpMethod.Post, $"/api/orders/{Id(ready)}/reopen", new { reason = "Riparim", version = Version(ready) }))
         {
             Assert.Equal(HttpStatusCode.OK, reopen.StatusCode);

@@ -388,8 +388,8 @@ public sealed partial class InvoiceTests(PostgresServerFixture server) : Identit
         Assert.Equal(1L, await Database.ScalarAsync<long>("SELECT \"LastNumber\" FROM documents.document_sequences WHERE \"DocumentType\" = 'INV'"));
         Assert.Equal("Draft,Issued", await Database.ScalarAsync<string>($"SELECT string_agg(\"InvoiceStatus\", ',' ORDER BY \"InvoiceStatus\") FROM billing.invoice_orders WHERE \"OrderId\" = '{Id(order)}'"));
 
-        // T24 cancellation is only a status change: the cascading foreign key releases the order (simulated here).
-        await Database.ExecuteAsync($"UPDATE billing.invoices SET \"Status\" = 'Cancelled' WHERE \"Id\" = '{Id(issued)}'");
+        // Cancelling the issued invoice (T24, through the API) releases the order through the cascading foreign key.
+        await CancelInvoiceAsync(admin, issued);
         Assert.Equal("Cancelled,Draft", await Database.ScalarAsync<string>($"SELECT string_agg(\"InvoiceStatus\", ',' ORDER BY \"InvoiceStatus\") FROM billing.invoice_orders WHERE \"OrderId\" = '{Id(order)}'"));
         Assert.Equal(1, (await GetJsonAsync(admin, "/api/invoices/eligible-orders")).GetProperty("totalCount").GetInt32());
         Assert.Equal($"INV-{Year}-00002", (await IssueAsync(admin, second)).GetProperty("number").GetString());
@@ -554,6 +554,16 @@ public sealed partial class InvoiceTests(PostgresServerFixture server) : Identit
         using var response = await SendKeyedAsync(client, HttpMethod.Post, $"/api/invoices/{Id(draft)}/issue", new { version = Version(draft) }, key ?? Guid.NewGuid());
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await JsonAsync(response);
+    }
+
+    /// <summary>Cancels the invoice through the API at the version given (asserts success).</summary>
+    private static async Task<JsonElement> CancelInvoiceAsync(HttpClient client, JsonElement invoice, string reason = "Gabim në faturë")
+    {
+        using var response = await SendAsync(client, HttpMethod.Post, $"/api/invoices/{Id(invoice)}/cancel", new { reason, version = Version(invoice) });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var cancelled = await JsonAsync(response);
+        Assert.Equal("Cancelled", cancelled.GetProperty("status").GetString());
+        return cancelled;
     }
 
     private static async Task<JsonElement> CreateOrderAsync(HttpClient client, Guid customerId, string currency, string? patientReference, params object[] items)

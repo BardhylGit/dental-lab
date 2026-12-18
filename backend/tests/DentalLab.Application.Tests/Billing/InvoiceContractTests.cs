@@ -103,11 +103,31 @@ public sealed class InvoiceContractTests
     }
 
     [Fact]
-    public void DetailEditsAreNotPriceEvents()
+    public void DetailEditsAndCancellationAreNotPriceEvents()
     {
         Assert.Contains(AuditActions.InvoiceUpdated, AuditActions.All);
+        Assert.Contains(AuditActions.InvoiceCancelled, AuditActions.All);
+        Assert.Equal("invoice.cancelled", AuditActions.InvoiceCancelled);
         Assert.Contains(AuditEntityTypes.Invoice, AuditEntityTypes.All);
         Assert.Null(AuditValueProtection.RequiredPermission(AuditActions.InvoiceUpdated));
+        Assert.Null(AuditValueProtection.RequiredPermission(AuditActions.InvoiceCancelled));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void CancellingNeedsAReason(string? reason) =>
+        Assert.Equal("Reason", Assert.Single(new CancelInvoiceRequestValidator().Validate(new CancelInvoiceRequest(reason!, 1)).Errors).PropertyName);
+
+    [Fact]
+    public void TheCancellationReasonIsAtMost500CharactersAfterTrimming()
+    {
+        var validator = new CancelInvoiceRequestValidator();
+
+        Assert.True(validator.Validate(new CancelInvoiceRequest("  " + new string('a', 500) + "  ", 1)).IsValid);
+        Assert.False(validator.Validate(new CancelInvoiceRequest(new string('a', 501), 1)).IsValid);
+        Assert.DoesNotContain("aaaa", Assert.Single(validator.Validate(new CancelInvoiceRequest(new string('a', 501), 1)).Errors).ErrorMessage, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,13 +1,16 @@
 using DentalLab.Api.ErrorHandling;
 using DentalLab.Api.Identity;
 using DentalLab.Api.Orders;
+using DentalLab.Api.Quotations;
 using DentalLab.Application.Billing;
 using DentalLab.Application.Common;
 using DentalLab.Application.Identity;
 using DentalLab.Infrastructure.Billing;
+using DentalLab.Infrastructure.Documents;
 using DentalLab.Infrastructure.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace DentalLab.Api.Billing;
 
@@ -17,11 +20,12 @@ namespace DentalLab.Api.Billing;
 /// document; only the details edit works without it); selecting orders (creation from orders, replacing
 /// the orders, the eligible-order list) also needs <c>Orders.View</c>. Issuing needs an
 /// <c>Idempotency-Key</c> header (a UUID). Manual unit prices on direct lines need <c>Prices.Override</c>.
-/// Invoices are never deleted. Cancellation and the PDF download: T24.
+/// Invoices are never deleted. Cancelling (T24) needs <c>Invoices.Cancel</c>; the PDF download (T24)
+/// needs <c>Invoices.View</c> and <c>Prices.View</c>.
 /// </summary>
 [ApiController]
 [Route("api/invoices")]
-public sealed class InvoicesController(InvoiceService invoices, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
+public sealed class InvoicesController(InvoiceService invoices, DocumentPdfStore pdfStore, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
 {
     /// <summary>
     /// Invoices, newest first, filtered server-side (<c>search</c> on number or customer name, <c>customerId</c>,
@@ -119,6 +123,65 @@ public sealed class InvoicesController(InvoiceService invoices, ProblemDetailsFa
         }
 
         return Result(await invoices.IssueAsync(id, key, request, caller, cancellationToken));
+    }
+
+    /// <summary>
+    /// Cancels a draft or issued invoice with a reason (T24, D013). Needs <c>Invoices.Cancel</c> only; the
+    /// response carries amounts only with <c>Prices.View</c>. Number, values and the original PDF stay; an
+    /// issued invoice's orders are released for a new invoice. No idempotency key: the version and the
+    /// terminal status make a repeat a 409.
+    /// </summary>
+    [HttpPost("{id:guid}/cancel")]
+    [RequirePermission(Permissions.InvoicesCancel)]
+    public async Task<ActionResult<InvoiceResponse>> Cancel(Guid id, CancelInvoiceRequest request, CancellationToken cancellationToken) =>
+        Result(await invoices.CancelAsync(id, request, Caller().CanSeePrices, cancellationToken));
+
+    /// <summary>
+    /// Downloads the original PDF of an issued (also later cancelled) invoice (T24). Needs <c>Invoices.View</c>
+    /// and <c>Prices.View</c> (the PDF shows amounts). A PDF not generated yet is generated on demand; when
+    /// that isn't possible now the answer is 503 <c>document_pdf_unavailable</c> with <c>Retry-After</c>.
+    /// Never cached, never sniffed, always an attachment.
+    /// </summary>
+    [HttpGet("{id:guid}/pdf")]
+    [RequirePermission(Permissions.InvoicesView)]
+    public async Task<IActionResult> Pdf(Guid id, CancellationToken cancellationToken)
+    {
+        if (!Caller().CanSeePrices)
+        {
+            return ForbiddenProblem();
+        }
+
+        if (!pdfStore.IsConfigured)
+        {
+            return StatusProblem(StatusCodes.Status503ServiceUnavailable, ErrorCodes.ServiceUnavailable);
+        }
+
+        var result = await invoices.OpenPdfAsync(id, cancellationToken);
+        if (!result.Succeeded)
+        {
+            if (result.Error!.Code == InvoiceErrorCodes.PdfUnavailable)
+            {
+                Response.Headers.RetryAfter = QuotationsController.PdfRetryAfterSeconds;
+                return StatusProblem(StatusCodes.Status503ServiceUnavailable, InvoiceErrorCodes.PdfUnavailable);
+            }
+
+            return AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+
+        // File(...) with a download name sets "Content-Disposition: attachment" (server-controlled name from the number).
+        return File(result.Value!.Content, "application/pdf", result.Value.FileName);
+    }
+
+    private ObjectResult StatusProblem(int status, string code)
+    {
+        var problem = problemDetailsFactory.CreateProblemDetails(HttpContext, status);
+        problem.Title ??= ReasonPhrases.GetReasonPhrase(status);
+        problem.Extensions["code"] = code;
+        return new ObjectResult(problem) { StatusCode = status };
     }
 
     private UserAccess CurrentAccess() =>

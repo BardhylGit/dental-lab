@@ -926,7 +926,7 @@ stateDiagram-v2
   - Plotëso rregullat e T16 për porositë me faturë aktive të lëshuar: i vetmi tranzicion i lejuar është Ready → Delivered; Ready → InProgress, Delivered → Ready, anulimi dhe editimi financiar ndalohen.
   - Pas anulimit të faturës zbatohen sërish rregullat normale të porosisë.
 
-**Statusi:** Implementuar (2026-12-18), në pritje të miratimit. Migrimi `20261218062709_AddInvoices` (verifikuar vetëm me Testcontainers). Pa ndryshime në UI (vetëm etiketat e lejeve të preventivëve në `sq.json`, korrigjim terminologjie i T22). Detajet: decision log "Invoices (T23)".
+**Statusi:** Miratuar (2026-12-18), me kushtin që anulimi real dhe lirimi i porosive të verifikohen në T24 (u verifikuan në T24, shih më poshtë). Migrimi `20261218062709_AddInvoices` (verifikuar vetëm me Testcontainers). Pa ndryshime në UI (vetëm etiketat e lejeve të preventivëve në `sq.json`, korrigjim terminologjie i T22). Detajet dhe vendimet e miratuara: decision log "Invoices (T23)". Historiku i verifikimit: një ekzekutim i fokusuar dha 401 pas 2 h 56 m, njëkohësisht me Modern Standby të Windows-it 18:08:55–21:06:22 (skadimi i sesionit është shpjegim i besueshëm); riekzekutimi 22/22 në 23 s.
 
 ### Acceptance criteria dhe testet
 
@@ -934,7 +934,7 @@ stateDiagram-v2
 - [x] Klient/currency të përzier dhe porosi Pending/InProgress/Cancelled refuzohen (409 `invoice_orders_mismatch` / `invoice_order_not_eligible`), në krijim dhe në lëshim.
 - [x] Retry idempotent (`Idempotency-Key` UUID, replay me të njëjtin përdorues dhe kërkesë; përndryshe 409 `idempotency_key_reused`).
 - [x] Faturë e lëshuar immutable (409 `invoice_not_editable`; kontrolle DB për numrin, PDF-në, totalet).
-- [x] Integration tests: porosia me faturë aktive lejon vetëm Ready → Delivered dhe refuzon Ready → InProgress, rihapjen, anulimin dhe editimin financiar (409 `order_invoiced`); pas anulimit të faturës rregullat normale rikthehen — **anulimi simulohet me SQL** (`Status = 'Cancelled'`) deri në T24.
+- [x] Integration tests: porosia me faturë aktive lejon vetëm Ready → Delivered dhe refuzon Ready → InProgress, rihapjen, anulimin dhe editimin financiar (409 `order_invoiced`); pas anulimit të faturës rregullat normale rikthehen — në T23 me anulim të simuluar me SQL (verifikim paraprak); në T24 testet përdorin anulimin real përmes API-së (`POST /api/invoices/{id}/cancel`).
 - [x] Ndryshim i të dhënave të faturimit pas draft-it jep 409 `invoice_billing_data_changed`; Ready → Delivered ose ndryshim jofinanciar (detaje, caktime, dhëmbë/ngjyrë, rend rreshtash, rework i kthyer) nuk e bllokon lëshimin.
 - [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-18): backend build 0 warnings/0 errors; 911/911 teste (Domain 193, Application 219, Architecture 37, Integration 462), 0 skipped, integrimi 3 min 58 s. Frontend: lint, typecheck, 331/331, build (chunk-u kryesor 1 180,70 kB), `verify:dist`. Incidentet e mjedisit (standby i makinës, një test frontend-i i paqëndrueshëm pas zgjimit) janë dokumentuar në raport.
 - [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
@@ -967,15 +967,15 @@ flowchart LR
   - Korrigjimi bëhet me faturë të re me numër të ri; pa credit note.
 - Ruaj PDF origjinal.
 
+**Statusi:** Implementuar (2026-12-18), në pritje të miratimit. Pa migrim. Endpoint-et: `POST /api/invoices/{id}/cancel` (`Invoices.Cancel`) dhe `GET /api/invoices/{id}/pdf` (`Invoices.View` + `Prices.View`). Detajet: decision log "Invoice cancellation and PDF download (T24)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] Teste për PDF, anulim, rifaturim të kontrolluar, retry dhe konkurrencë.
-
-- [ ] Dokumenti i anuluar mbetet në histori.
-
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Teste për PDF, anulim, rifaturim të kontrolluar, retry dhe konkurrencë: anulim draft-i dhe fature të lëshuar (direkte, një porosi, e përmbledhur), lirim atomik i lidhjeve (përfshirë rollback të detyruar), rikthim i rregullave të porosisë me endpoint-et reale, rifaturim me numër të ri, anulime konkurruese, anulim kundër lëshimit, kundër lëshimit të faturës që mbivendoset dhe kundër rework-ut; shkarkim PDF, 503 + `Retry-After`, gjenerim sipas kërkesës pas anulimit.
+- [ ] **Ndalo anulim me pagesa aktive derisa të kthehen me reversal: i paverifikuar, shtyhet në T26** (pagesat nuk ekzistojnë ende; nuk u krijua asnjë entitet fiktiv).
+- [x] Dokumenti i anuluar mbetet në histori (numri, data, rreshtat, totalet, PDF-ja origjinale byte për byte, lidhjet me porositë si histori).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-18): backend 926/926 (Domain 194, Application 223, Architecture 37, Integration 472), 0 skipped, build 0/0, integrimi 7 min 31 s. Frontend: lint, typecheck, 331/331 (pas një riekzekutimi: testi ekzistues i T22 "shows the source quotation on order details…" dështoi njëherë nën ngarkesë), build (chunk-u kryesor 1 180,72 kB), `verify:dist`.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

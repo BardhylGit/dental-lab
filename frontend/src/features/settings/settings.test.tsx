@@ -64,7 +64,7 @@ describe('settings page', () => {
     await userEvent.type(name, ' Laboratori i Ri ');
     await userEvent.type(screen.getByLabelText('NIPT (opsional)'), 'L12345678A');
     await userEvent.type(screen.getAllByLabelText('IBAN')[0]!, 'AL47 2121 1009 0000 0002 3569 8741');
-    await userEvent.click(screen.getByLabelText('Printo referencën e pacientit në oferta'));
+    await userEvent.click(screen.getByLabelText('Printo referencën e pacientit në preventivë'));
     await userEvent.click(screen.getByRole('button', { name: 'Ruaj' }));
 
     expect(await screen.findByText('Konfigurimet u ruajtën.')).toBeInTheDocument();

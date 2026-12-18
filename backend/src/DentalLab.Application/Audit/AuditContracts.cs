@@ -82,6 +82,9 @@ public static class AuditActions
     public const string InvoiceOrdersUpdated = "invoice.orders_updated";
     public const string InvoiceIssued = "invoice.issued";
 
+    /// <summary>T24: a draft or issued invoice was cancelled (reason, number, released orders; no amounts).</summary>
+    public const string InvoiceCancelled = "invoice.cancelled";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
@@ -97,7 +100,7 @@ public static class AuditActions
         OrderStatusChanged, OrderCancelled, OrderReopened,
         OrderAttachmentAdded, OrderAttachmentRemoved,
         QuotationCreated, QuotationUpdated, QuotationItemsUpdated, QuotationIssued, QuotationCancelled, QuotationConverted,
-        InvoiceCreated, InvoiceUpdated, InvoiceItemsUpdated, InvoiceOrdersUpdated, InvoiceIssued,
+        InvoiceCreated, InvoiceUpdated, InvoiceItemsUpdated, InvoiceOrdersUpdated, InvoiceIssued, InvoiceCancelled,
     ];
 }
 

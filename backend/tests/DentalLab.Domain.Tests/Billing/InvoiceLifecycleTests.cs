@@ -25,13 +25,15 @@ public sealed class InvoiceLifecycleTests
     }
 
     [Theory]
-    [InlineData("Draft", true, true)]
-    [InlineData("Issued", false, false)]
-    [InlineData("Cancelled", false, false)]
-    public void OnlyADraftIsEditedAndIssued(string status, bool editable, bool issuable)
+    [InlineData("Draft", true, true, true)]
+    [InlineData("Issued", false, false, true)]
+    [InlineData("Cancelled", false, false, false)]
+    [InlineData("issued", false, false, false)]
+    public void OnlyADraftIsEditedAndIssuedAndOnlyACancelledInvoiceCantBeCancelled(string status, bool editable, bool issuable, bool cancellable)
     {
         Assert.Equal(editable, InvoiceLifecycle.AllowsEdits(status));
         Assert.Equal(issuable, InvoiceLifecycle.CanIssue(status));
+        Assert.Equal(cancellable, InvoiceLifecycle.CanCancel(status));
     }
 
     [Theory]

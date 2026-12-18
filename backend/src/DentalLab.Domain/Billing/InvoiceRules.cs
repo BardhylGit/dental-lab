@@ -31,9 +31,9 @@ public static class InvoiceKinds
 }
 
 /// <summary>
-/// The invoice lifecycle (D012, D013, T23): <c>Draft → Issued</c> (numbered, immutable). Cancellation
-/// (<c>Issued → Cancelled</c>, releasing the order links) is T24. Only a draft is edited; drafts reserve
-/// no order.
+/// The invoice lifecycle (D012, D013): <c>Draft → Issued</c> (numbered, immutable) and
+/// <c>Draft/Issued → Cancelled</c> (T24, terminal; an issued invoice keeps its number, snapshots and PDF
+/// and releases its order links). Only a draft is edited; drafts reserve no order.
 /// </summary>
 public static class InvoiceLifecycle
 {
@@ -41,6 +41,12 @@ public static class InvoiceLifecycle
     public static bool AllowsEdits(string status) => status == InvoiceStatuses.Draft;
 
     public static bool CanIssue(string status) => status == InvoiceStatuses.Draft;
+
+    /// <summary>
+    /// Whether the status allows cancellation (D013): a draft or an issued invoice; never a cancelled one.
+    /// The payment guard (no active payment allocations) is added by T26.
+    /// </summary>
+    public static bool CanCancel(string status) => status is InvoiceStatuses.Draft or InvoiceStatuses.Issued;
 
     /// <summary>
     /// Whether an order in <paramref name="orderStatus"/> may be invoiced (D012): only finished work,

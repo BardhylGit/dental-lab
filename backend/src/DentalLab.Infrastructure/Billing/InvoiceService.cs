@@ -839,6 +839,103 @@ public sealed class InvoiceService(
         return await GetAsync(id, caller.CanSeePrices, cancellationToken);
     }
 
+    // ---- Cancellation (T24) -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Cancels a draft or an issued invoice with a reason (D013). Number, issue date, lines, snapshots,
+    /// PDF reference and order links are kept unchanged as history; only the status changes. For an issued
+    /// invoice the database moves its order links to <c>Cancelled</c> in the same statement (the cascading
+    /// <c>(InvoiceId, InvoiceStatus)</c> foreign key), which releases the orders for a new invoice. Orders
+    /// themselves are never changed (status, lines, version).
+    /// </summary>
+    /// <remarks>
+    /// <para>Lock order as at issuance: the invoice row (<c>FOR UPDATE</c>), then, for an issued order invoice,
+    /// its order rows by id (<c>FOR UPDATE</c>). So a cancellation and an issuance of the same invoice, two
+    /// cancellations, or a cancellation and an issuance of another invoice over the same orders are
+    /// serialized, and an order mutation waiting for the order row sees the committed answer.</para>
+    /// <para>T26 must add the payment guard here, inside this transaction: an invoice with active payment
+    /// allocations can't be cancelled (D013). Payments don't exist yet, so nothing is checked for them.</para>
+    /// </remarks>
+    /// <returns>The cancelled invoice; 404; 409 <c>concurrency_conflict</c>, <c>invoice_transition_not_allowed</c> (already cancelled).</returns>
+    public async Task<AdministrationResult<InvoiceResponse>> CancelAsync(Guid id, CancelInvoiceRequest request, bool includePrices, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var invoice = await LockAsync(id, cancellationToken);
+        if (invoice is null)
+        {
+            return AdministrationResult.NotFound<InvoiceResponse>();
+        }
+
+        if (invoice.Version != request.Version)
+        {
+            return AdministrationResult.Conflict<InvoiceResponse>(AdministrationErrorCodes.ConcurrencyConflict);
+        }
+
+        if (!InvoiceLifecycle.CanCancel(invoice.Status))
+        {
+            return AdministrationResult.Conflict<InvoiceResponse>(InvoiceErrorCodes.TransitionNotAllowed);
+        }
+
+        var orderIds = invoice.Orders.Select(link => link.OrderId).ToArray();
+        var changes = new Dictionary<string, object?>
+        {
+            ["number"] = invoice.Number,
+            ["status"] = AuditLog.Change(invoice.Status, InvoiceStatuses.Cancelled),
+            ["kind"] = invoice.Kind,
+            ["reason"] = request.Reason.Trim(),
+        };
+
+        if (orderIds.Length > 0)
+        {
+            if (invoice.Status == InvoiceStatuses.Issued)
+            {
+                // The orders this cancellation releases: locked by id, as by issuance and order mutations.
+                await db.Database
+                    .SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM orders.orders WHERE "Id" = ANY({orderIds}) ORDER BY "Id" FOR UPDATE""")
+                    .ToListAsync(cancellationToken);
+                changes["releasedOrderCount"] = orderIds.Length;
+            }
+
+            var numbers = await db.Set<Order>().AsNoTracking().Where(order => orderIds.Contains(order.Id)).Select(order => order.Number).ToListAsync(cancellationToken);
+            changes["orderNumbers"] = string.Join(", ", numbers.Order(StringComparer.Ordinal));
+        }
+
+        invoice.Status = InvoiceStatuses.Cancelled; // an issued invoice's links follow in the database
+        return await SaveEditAsync(transaction, invoice, request.Version, AuditActions.InvoiceCancelled, changes, includePrices, cancellationToken);
+    }
+
+    // ---- PDF (T24) --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The original PDF of an issued (or issued and later cancelled) invoice, found through the invoice's
+    /// own PDF reference. A PDF not generated yet is generated on demand under the T19 claim (never twice,
+    /// never from current data). No transaction or lock is held while rendering or streaming.
+    /// </summary>
+    /// <returns>The download; 404; 409 <c>invoice_not_issued</c>; <c>document_pdf_unavailable</c> (as a Conflict-kind error, mapped to 503 by the API).</returns>
+    public async Task<AdministrationResult<DocumentPdfDownload>> OpenPdfAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var invoice = await db.Set<Invoice>().AsNoTracking()
+            .Where(row => row.Id == id)
+            .Select(row => new { row.PdfId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (invoice is null)
+        {
+            return AdministrationResult.NotFound<DocumentPdfDownload>();
+        }
+
+        if (invoice.PdfId is null)
+        {
+            return AdministrationResult.Conflict<DocumentPdfDownload>(InvoiceErrorCodes.NotIssued);
+        }
+
+        var download = await pdfs.OpenAsync(DocumentTypes.Invoice, id, cancellationToken);
+        return download is null
+            ? AdministrationResult.Conflict<DocumentPdfDownload>(InvoiceErrorCodes.PdfUnavailable)
+            : AdministrationResult.Ok(download);
+    }
+
     // ---- Helpers ----------------------------------------------------------------------------------
 
     /// <summary>

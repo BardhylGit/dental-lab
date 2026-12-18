@@ -17,6 +17,9 @@ public static class InvoiceLimits
 
     /// <summary>Orders on one invoice (each with up to 100 lines), so a consolidated invoice stays bounded.</summary>
     public const int MaxOrders = 50;
+
+    /// <summary>Cancellation reason, trimmed (the order and quotation limit).</summary>
+    public const int MaxReasonLength = OrderLimits.MaxReasonLength;
 }
 
 /// <summary>Stable error codes of the invoice module (returned as ProblemDetails <c>code</c>).</summary>
@@ -25,7 +28,7 @@ public static class InvoiceErrorCodes
     /// <summary>409: only a draft can be edited (issued invoices are immutable).</summary>
     public const string NotEditable = "invoice_not_editable";
 
-    /// <summary>409: the status doesn't allow the operation (issuing an invoice that isn't a draft).</summary>
+    /// <summary>409: the status doesn't allow the operation (issuing an invoice that isn't a draft, cancelling a cancelled one).</summary>
     public const string TransitionNotAllowed = "invoice_transition_not_allowed";
 
     /// <summary>409: the operation belongs to the other kind of invoice (lines of an order invoice, orders of a direct invoice).</summary>
@@ -51,6 +54,12 @@ public static class InvoiceErrorCodes
 
     /// <summary>409: the <c>Idempotency-Key</c> was already used for another request (other invoice, version, user or operation).</summary>
     public const string IdempotencyKeyReused = OrderErrorCodes.IdempotencyKeyReused;
+
+    /// <summary>409 (T24): the invoice was never issued, so it has no PDF (a draft or a cancelled draft).</summary>
+    public const string NotIssued = "invoice_not_issued";
+
+    /// <summary>503 (T24): the original PDF isn't available right now (still being generated or generation failed); retry later.</summary>
+    public const string PdfUnavailable = "document_pdf_unavailable";
 }
 
 /// <summary>
@@ -98,6 +107,9 @@ public sealed record ReplaceInvoiceOrdersRequest(IReadOnlyList<Guid> OrderIds, u
 
 /// <summary><c>POST /api/invoices/{id}/issue</c> (with an <c>Idempotency-Key</c> header): the version the caller reviewed.</summary>
 public sealed record IssueInvoiceRequest(uint Version);
+
+/// <summary><c>POST /api/invoices/{id}/cancel</c> (T24): a mandatory reason (trimmed, at most 500 characters) and the version the caller reviewed.</summary>
+public sealed record CancelInvoiceRequest(string Reason, uint Version);
 
 /// <summary>Filters for <c>GET /api/invoices</c>.</summary>
 public sealed record InvoiceListFilter
@@ -293,6 +305,16 @@ public sealed class ReplaceInvoiceOrdersRequestValidator : AbstractValidator<Rep
     public ReplaceInvoiceOrdersRequestValidator()
     {
         RuleFor(request => request.OrderIds).Must(InvoiceOrderIds.AreValid).WithMessage(InvoiceMessages.Orders);
+    }
+}
+
+public sealed class CancelInvoiceRequestValidator : AbstractValidator<CancelInvoiceRequest>
+{
+    public CancelInvoiceRequestValidator()
+    {
+        RuleFor(request => request.Reason)
+            .Must(reason => !string.IsNullOrWhiteSpace(reason) && reason.Trim().Length <= InvoiceLimits.MaxReasonLength)
+            .WithMessage(OrderMessages.Reason);
     }
 }
 
