@@ -225,7 +225,7 @@ Read-only endpoints for the orders UI; no persistence, no numbers, no audit, no 
 
 ## Document PDFs (T19)
 
-Shared PDF infrastructure for issued quotations and invoices. Quotation issuance (T20) and download (T21) use it; invoices (T23/T24) integrate it later.
+Shared PDF infrastructure for issued quotations and invoices. Quotation issuance (T20) and download (T21) use it; invoice issuance (T23) uses it, the invoice download follows in T24.
 
 - **Library (D020):** `PDFsharp-MigraDoc` 6.2.4 (MIT, Core build, `DentalLab.Infrastructure` only). Upgrades follow the D020 policy: never to a non-MIT version (6.5.0/6.5.1 declare AGPL-3.0-only), never without checking the exact target version's licence and compatibility, and a licensing-model change needs explicit approval. Fonts: Noto Sans Regular/Bold (SIL OFL 1.1) in `src/DentalLab.Infrastructure/Documents/Fonts/`, embedded as resources and served by `PdfFonts` (no system fonts). Licence notices are copied to `licenses\` in the build and publish output. Test-only reader: PdfPig 0.1.16 (Apache-2.0).
 - **Flow:** the issuing transaction builds a `DocumentSnapshot` (Application) and calls `DocumentPdfService.Enqueue` (row `documents.document_pdfs`, Pending, commits with the document). After commit, `GenerateAsync` / the recovery service / `OpenAsync` (download, on demand) take the persistent claim, render with `MigraDocPdfRenderer` from the stored snapshot only, publish the file and record SHA-256 and size. Template version `PdfTemplates.Current` (1) is stored per row.
@@ -262,6 +262,26 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 - **PDF (T21):** the original PDF as an attachment (`no-store`, `nosniff`); generated on demand when pending; 409 `quotation_not_issued` for drafts; 503 `document_pdf_unavailable` + `Retry-After: 30` when no file can be served now.
 - **Source-quotation reference (T22):** `GET /api/orders/{id}` returns `sourceQuotation {id, number}` for callers with `Quotations.View` (null otherwise and in order mutation responses); no amounts; the order list is unchanged. No migration.
 - Details: decision log "Quotations (T20)", "Quotation conversion and PDF download (T21)" and "Quotation UI (T22)".
+
+## Invoices (T23)
+
+| Endpoint | Permissions |
+|---|---|
+| `GET /api/invoices` (`search` on number/customer, `customerId`, `status`, `currency`, `kind`, `orderId`, `issueDateFrom`/`issueDateTo`, paging), `GET /api/invoices/{id}` | `Invoices.View` |
+| `GET /api/invoices/eligible-orders` (`customerId`, `currency`, `search` on order number, paging; advisory) | `Invoices.Create` + `Orders.View` |
+| `POST /api/invoices` (direct: `customerId`, `dentistId?`, `currency`, `patientReference?`, `notes?`, `items`) | `Invoices.Create` + `Prices.View` |
+| `POST /api/invoices/from-orders` (`orderIds` 1–50, `notes?`) | `Invoices.Create` + `Prices.View` + `Orders.View` |
+| `PUT /api/invoices/{id}` (`dentistId?`, `patientReference?` — direct only; `notes?`, `version`) | `Invoices.Create` |
+| `PUT /api/invoices/{id}/items` (direct drafts; complete line list, `version`) | `Invoices.Create` + `Prices.View` |
+| `PUT /api/invoices/{id}/orders` (order drafts; complete order list, re-copied; `version`) | `Invoices.Create` + `Prices.View` + `Orders.View` |
+| `POST /api/invoices/{id}/issue` (header `Idempotency-Key`: a UUID; `version`) | `Invoices.Create` + `Prices.View` |
+
+- Tables `billing.invoices`, `billing.invoice_items`, `billing.invoice_orders`; migration `20261218062709_AddInvoices` (also adds the alternate key `(Id, CustomerId, Currency)` on `orders.orders` and, as raw SQL, `AK_invoices_Id_Status` plus the cascading FK that makes order links follow the invoice status).
+- At most one active issued invoice per order: partial unique index `IX_invoice_orders_OrderId_active` + order row locks at issue. Drafts reserve nothing.
+- Amounts only with `Prices.View` (omitted, never 0); manual prices on direct lines need `Prices.Override`; lines copied from orders are never repriced or edited.
+- Issuance revalidates the orders' billing data (409 `invoice_billing_data_changed`; recovery: `PUT /{id}/orders` with the same list, review, issue with a new key). `Ready → Delivered` and non-financial order changes never block it.
+- Orders on an active issued invoice: only `Ready → Delivered`; rework, reopen, cancel and line replacement are 409 `order_invoiced`.
+- Cancellation and PDF download: T24. Details: decision log "Invoices (T23)".
 
 ## Audit value protection
 

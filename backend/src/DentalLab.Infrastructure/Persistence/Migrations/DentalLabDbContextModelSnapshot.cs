@@ -74,6 +74,282 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("entries", "audit");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.Invoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DentistId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("IssueDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("IssueIdempotencyKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IssueRequestFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("IssuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("IssuedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Number")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("PatientReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("PdfId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("IssueDate");
+
+                    b.HasIndex("IssueIdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("IssuedByUserId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("PdfId")
+                        .IsUnique();
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("CustomerId", "CreatedAt");
+
+                    b.HasIndex("DentistId", "CustomerId");
+
+                    b.HasIndex("PdfId", "Id", "Number");
+
+                    b.ToTable("invoices", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoices_currency", "\"Currency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_invoices_fingerprint", "\"IssueRequestFingerprint\" IS NULL OR \"IssueRequestFingerprint\" ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_invoices_issue_fields", "(\"Number\" IS NULL) = (\"IssueDate\" IS NULL) AND (\"Number\" IS NULL) = (\"IssuedAt\" IS NULL) AND (\"Number\" IS NULL) = (\"PdfId\" IS NULL) AND (\"Number\" IS NULL) = (\"IssueIdempotencyKey\" IS NULL) AND (\"Number\" IS NULL) = (\"IssueRequestFingerprint\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_invoices_kind", "\"Kind\" IN ('Direct', 'Orders')");
+
+                            t.HasCheckConstraint("ck_invoices_number_format", "\"Number\" IS NULL OR \"Number\" ~ '^INV-[0-9]{4}-[0-9]{5,}$'");
+
+                            t.HasCheckConstraint("ck_invoices_number_status", "(\"Status\" <> 'Draft' OR \"Number\" IS NULL) AND (\"Status\" <> 'Issued' OR \"Number\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_invoices_order_parties", "\"Kind\" = 'Direct' OR (\"DentistId\" IS NULL AND \"PatientReference\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_invoices_status", "\"Status\" IN ('Draft', 'Issued', 'Cancelled')");
+
+                            t.HasCheckConstraint("ck_invoices_total_all_whole", "\"Currency\" <> 'ALL' OR \"Total\" = trunc(\"Total\")");
+
+                            t.HasCheckConstraint("ck_invoices_total_not_negative", "\"Total\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.InvoiceItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("InvoiceKind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("LineTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("PriceSource")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("ProductCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProductUnit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("SourceOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourceOrderItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("StandardPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("SuggestedPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("InvoiceId", "LineNumber");
+
+                    b.HasIndex("InvoiceId", "SourceOrderId");
+
+                    b.HasIndex("InvoiceId", "Currency", "InvoiceKind");
+
+                    b.ToTable("invoice_items", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoice_items_all_whole", "\"Currency\" <> 'ALL' OR (\"UnitPrice\" = trunc(\"UnitPrice\") AND \"LineTotal\" = trunc(\"LineTotal\") AND (\"StandardPrice\" IS NULL OR \"StandardPrice\" = trunc(\"StandardPrice\")) AND (\"SuggestedPrice\" IS NULL OR \"SuggestedPrice\" = trunc(\"SuggestedPrice\")))");
+
+                            t.HasCheckConstraint("ck_invoice_items_currency", "\"Currency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_invoice_items_line_number_positive", "\"LineNumber\" > 0");
+
+                            t.HasCheckConstraint("ck_invoice_items_line_total", "\"LineTotal\" = round(\"Quantity\" * \"UnitPrice\", CASE WHEN \"Currency\" = 'ALL' THEN 0 ELSE 2 END)");
+
+                            t.HasCheckConstraint("ck_invoice_items_price_source", "\"PriceSource\" IN ('Standard', 'Customer', 'Manual')");
+
+                            t.HasCheckConstraint("ck_invoice_items_prices_not_negative", "\"UnitPrice\" >= 0 AND \"LineTotal\" >= 0 AND (\"StandardPrice\" IS NULL OR \"StandardPrice\" >= 0) AND (\"SuggestedPrice\" IS NULL OR \"SuggestedPrice\" >= 0)");
+
+                            t.HasCheckConstraint("ck_invoice_items_quantity_positive", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("ck_invoice_items_source", "(\"InvoiceKind\" = 'Direct' AND \"SourceOrderId\" IS NULL AND \"SourceOrderItemId\" IS NULL) OR (\"InvoiceKind\" = 'Orders' AND \"SourceOrderId\" IS NOT NULL AND \"SourceOrderItemId\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.InvoiceOrder", b =>
+                {
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("InvoiceKind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("InvoiceStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("InvoiceId", "OrderId");
+
+                    b.HasIndex("OrderId", "CustomerId", "Currency");
+
+                    b.HasIndex("InvoiceId", "CustomerId", "Currency", "InvoiceKind");
+
+                    b.HasIndex(new[] { "OrderId" }, "IX_invoice_orders_OrderId");
+
+                    b.HasIndex(new[] { "OrderId" }, "IX_invoice_orders_OrderId_active")
+                        .IsUnique()
+                        .HasFilter("\"InvoiceStatus\" = 'Issued'");
+
+                    b.ToTable("invoice_orders", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoice_orders_invoice_status", "\"InvoiceStatus\" IN ('Draft', 'Issued', 'Cancelled')");
+
+                            t.HasCheckConstraint("ck_invoice_orders_kind", "\"InvoiceKind\" = 'Orders'");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Catalog.CustomerProductPrice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1452,6 +1728,81 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("user_tokens", "identity");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.Invoice", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Customers.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("IssuedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Customers.Dentist", "Dentist")
+                        .WithMany()
+                        .HasForeignKey("DentistId", "CustomerId")
+                        .HasPrincipalKey("Id", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Documents.DocumentPdf", null)
+                        .WithMany()
+                        .HasForeignKey("PdfId", "Id", "Number")
+                        .HasPrincipalKey("Id", "DocumentId", "DocumentNumber")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Dentist");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.InvoiceItem", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Billing.InvoiceOrder", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId", "SourceOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Billing.Invoice", null)
+                        .WithMany("Items")
+                        .HasForeignKey("InvoiceId", "Currency", "InvoiceKind")
+                        .HasPrincipalKey("Id", "Currency", "Kind")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.InvoiceOrder", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Orders.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId", "CustomerId", "Currency")
+                        .HasPrincipalKey("Id", "CustomerId", "Currency")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Billing.Invoice", null)
+                        .WithMany("Orders")
+                        .HasForeignKey("InvoiceId", "CustomerId", "Currency", "InvoiceKind")
+                        .HasPrincipalKey("Id", "CustomerId", "Currency", "Kind")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Catalog.CustomerProductPrice", b =>
                 {
                     b.HasOne("DentalLab.Infrastructure.Customers.Customer", null)
@@ -1692,6 +2043,13 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.Invoice", b =>
+                {
+                    b.Navigation("Items");
+
+                    b.Navigation("Orders");
                 });
 
             modelBuilder.Entity("DentalLab.Infrastructure.Catalog.Product", b =>

@@ -885,7 +885,7 @@ stateDiagram-v2
   - Konverto në porosi vetëm për preventiv direkt të lëshuar dhe të pakonvertuar.
 - Pa workflow aprovimi.
 
-**Statusi:** Implementuar (2026-12-17), në pritje të miratimit. Shtesat e backend-it (pa migrim): `sourceQuotation` {id, number} në `GET /api/orders/{id}` vetëm me `Quotations.View`, dhe `GET /api/quotations/price-preview` (`Quotations.Manage` + `Prices.View`). Detajet: decision log "Quotation UI (T22)".
+**Statusi:** Miratuar (2026-12-18). Shtesat e backend-it (pa migrim): `sourceQuotation` {id, number} në `GET /api/orders/{id}` vetëm me `Quotations.View`, dhe `GET /api/quotations/price-preview` (`Quotations.Manage` + `Prices.View`). Detajet dhe vendimet e miratuara: decision log "Quotation UI (T22)" dhe "T22 approval (2026-12-18)". Kriteri E2E mbetet **i hapur** deri në T35: testet Vitest + MSW dhe testet e veçanta të integrimit të backend-it nuk janë test E2E kundër site-ve të vendosura.
 
 ### Acceptance criteria dhe testet
 
@@ -926,16 +926,18 @@ stateDiagram-v2
   - Plotëso rregullat e T16 për porositë me faturë aktive të lëshuar: i vetmi tranzicion i lejuar është Ready → Delivered; Ready → InProgress, Delivered → Ready, anulimi dhe editimi financiar ndalohen.
   - Pas anulimit të faturës zbatohen sërish rregullat normale të porosisë.
 
+**Statusi:** Implementuar (2026-12-18), në pritje të miratimit. Migrimi `20261218062709_AddInvoices` (verifikuar vetëm me Testcontainers). Pa ndryshime në UI (vetëm etiketat e lejeve të preventivëve në `sq.json`, korrigjim terminologjie i T22). Detajet: decision log "Invoices (T23)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] Dy kërkesa konkurruese nuk faturojnë dy herë.
-- [ ] Klient/currency të përzier dhe porosi Pending/InProgress/Cancelled refuzohen.
-- [ ] Retry idempotent.
-- [ ] Faturë e lëshuar immutable.
-- [ ] Integration tests: porosia me faturë aktive lejon vetëm Ready → Delivered dhe refuzon Ready → InProgress, rihapjen, anulimin dhe editimin financiar; pas anulimit të faturës rregullat normale rikthehen.
-- [ ] Ndryshim i të dhënave të faturimit pas draft-it jep 409; Ready → Delivered ose ndryshim jofinanciar nuk e bllokon lëshimin.
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dy kërkesa konkurruese nuk faturojnë dy herë: lock i porosive (sipas id) + indeksi unik i pjesshëm `IX_invoice_orders_OrderId_active`; teste: 8 kërkesa me të njëjtin çelës, 6 me çelësa të ndryshëm, dy fatura të përmbledhura që mbivendosen, dy draft-e për një porosi.
+- [x] Klient/currency të përzier dhe porosi Pending/InProgress/Cancelled refuzohen (409 `invoice_orders_mismatch` / `invoice_order_not_eligible`), në krijim dhe në lëshim.
+- [x] Retry idempotent (`Idempotency-Key` UUID, replay me të njëjtin përdorues dhe kërkesë; përndryshe 409 `idempotency_key_reused`).
+- [x] Faturë e lëshuar immutable (409 `invoice_not_editable`; kontrolle DB për numrin, PDF-në, totalet).
+- [x] Integration tests: porosia me faturë aktive lejon vetëm Ready → Delivered dhe refuzon Ready → InProgress, rihapjen, anulimin dhe editimin financiar (409 `order_invoiced`); pas anulimit të faturës rregullat normale rikthehen — **anulimi simulohet me SQL** (`Status = 'Cancelled'`) deri në T24.
+- [x] Ndryshim i të dhënave të faturimit pas draft-it jep 409 `invoice_billing_data_changed`; Ready → Delivered ose ndryshim jofinanciar (detaje, caktime, dhëmbë/ngjyrë, rend rreshtash, rework i kthyer) nuk e bllokon lëshimin.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-18): backend build 0 warnings/0 errors; 911/911 teste (Domain 193, Application 219, Architecture 37, Integration 462), 0 skipped, integrimi 3 min 58 s. Frontend: lint, typecheck, 331/331, build (chunk-u kryesor 1 180,70 kB), `verify:dist`. Incidentet e mjedisit (standby i makinës, një test frontend-i i paqëndrueshëm pas zgjimit) janë dokumentuar në raport.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ### Diagram
 

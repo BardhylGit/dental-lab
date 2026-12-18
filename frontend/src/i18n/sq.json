@@ -1012,7 +1012,7 @@
     "Prices": "Çmimet",
     "Orders": "Porositë",
     "Attachments": "Bashkëngjitjet",
-    "Quotations": "Ofertat",
+    "Quotations": "Preventivët",
     "Invoices": "Faturat",
     "Payments": "Pagesat",
     "Materials": "Materialet",
@@ -1055,10 +1055,10 @@
       "Manage": "Menaxho bashkëngjitjet"
     },
     "Quotations": {
-      "View": "Shiko ofertat",
-      "Manage": "Përgatit ofertat",
-      "Issue": "Lësho oferta",
-      "Cancel": "Anulo oferta"
+      "View": "Shiko preventivët",
+      "Manage": "Përgatit preventivët",
+      "Issue": "Lësho preventivë",
+      "Cancel": "Anulo preventivë"
     },
     "Invoices": {
       "View": "Shiko faturat",

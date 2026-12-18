@@ -1,4 +1,5 @@
 using DentalLab.Api.Audit;
+using DentalLab.Api.Billing;
 using DentalLab.Api.Catalog;
 using DentalLab.Api.Configuration;
 using DentalLab.Api.Customers;
@@ -54,6 +55,9 @@ builder.Services.AddDentalLabDocuments(builder.Configuration);
 
 // Quotations: drafts, idempotent issuance with numbering and PDF snapshot, cancellation (T20).
 builder.Services.AddDentalLabQuotations();
+
+// Invoices: direct and order drafts, idempotent issuance with order revalidation and links (T23).
+builder.Services.AddDentalLabBilling();
 
 builder.Services.AddDentalLabProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<PageRequestValidator>();

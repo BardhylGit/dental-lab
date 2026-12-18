@@ -30,6 +30,12 @@ public static class OrderErrorCodes
 
     /// <summary>409: the order's status doesn't allow this change (cancelled orders; financial edits of delivered orders) (T16).</summary>
     public const string NotEditable = "order_not_editable";
+
+    /// <summary>
+    /// 409: the order is on an active issued invoice (T23, D005): only <c>Ready → Delivered</c> is allowed;
+    /// rework, reopening, cancellation and line edits wait until the invoice is cancelled.
+    /// </summary>
+    public const string Invoiced = "order_invoiced";
 }
 
 /// <summary>

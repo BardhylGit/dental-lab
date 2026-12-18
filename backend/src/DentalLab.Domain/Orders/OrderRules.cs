@@ -40,7 +40,7 @@ public readonly record struct OrderTransition(string From, string To, OrderOpera
 /// The order lifecycle (D005, T16): the only place that decides which status changes and which edits
 /// are allowed. Everything not listed is rejected. Invoicing never changes the status; the extra limits
 /// for orders on an active issued invoice (only <c>Ready → Delivered</c>, no rework, reopening,
-/// cancellation or financial edits) are added by T23.
+/// cancellation or financial edits) are <see cref="Billing.InvoiceLifecycle.AllowsWhileInvoiced"/> (T23).
 /// </summary>
 public static class OrderLifecycle
 {

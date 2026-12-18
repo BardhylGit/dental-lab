@@ -7,6 +7,7 @@ using DentalLab.Application.Catalog;
 using DentalLab.Application.Common;
 using DentalLab.Application.Identity;
 using DentalLab.Application.Orders;
+using DentalLab.Domain.Billing;
 using DentalLab.Domain.Catalog;
 using DentalLab.Domain.Common;
 using DentalLab.Domain.Documents;
@@ -38,6 +39,10 @@ namespace DentalLab.Infrastructure.Orders;
 /// instead of slipping in between the check and the insert, and concurrent orders never deadlock on
 /// them.</para>
 /// <para>The patient reference is never logged, audited (only "changed") or echoed in an error.</para>
+/// <para>Orders on an active issued invoice (T23, D005) allow only <c>Ready → Delivered</c>: rework,
+/// reopening, cancellation and line edits are 409 <c>order_invoiced</c>. The check runs before the change
+/// and again after the order row was written, before the commit: invoice issuance locks the order rows
+/// until it commits, so a change that waited for that lock sees the new invoice link and rolls back.</para>
 /// </remarks>
 public sealed class OrderService(
     DentalLabDbContext db,
@@ -47,6 +52,7 @@ public sealed class OrderService(
     UserAdministrationService users,
     PriceResolver prices,
     DocumentNumberAllocator numbers,
+    Billing.InvoiceOrderLinks invoiceLinks,
     TimeProvider timeProvider)
 {
     private const string IdempotencyIndexName = "IX_orders_IdempotencyKey";
@@ -516,7 +522,7 @@ public sealed class OrderService(
             order.PatientReference = patientReference;
         }
 
-        return await SaveEditAsync(transaction, order, AuditActions.OrderUpdated, changes, includePrices, cancellationToken);
+        return await SaveEditAsync(transaction, order, AuditActions.OrderUpdated, changes, includePrices, guardInvoiced: false, cancellationToken);
     }
 
     /// <summary>
@@ -540,6 +546,12 @@ public sealed class OrderService(
         if (CheckEditable(order, request.Version, financial: true) is { } notEditable)
         {
             return notEditable;
+        }
+
+        // Financial values of an order on an active issued invoice are immutable (D005, D012).
+        if (await invoiceLinks.IsActivelyInvoicedAsync(order.Id, cancellationToken))
+        {
+            return AdministrationResult.Conflict<OrderResponse>(OrderErrorCodes.Invoiced);
         }
 
         db.Entry(order).Property(row => row.Version).OriginalValue = request.Version;
@@ -685,7 +697,7 @@ public sealed class OrderService(
             changes["total"] = AuditLog.Change(totalBefore, order.Total);
         }
 
-        return await SaveEditAsync(transaction, order, AuditActions.OrderItemsUpdated, changes, caller.CanSeePrices, cancellationToken);
+        return await SaveEditAsync(transaction, order, AuditActions.OrderItemsUpdated, changes, caller.CanSeePrices, guardInvoiced: true, cancellationToken);
     }
 
     /// <summary>
@@ -741,7 +753,7 @@ public sealed class OrderService(
             changes["removed"] = removed.Select(assignment => assignment.UserId).ToList();
         }
 
-        return await SaveEditAsync(transaction, order, AuditActions.OrderAssignmentsUpdated, changes, includePrices, cancellationToken);
+        return await SaveEditAsync(transaction, order, AuditActions.OrderAssignmentsUpdated, changes, includePrices, guardInvoiced: false, cancellationToken);
     }
 
     // ---- Lifecycle (T16) --------------------------------------------------------------------------
@@ -797,6 +809,13 @@ public sealed class OrderService(
             return AdministrationResult.Conflict<OrderResponse>(OrderErrorCodes.TransitionNotAllowed);
         }
 
+        // On an active issued invoice only Ready → Delivered remains (D005).
+        var guardInvoiced = !InvoiceLifecycle.AllowsWhileInvoiced(order.Status, target, operation);
+        if (guardInvoiced && await invoiceLinks.IsActivelyInvoicedAsync(order.Id, cancellationToken))
+        {
+            return AdministrationResult.Conflict<OrderResponse>(OrderErrorCodes.Invoiced);
+        }
+
         var changes = new Dictionary<string, object?>
         {
             ["number"] = order.Number,
@@ -809,7 +828,7 @@ public sealed class OrderService(
 
         db.Entry(order).Property(row => row.Version).OriginalValue = version;
         order.Status = target;
-        return await SaveEditAsync(transaction, order, action, changes, includePrices, cancellationToken);
+        return await SaveEditAsync(transaction, order, action, changes, includePrices, guardInvoiced, cancellationToken);
     }
 
     /// <summary>
@@ -868,13 +887,19 @@ public sealed class OrderService(
             .ToDictionaryAsync(product => product.Id, product => new ProductSnapshot(product.Code, product.Name, product.Unit), cancellationToken);
     }
 
-    /// <summary>Writes the order row with the client's version (always, so a stale version is a 409), audits real changes and commits.</summary>
+    /// <summary>
+    /// Writes the order row with the client's version (always, so a stale version is a 409), audits real
+    /// changes and commits. With <paramref name="guardInvoiced"/> the active-invoice check is repeated
+    /// after the write: the row lock now held (an issuance holds it until its commit) makes the answer
+    /// final, so an invoice issued while this change waited wins and the change rolls back (409 <c>order_invoiced</c>).
+    /// </summary>
     private async Task<AdministrationResult<OrderResponse>> SaveEditAsync(
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
         Order order,
         string action,
         Dictionary<string, object?> changes,
         bool includePrices,
+        bool guardInvoiced,
         CancellationToken cancellationToken)
     {
         db.Entry(order).State = EntityState.Modified;
@@ -885,6 +910,13 @@ public sealed class OrderService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (guardInvoiced && await invoiceLinks.IsActivelyInvoicedAsync(order.Id, cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            return AdministrationResult.Conflict<OrderResponse>(OrderErrorCodes.Invoiced);
+        }
+
         await transaction.CommitAsync(cancellationToken);
 
         db.ChangeTracker.Clear();
