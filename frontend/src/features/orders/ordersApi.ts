@@ -71,6 +71,13 @@ export interface Order {
    * (null otherwise, and in mutation responses). The link never changes once set.
    */
   readonly sourceQuotation?: { readonly id: string; readonly number: string } | null;
+  /**
+   * On an active issued invoice (T25): a non-financial flag in every order response, for every order
+   * viewer. While true only Ready → Delivered, details, assignments and attachments are allowed (D005).
+   */
+  readonly invoiced?: boolean;
+  /** The active issued invoice: only in `GET /api/orders/{id}` for Invoices.View (null otherwise, and in mutation responses). */
+  readonly activeInvoice?: { readonly id: string; readonly number: string } | null;
 }
 
 export interface OrderSummary {
@@ -233,8 +240,14 @@ function useOrderSaved(id: string) {
     // Mutation responses don't carry the (immutable) source-quotation reference: keep the one shown.
     const previous = queryClient.getQueryData<Order>(detailKey(id, pricesVisible));
     const sourceQuotation = saved.sourceQuotation ?? previous?.sourceQuotation;
-    queryClient.setQueryData(detailKey(id, pricesVisible), sourceQuotation === undefined ? saved : { ...saved, sourceQuotation });
+    // Nor the active-invoice reference (T25): it is kept while the order stays invoiced and dropped once
+    // it no longer is. An order that became invoiced meanwhile is read again to get the reference.
+    const activeInvoice = saved.invoiced === true ? (saved.activeInvoice ?? previous?.activeInvoice ?? null) : null;
+    queryClient.setQueryData(detailKey(id, pricesVisible), { ...saved, ...(sourceQuotation === undefined ? {} : { sourceQuotation }), activeInvoice });
     void queryClient.invalidateQueries({ queryKey: listKey });
+    if (saved.invoiced === true && previous?.invoiced !== true) {
+      void queryClient.invalidateQueries({ queryKey: detailKey(id, pricesVisible) });
+    }
   };
 }
 

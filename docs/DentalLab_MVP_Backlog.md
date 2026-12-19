@@ -967,7 +967,7 @@ flowchart LR
   - Korrigjimi bëhet me faturë të re me numër të ri; pa credit note.
 - Ruaj PDF origjinal.
 
-**Statusi:** Implementuar (2026-12-18), në pritje të miratimit. Pa migrim. Endpoint-et: `POST /api/invoices/{id}/cancel` (`Invoices.Cancel`) dhe `GET /api/invoices/{id}/pdf` (`Invoices.View` + `Prices.View`). Detajet: decision log "Invoice cancellation and PDF download (T24)".
+**Statusi:** Miratuar (2026-12-18), përfshirë katër vendimet e raportit (kodi `invoice_not_issued`, anulimi pa `Prices.View`, lidhjet e draft-it të anuluar mbeten si histori `Cancelled`, fushat e auditimit `releasedOrderCount` dhe `orderNumbers`). Mbrojtja e anulimit me pagesa aktive mbetet e detyrueshme në T26. Pa migrim. Endpoint-et: `POST /api/invoices/{id}/cancel` (`Invoices.Cancel`) dhe `GET /api/invoices/{id}/pdf` (`Invoices.View` + `Prices.View`). Detajet: decision log "Invoice cancellation and PDF download (T24)".
 
 ### Acceptance criteria dhe testet
 
@@ -990,19 +990,16 @@ flowchart LR
 - Preview total, finalizim, PDF dhe anulim.
 - Trajto konfliktin 409.
 
+**Statusi:** Implementuar (2026-12-19), në pritje të miratimit. Pa migrim, pa leje ose status të ri, pa varësi të reja. Shtesat e backend-it: `invoiced` në çdo përgjigje porosie, `activeInvoice {id, number}` në `GET /api/orders/{id}` vetëm me `Invoices.View`, dhe `GET /api/invoices/price-preview` (`Invoices.Create` + `Prices.View`). Detajet: decision log "Invoice UI (T25)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] E2E faturë individuale, e përmbledhur dhe direkte.
-
-- [ ] Dokument jofiskal.
-
-- [ ] Double click nuk dyfishon.
-
-- [ ] Pa përzierje monedhash.
-
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [ ] **E2E faturë individuale, e përmbledhur dhe direkte: E2E i vendosur shtyhet në T35.** Rrjedhat janë mbuluar me teste Vitest + MSW (krijim nga një porosi, nga disa porosi me përzgjedhje nëpër faqe, direkt, lëshim, anulim, PDF) dhe me teste integrimi në backend; këto nuk janë E2E kundër dy site-ve të vendosura.
+- [x] Dokument jofiskal: shënimi në listë dhe në detajet e faturës; PDF-ja mbetet ajo e T19/T24.
+- [x] Double click nuk dyfishon: krijimi i draftit (pa çelës, kërkesë e dytë e injoruar gjatë pritjes, pa riprovim automatik) dhe lëshimi (një `Idempotency-Key` për përpjekje, riprovim vetëm i qartë me të njëjtin çelës), të testuara.
+- [x] Pa përzierje monedhash: porosia e parë e zgjedhur fikson klientin dhe monedhën si filtra në server; totali paraprak vetëm në një monedhë; backend-i e kontrollon sërish (`invoice_orders_mismatch`).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-19): backend 928/928 (Domain 194, Application 223, Architecture 37, Integration 474), 0 skipped, build 0/0, integrimi 4 min 42 s, TRX në `.tmp/t25-trx-2`. Ekzekutimi i parë kishte 3 dështime në teste ekzistuese të faturave që krahasonin JSON-in e plotë të porosisë (fusha e re e derivuar `invoiced`); u korrigjuan duke krahasuar të gjitha fushat e ruajtura dhe duke verifikuar veçmas gjendjen e faturimit. Frontend: lint, typecheck, 359/359, build (chunk-u kryesor 1 191,65 kB < 1 200 kB), `verify:dist`.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

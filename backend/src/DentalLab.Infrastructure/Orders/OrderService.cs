@@ -167,14 +167,16 @@ public sealed class OrderService(
     }
 
     /// <summary>
-    /// One order. With <paramref name="includeSourceQuotation"/> (callers with <c>Quotations.View</c>, T22)
-    /// the response names the quotation it was converted from (id and number only).
+    /// One order, always with the non-financial <see cref="OrderResponse.Invoiced"/> flag (on an active issued
+    /// invoice, T25). With <paramref name="includeSourceQuotation"/> (callers with <c>Quotations.View</c>, T22)
+    /// the response names the quotation it was converted from, with <paramref name="includeActiveInvoice"/>
+    /// (callers with <c>Invoices.View</c>, T25) its active invoice (id and number only).
     /// </summary>
     public Task<AdministrationResult<OrderResponse>> GetAsync(Guid id, bool includePrices, CancellationToken cancellationToken) =>
-        GetAsync(id, includePrices, includeSourceQuotation: false, cancellationToken);
+        GetAsync(id, includePrices, includeSourceQuotation: false, includeActiveInvoice: false, cancellationToken);
 
     /// <inheritdoc cref="GetAsync(Guid, bool, CancellationToken)"/>
-    public async Task<AdministrationResult<OrderResponse>> GetAsync(Guid id, bool includePrices, bool includeSourceQuotation, CancellationToken cancellationToken)
+    public async Task<AdministrationResult<OrderResponse>> GetAsync(Guid id, bool includePrices, bool includeSourceQuotation, bool includeActiveInvoice, CancellationToken cancellationToken)
     {
         var order = await db.Set<Order>().AsNoTracking()
             .Include(row => row.Customer)
@@ -198,6 +200,10 @@ public sealed class OrderService(
                 .SingleOrDefaultAsync(cancellationToken);
             response = response with { SourceQuotation = source };
         }
+
+        // One indexed read answers both: the flag for every order viewer, the reference only with Invoices.View.
+        var activeInvoice = await invoiceLinks.ActiveInvoiceAsync(order.Id, cancellationToken);
+        response = response with { Invoiced = activeInvoice is not null, ActiveInvoice = includeActiveInvoice ? activeInvoice : null };
 
         return AdministrationResult.Ok(response);
     }

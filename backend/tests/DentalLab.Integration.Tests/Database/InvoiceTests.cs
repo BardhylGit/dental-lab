@@ -237,7 +237,7 @@ public sealed partial class InvoiceTests(PostgresServerFixture server) : Identit
         await SetStandardPricesAsync(admin, setup.CrownId, all: 50000, eur: 200);
         await CreateUserAsync("biller", await CreateRoleAsync("Faturues", Permissions.InvoicesView, Permissions.InvoicesCreate, Permissions.PricesView, Permissions.OrdersView));
         var biller = await SignInAsync("biller");
-        var orderBefore = (await GetJsonAsync(admin, $"/api/orders/{Id(order)}")).GetRawText();
+        var orderBefore = StoredOrder(await GetJsonAsync(admin, $"/api/orders/{Id(order)}"), invoiced: false);
 
         using var created = await SendAsync(biller, HttpMethod.Post, "/api/invoices/from-orders", new { orderIds = new[] { Id(order) }, notes = "Nga porosia" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -283,7 +283,7 @@ public sealed partial class InvoiceTests(PostgresServerFixture server) : Identit
         await SetLaboratoryNameAsync();
         var issued = await IssueAsync(biller, invoice);
         Assert.Equal(invoice.GetProperty("items").GetRawText(), issued.GetProperty("items").GetRawText());
-        Assert.Equal(orderBefore, (await GetJsonAsync(admin, $"/api/orders/{Id(order)}")).GetRawText());
+        Assert.Equal(orderBefore, StoredOrder(await GetJsonAsync(admin, $"/api/orders/{Id(order)}"), invoiced: true));
         Assert.Equal(2L, await Database.ScalarAsync<long>("SELECT count(*) FROM orders.order_items"));
     }
 

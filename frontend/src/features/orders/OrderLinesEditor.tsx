@@ -104,7 +104,8 @@ export interface PreviewState {
  * The order-line editor (T17), reusable for later documents: product, independent quantity, FDI teeth,
  * optional arch and shade, and price information. Requires Prices.View (its callers show it only
  * then); a manual price input appears only with Prices.Override. Every amount it shows for unsaved
- * lines is a preview; saved orders show the backend's snapshots and totals.
+ * lines is a preview; saved orders show the backend's snapshots and totals. Without `clinical`
+ * (direct invoice lines, T25) the teeth, arch and shade inputs are left out.
  */
 export function OrderLinesEditor({
   form,
@@ -113,6 +114,7 @@ export function OrderLinesEditor({
   canOverride,
   disabled = false,
   missingPriceHint,
+  clinical = true,
 }: {
   form: UseFormReturn<LinesFormValues>;
   currency: Currency;
@@ -121,6 +123,8 @@ export function OrderLinesEditor({
   disabled?: boolean;
   /** The document-specific text for a missing price without Prices.Override (defaults to the order's). */
   missingPriceHint?: string;
+  /** Teeth, arch and shade per line (orders and quotations); false for invoice lines, which have none. */
+  clinical?: boolean;
 }) {
   const { t } = useTranslation();
   const { control, getValues, setValue, formState } = form;
@@ -197,57 +201,61 @@ export function OrderLinesEditor({
                   )}
                 />
               </Col>
-              <Col xs={12} lg={4}>
-                <Controller
-                  control={control}
-                  name={`lines.${index}.arch`}
-                  render={({ field: arch, fieldState }) => (
-                    <Form.Item label={t('orders.lines.arch')} htmlFor={`line-${index}-arch`} validateStatus={fieldState.error === undefined ? undefined : 'error'} help={fieldState.error?.message}>
-                      <Select<DentalArch | ''>
-                        id={`line-${index}-arch`}
-                        value={arch.value}
-                        disabled={disabled}
-                        onChange={arch.onChange}
-                        options={[{ value: '', label: t('orders.arch.none') }, ...dentalArches.map((value) => ({ value, label: t(`orders.arch.${value}`) }))]}
-                      />
-                    </Form.Item>
-                  )}
-                />
-              </Col>
-              <Col xs={24} lg={6}>
-                <Controller
-                  control={control}
-                  name={`lines.${index}.shade`}
-                  rules={{ maxLength: { value: 20, message: t('orders.validation.shade') } }}
-                  render={({ field: shade, fieldState }) => (
-                    <Form.Item label={t('orders.lines.shade')} htmlFor={`line-${index}-shade`} validateStatus={fieldState.error === undefined ? undefined : 'error'} help={fieldState.error?.message}>
-                      <Input id={`line-${index}-shade`} {...shade} maxLength={20} autoComplete="off" disabled={disabled} placeholder={t('orders.lines.shadePlaceholder')} />
-                    </Form.Item>
-                  )}
-                />
-              </Col>
-              <Col xs={24}>
-                <Controller
-                  control={control}
-                  name={`lines.${index}.teeth`}
-                  render={({ field: teeth, fieldState }) => (
-                    <Form.Item label={t('orders.lines.teeth')} validateStatus={fieldState.error === undefined ? undefined : 'error'} help={fieldState.error?.message ?? t('orders.lines.teethHelp')}>
-                      <FdiSelector
-                        label={t('orders.lines.teethFor', { number: index + 1 })}
-                        value={teeth.value}
-                        disabled={disabled}
-                        onChange={(selected) => {
-                          teeth.onChange(selected);
-                          // The number of teeth suggests the quantity until the operator sets one.
-                          if (!getValues(`lines.${index}.quantityTouched`) && selected.length > 0) {
-                            setValue(`lines.${index}.quantity`, String(selected.length), { shouldValidate: true });
-                          }
-                        }}
-                      />
-                    </Form.Item>
-                  )}
-                />
-              </Col>
+              {clinical && (
+                <>
+                  <Col xs={12} lg={4}>
+                    <Controller
+                      control={control}
+                      name={`lines.${index}.arch`}
+                      render={({ field: arch, fieldState }) => (
+                        <Form.Item label={t('orders.lines.arch')} htmlFor={`line-${index}-arch`} validateStatus={fieldState.error === undefined ? undefined : 'error'} help={fieldState.error?.message}>
+                          <Select<DentalArch | ''>
+                            id={`line-${index}-arch`}
+                            value={arch.value}
+                            disabled={disabled}
+                            onChange={arch.onChange}
+                            options={[{ value: '', label: t('orders.arch.none') }, ...dentalArches.map((value) => ({ value, label: t(`orders.arch.${value}`) }))]}
+                          />
+                        </Form.Item>
+                      )}
+                    />
+                  </Col>
+                  <Col xs={24} lg={6}>
+                    <Controller
+                      control={control}
+                      name={`lines.${index}.shade`}
+                      rules={{ maxLength: { value: 20, message: t('orders.validation.shade') } }}
+                      render={({ field: shade, fieldState }) => (
+                        <Form.Item label={t('orders.lines.shade')} htmlFor={`line-${index}-shade`} validateStatus={fieldState.error === undefined ? undefined : 'error'} help={fieldState.error?.message}>
+                          <Input id={`line-${index}-shade`} {...shade} maxLength={20} autoComplete="off" disabled={disabled} placeholder={t('orders.lines.shadePlaceholder')} />
+                        </Form.Item>
+                      )}
+                    />
+                  </Col>
+                  <Col xs={24}>
+                    <Controller
+                      control={control}
+                      name={`lines.${index}.teeth`}
+                      render={({ field: teeth, fieldState }) => (
+                        <Form.Item label={t('orders.lines.teeth')} validateStatus={fieldState.error === undefined ? undefined : 'error'} help={fieldState.error?.message ?? t('orders.lines.teethHelp')}>
+                          <FdiSelector
+                            label={t('orders.lines.teethFor', { number: index + 1 })}
+                            value={teeth.value}
+                            disabled={disabled}
+                            onChange={(selected) => {
+                              teeth.onChange(selected);
+                              // The number of teeth suggests the quantity until the operator sets one.
+                              if (!getValues(`lines.${index}.quantityTouched`) && selected.length > 0) {
+                                setValue(`lines.${index}.quantity`, String(selected.length), { shouldValidate: true });
+                              }
+                            }}
+                          />
+                        </Form.Item>
+                      )}
+                    />
+                  </Col>
+                </>
+              )}
               <Col xs={24}>
                 <LinePrice
                   index={index}

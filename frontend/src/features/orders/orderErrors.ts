@@ -14,9 +14,12 @@ export function isConflict(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'concurrency_conflict';
 }
 
-/** The order's status no longer allows the operation (it changed meanwhile): the page reloads the order. */
+/**
+ * The order's state no longer allows the operation (it changed meanwhile, or it was invoiced): the page
+ * reloads the order, which then shows only what is still allowed.
+ */
 export function needsRefresh(error: unknown): boolean {
-  return error instanceof ApiError && (error.code === 'order_not_editable' || error.code === 'order_transition_not_allowed');
+  return error instanceof ApiError && (error.code === 'order_not_editable' || error.code === 'order_transition_not_allowed' || error.code === 'order_invoiced');
 }
 
 type LineField = keyof Pick<LineForm, 'productId' | 'quantity' | 'teeth' | 'arch' | 'shade' | 'manualPrice'>;

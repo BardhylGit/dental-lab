@@ -50,7 +50,16 @@ type ErrorMessageKey =
   | 'errors.quotationAlreadyConverted'
   | 'errors.quotationNotIssued'
   | 'errors.laboratorySettingsIncomplete'
-  | 'errors.documentPdfUnavailable';
+  | 'errors.documentPdfUnavailable'
+  | 'errors.invoiceNotEditable'
+  | 'errors.invoiceTransitionNotAllowed'
+  | 'errors.invoiceKindMismatch'
+  | 'errors.invoiceOrderNotEligible'
+  | 'errors.invoiceOrderAlreadyInvoiced'
+  | 'errors.invoiceOrdersMismatch'
+  | 'errors.invoiceBillingDataChanged'
+  | 'errors.invoiceNotIssued'
+  | 'errors.orderInvoiced';
 
 // Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
 const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
@@ -99,6 +108,15 @@ const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
   quotation_not_issued: 'errors.quotationNotIssued',
   laboratory_settings_incomplete: 'errors.laboratorySettingsIncomplete',
   document_pdf_unavailable: 'errors.documentPdfUnavailable',
+  invoice_not_editable: 'errors.invoiceNotEditable',
+  invoice_transition_not_allowed: 'errors.invoiceTransitionNotAllowed',
+  invoice_kind_mismatch: 'errors.invoiceKindMismatch',
+  invoice_order_not_eligible: 'errors.invoiceOrderNotEligible',
+  invoice_order_already_invoiced: 'errors.invoiceOrderAlreadyInvoiced',
+  invoice_orders_mismatch: 'errors.invoiceOrdersMismatch',
+  invoice_billing_data_changed: 'errors.invoiceBillingDataChanged',
+  invoice_not_issued: 'errors.invoiceNotIssued',
+  order_invoiced: 'errors.orderInvoiced',
   internal_error: 'errors.serverError',
   service_unavailable: 'errors.serviceUnavailable',
 };

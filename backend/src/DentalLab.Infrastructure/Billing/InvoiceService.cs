@@ -55,6 +55,24 @@ public sealed class InvoiceService(
 
     // ---- Reading ----------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The prices new direct invoice lines of these products would get now (T25 invoice editor): the same
+    /// read-only answer as the order and quotation previews (<see cref="PriceResolver"/>: customer price →
+    /// standard price in the currency → missing; never another currency). Nothing is stored, reserved,
+    /// numbered or audited; creating or editing the draft prices again (authoritative).
+    /// </summary>
+    public async Task<IReadOnlyList<Application.Orders.OrderPricePreviewItem>> PreviewPricesAsync(Application.Orders.OrderPricePreviewQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var productIds = query.ProductIds ?? [];
+        var resolved = await prices.ResolveAsync(query.CustomerId, query.Currency!, productIds, cancellationToken);
+        return [.. productIds.Distinct()
+            .Where(resolved.ContainsKey)
+            .Select(productId => resolved[productId])
+            .Select(price => new Application.Orders.OrderPricePreviewItem(price.ProductId, price.StandardPrice, price.SuggestedPrice, price.Source))];
+    }
+
     /// <summary>Invoices, newest first, filtered server-side and paged. <see cref="InvoiceSummaryResponse.Total"/> only with <paramref name="includePrices"/>.</summary>
     public async Task<PagedResult<InvoiceSummaryResponse>> ListAsync(PageRequest paging, InvoiceListFilter filter, bool includePrices, CancellationToken cancellationToken)
     {

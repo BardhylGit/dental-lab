@@ -29,6 +29,9 @@ const QuotationsPage = lazyPage(() => import('../features/quotations/QuotationsP
 const QuotationCreatePage = lazyPage(() => import('../features/quotations/QuotationCreatePage'), (module) => module.QuotationCreatePage);
 const QuotationFromOrderPage = lazyPage(() => import('../features/quotations/QuotationFromOrderPage'), (module) => module.QuotationFromOrderPage);
 const QuotationDetailsPage = lazyPage(() => import('../features/quotations/QuotationDetailsPage'), (module) => module.QuotationDetailsPage);
+const InvoicesPage = lazyPage(() => import('../features/invoices/InvoicesPage'), (module) => module.InvoicesPage);
+const InvoiceCreatePage = lazyPage(() => import('../features/invoices/InvoiceCreatePage'), (module) => module.InvoiceCreatePage);
+const InvoiceDetailsPage = lazyPage(() => import('../features/invoices/InvoiceDetailsPage'), (module) => module.InvoiceDetailsPage);
 const SettingsPage = lazyPage(() => import('../features/settings/SettingsPage'), (module) => module.SettingsPage);
 const AuditPage = lazyPage(() => import('../features/audit/AuditPage'), (module) => module.AuditPage);
 
@@ -94,6 +97,9 @@ export const appRoutes: RouteObject[] = [
               { path: 'quotations/new', element: guarded('Quotations.Manage', <QuotationCreatePage />) },
               { path: 'quotations/from-order/:orderId', element: guarded('Quotations.Manage', <QuotationFromOrderPage />) },
               { path: 'quotations/:quotationId', element: guarded('Quotations.View', <QuotationDetailsPage />) },
+              { path: 'invoices', element: guarded('Invoices.View', <InvoicesPage />) },
+              { path: 'invoices/new', element: guarded('Invoices.Create', <InvoiceCreatePage />) },
+              { path: 'invoices/:invoiceId', element: guarded('Invoices.View', <InvoiceDetailsPage />) },
               { path: 'settings', element: guarded('Settings.Manage', <SettingsPage />) },
               { path: 'audit', element: guarded('Audit.View', <AuditPage />) },
               { path: '*', element: <NotFoundPage /> },

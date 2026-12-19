@@ -1146,6 +1146,38 @@ Backend only. No migration, no new permission or status, no payments, no UI.
 
 **T25 integration requirements:** cancel with reason + current version, offered for Draft and Issued only, with `Invoices.Cancel`; reload on `concurrency_conflict`/`invoice_transition_not_allowed`; show the cancelled status beside the unchanged number and PDF; PDF download like quotations (Blob, `Retry-After` honoured, no polling), offered only when `number` is present and the caller has `Prices.View`; after cancellation, refresh the eligible-orders list and the affected orders.
 
+### T24 approval (2026-12-18)
+
+- **Approved** together with the T23 approval. Accepted results: backend 926/926 (Domain 194, Application 223, Architecture 37, Integration 472), integration 7 min 31 s, zero warnings, errors and skips; frontend 331/331 after one rerun (the existing T22 test "shows the source quotation on order details…" failed once under full-suite load and passed alone and on the rerun; investigated in T25), lint, typecheck, build, `verify:dist`; main chunk 1,180.72 kB; no migration.
+- **Approved decisions:** the error code `invoice_not_issued`; cancellation needs `Invoices.Cancel` only, not `Prices.View`; a cancelled draft keeps its order links as `Cancelled` history rows; the audit fields `releasedOrderCount` and `orderNumbers` on `invoice.cancelled`.
+- **Still mandatory for T26:** the active-payment-allocation guard inside `CancelAsync`'s transaction (the backlog criterion stays unchecked until then).
+
+## Invoice UI (T25)
+
+Frontend for D010/D012/D013 (T23/T24 API) plus three small backend contract additions. No migration, permission, status or dependency; no payments.
+
+| Parameter | Decision (proposed, awaiting approval) |
+|---|---|
+| Routes | `/invoices` (`Invoices.View`, menu "Faturat"), `/invoices/new` (`Invoices.Create`), `/invoices/:invoiceId` (`Invoices.View`); lazy `guarded(...)` chunks |
+| Creation form | One page, two modes (`?mode=orders|direct`). Orders mode also needs `Prices.View` + `Orders.View`; direct mode `Prices.View` + `Customers.View` + `Products.View`; a mode without them explains which permissions are missing |
+| Order selection | Server-paged eligible orders; the selection is kept in memory across pages and searches; the first selected order fixes customer and currency, which become server filters (customer picker hidden, currency disabled); at most 50. `?orderId=` preselects an order when it is still eligible (otherwise a warning). The preview total sums the selected orders' stored totals in integer minor units and is labelled as orientation only; the backend total is authoritative |
+| Direct lines | Shared `OrderLinesEditor` with a new optional prop `clinical = false` (no teeth, arch or shade); priced by the new invoice price preview |
+| Draft creation | Not idempotent (T23 contract): in-flight double click ignored; uncertain outcome → "may already exist" warning, link to the list, confirmation before saving again (shared `UncertainCreation`, now with optional title/description/list props) |
+| Details and editing | Drafts only; notes (direct: also dentist, patient reference); direct lines with snapshots kept. Order-invoice lines are never edited (D010). Same conflict/reload workflow as quotations |
+| Issue | `useKeyedAttempt`; confirmation (`INV-YYYY-NNNNN`, today's date, orders released only by cancellation); explicit same-key retry; no new attempt while unresolved |
+| Billing-data recovery | `invoice_billing_data_changed` is shown as a definite refusal with an explanation and a "Rifresko porositë" action (confirmation → `PUT /{id}/orders` with the same orders and current version). The operator reviews the new lines/total and issues again with a new key. Never refreshed or reissued automatically (tested) |
+| Cancel | `Invoices.Cancel`, Draft or Issued, reason ≤ 500; afterwards the eligible orders and orders are refetched |
+| PDF | Extracted the quotation download button into the shared `DocumentPdfButton` (Blob, safe `{number}.pdf`, `Retry-After` honoured, no polling); invoices use it for Issued and Cancelled-after-issue with `Prices.View` |
+| Order screens | **Backend addition:** `invoiced` (bool, non-financial) on every order response (details and mutation responses; not the list), and `activeInvoice {id, number}` in `GET /api/orders/{id}` only with `Invoices.View` (null otherwise and in mutation responses); one indexed query. The UI offers only "Dorëzo" while invoiced, hides line editing, shows an info alert (invoice link with `Invoices.View`), reloads on `order_invoiced`, and offers "Krijo faturë" for Ready/Delivered uninvoiced orders with `Invoices.Create` + `Prices.View` |
+| Price preview | **Backend addition:** `GET /api/invoices/price-preview` (`Invoices.Create` + `Prices.View`), identical answer to the order preview, so direct invoicing needs no order or quotation permission |
+| Translations | `invoices.*` texts (using the T23/T24 proposals: statuses, kinds, "Lësho faturën", "Rifresko porositë", "Anulo faturën", "Arsyeja e anulimit", the cancellation confirmation, error texts); audit actions `invoice.*` (`orders_updated` labelled "Porositë e faturës u rifreskuan", `updated` "Fatura u ndryshua"), entity `invoice`, fields `kind`, `orderCount`, `orderNumbers`, `releasedOrderCount`; kind values shown in Albanian |
+| Flaky T22 test | Root cause: `getByText('Shënim')` also matches the editor's controlled textarea, so the assertion could resolve against the textarea that is detached when the save closes the editor (a fast failure, not a timeout). Fixed by waiting for the editor to close and asserting on the read-only text; the same latent pattern was fixed in one order test. No timeout or retry was added (evidence: `.tmp/t25-flake-investigation.md`) |
+| Existing backend tests | Three T23/T24 tests compared the whole order JSON before and after issue/cancel; the new derived `invoiced`/`activeInvoice` fields change by design. They now compare every stored field exactly (helper `StoredOrder`) and assert the expected `invoiced` value at each point |
+
+**Verification (2026-12-19):** backend 928/928 (Domain 194, Application 223, Architecture 37, Integration 474), build 0 warnings/0 errors, integration 4 min 42 s; TRX in `.tmp/t25-trx-2` (slowest single test 9.2 s, health-check with PostgreSQL unavailable; no slow outliers). Frontend lint, typecheck, 359/359, build, `verify:dist`; main chunk 1,191.65 kB (below 1,200 kB, about 8 kB headroom).
+
+**Still open:** deployed E2E (T35); the active-payment cancellation guard (T26).
+
 ## Engineering requirements (approved with T01)
 
 ### Financial integrity

@@ -199,6 +199,7 @@ npm run dev                         # https://localhost:5173 (needs the exported
 - Forms use React Hook Form + `FormField`; show API validation errors with `applyServerErrors` and Albanian messages, never the server's text.
 - Prices in the UI (T14): format backend amounts with `features/catalog/money.ts`, never compute or convert them; an omitted `prices` property (hidden) and `null` (missing) are never shown as 0. Price-bearing queries put the `Prices.View` state in their key and use `gcTime: 0`.
 - Keyed document actions (T22): issue/convert-style endpoints with an `Idempotency-Key` use `useKeyedAttempt` (key and version kept after an uncertain outcome, explicit retry only); non-idempotent draft creation uses `useNonIdempotentCreate` (no automatic retry, "may already exist" warning). Document PDFs are downloaded through `api.send` as a Blob; 503 `document_pdf_unavailable` honours `ApiError.retryAfterSeconds` without polling.
+- Invoice UI (T25): download document PDFs with the shared `DocumentPdfButton`. Order screens mirror the non-financial `order.invoiced` flag (only `Ready → Delivered`, no line edits) and show `activeInvoice` only with `Invoices.View`. After `invoice_billing_data_changed`, never refresh a draft or issue again automatically: the operator refreshes the orders explicitly, reviews them and issues with a new key.
 - Don't add dependencies without approval (state purpose and licence).
 
 ## Task workflow

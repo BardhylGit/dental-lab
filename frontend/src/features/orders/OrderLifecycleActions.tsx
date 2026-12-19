@@ -18,7 +18,7 @@ export function OrderLifecycleActions({ order, onReload }: { order: Order; onRel
   const transition = useOrderTransitionMutation(order.id);
   const [error, setError] = useState<unknown>(undefined);
   const [reasonFor, setReasonFor] = useState<'cancel' | 'reopen' | undefined>(undefined);
-  const actions = availableActions(order.status, can);
+  const actions = availableActions(order.status, can, order.invoiced === true);
 
   if (actions.length === 0 && error === undefined) {
     return null;

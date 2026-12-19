@@ -134,6 +134,7 @@ scripts/verify-dist.mjs     production output checks
 - **Lifecycle:** only the actions the status and the permissions allow (Orders.UpdateStatus, Orders.Cancel, Orders.Reopen). Cancel and reopen ask for a reason (≤ 500, with the patient-data warning) in a confirmation dialog; cancelling keeps the order.
 - **Cached amounts:** order queries carry the Prices.View state in their key and use `gcTime: 0`.
 - **Source quotation (T22):** with Quotations.View, an order converted from a quotation shows "Preventivi burimor" as a link; the reference survives edits (mutation responses don't carry it). "Krijo preventiv" (Quotations.Manage + Prices.View, not on cancelled orders) opens `/quotations/from-order/:orderId`.
+- **Active invoice (T25):** every order response carries the non-financial flag `invoiced`. While it is true the page shows an info alert, offers only "Dorëzo" (Ready → Delivered) and hides rework, cancel, reopen and line editing; details, assignments and attachments stay. With Invoices.View the alert names the invoice ("Fatura aktive", link) from `activeInvoice` (details only; mutation responses keep the previous reference while still invoiced). A 409 `order_invoiced` reloads the order. "Krijo faturë" (Invoices.Create + Prices.View, Ready/Delivered, not invoiced) opens `/invoices/new?mode=orders&orderId=…` with the order preselected.
 
 ## Quotations (T22)
 
@@ -145,6 +146,21 @@ scripts/verify-dist.mjs     production output checks
 - **Cancel:** reason dialog (non-blank, ≤ 500) for drafts and issued, unconverted quotations; number, values and PDF stay.
 - **PDF:** "Shkarko PDF" (Issued, or Cancelled after issue; Prices.View) through `api.send` → Blob → revoked object URL, named `{number}.pdf` from the quotation number (the server's `Content-Disposition` isn't used). 503 `document_pdf_unavailable` shows "PDF-ja po përgatitet" and re-enables the button after `Retry-After` (`ApiError.retryAfterSeconds`); no polling, no viewer, nothing stored.
 - **Cached amounts:** quotation queries carry the Prices.View state in their key and use `gcTime: 0`.
+
+## Invoices (T25)
+
+- **Routes:** `/invoices` (Invoices.View; menu "Faturat"), `/invoices/new` (Invoices.Create), `/invoices/:invoiceId` (Invoices.View). Lazy chunks behind the permission guard. Every invoice page states that invoices are non-fiscal documents.
+- **List:** server-side search, customer, status, kind, currency and issue-date filters plus paging (page 1 on every change). Kind is "Direkte", "Individuale (një porosi)" or "E përmbledhur (disa porosi)"; totals only with Prices.View, each in its own currency. No patient references.
+- **One creation form, two modes** (`?mode=orders|direct`; a mode lists the permissions it still needs):
+  - *From orders* (also Prices.View, Orders.View): `/api/invoices/eligible-orders`, paged on the server. The selection lives in memory across pages and searches; the first selected order fixes customer and currency (both become server filters, the customer filter is hidden, the currency select is disabled), so orders of another customer or currency can't be mixed. At most 50 orders. The preview total adds the selected orders' stored totals exactly (integer minor units) and is labelled as orientation only; the backend computes the invoice total. `?orderId=` preselects an order when it is still eligible.
+  - *Direct* (also Prices.View, Customers.View, Products.View): customer, currency, optional dentist and patient reference, and lines in `OrderLinesEditor` with `clinical={false}` (no teeth, arch or shade), priced by `/api/invoices/price-preview` (`useInvoiceLinePreview`).
+  - Draft creation is not idempotent: same in-flight guard and "may already exist" confirmation as quotations (`useNonIdempotentCreate`, `UncertainCreation`).
+- **Details:** status, kind, currency, issue date, orders (links with Orders.View), lines with their source order, stored amounts with Prices.View. Drafts only: notes (direct: also dentist and patient reference) and, for direct drafts, lines (snapshots kept). Order lines are never edited here. Conflict workflow as quotations.
+- **Issue** (`useKeyedAttempt`, Invoices.Create + Prices.View): confirmation (number `INV-YYYY-NNNNN`, today's date, orders released only by cancellation), one key per attempt, explicit same-key retry after an uncertain outcome, no new attempt while unresolved.
+- **Changed billing data:** 409 `invoice_billing_data_changed` is a definite refusal. The page explains it and offers "Rifresko porositë" (confirmation, `PUT /api/invoices/{id}/orders` with the same orders and the current version). The operator reviews the new lines and total and issues again as a new attempt (new key). Nothing is refreshed or reissued automatically.
+- **Cancel** (Invoices.Cancel; Draft or Issued): reason dialog (non-blank, ≤ 500). Number and original PDF stay; an issued order invoice releases its orders (eligible orders and orders are refetched).
+- **PDF:** `DocumentPdfButton` (shared with quotations): Blob, `{number}.pdf`, `Retry-After` honoured without polling; Issued or Cancelled-after-issue, with Prices.View.
+- **Cached amounts:** invoice queries carry the Prices.View state in their key and use `gcTime: 0`.
 
 ## Settings and audit (T09)
 

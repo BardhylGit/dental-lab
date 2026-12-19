@@ -11,6 +11,7 @@
     "roles": "Rolet",
     "orders": "Porositë",
     "quotations": "Preventivët",
+    "invoices": "Faturat",
     "customers": "Klientët",
     "catalog": "Katalogu",
     "settings": "Konfigurimet",
@@ -88,7 +89,16 @@
     "quotationAlreadyConverted": "Ky preventiv është konvertuar tashmë në porosi; nuk mund të konvertohet ose anulohet.",
     "quotationNotIssued": "Preventivi nuk është lëshuar, prandaj nuk ka PDF.",
     "laboratorySettingsIncomplete": "Plotësoni emrin e laboratorit te Konfigurimet përpara lëshimit.",
-    "documentPdfUnavailable": "PDF-ja po përgatitet ose nuk është ende e disponueshme. Provoni përsëri pas pak."
+    "documentPdfUnavailable": "PDF-ja po përgatitet ose nuk është ende e disponueshme. Provoni përsëri pas pak.",
+    "invoiceNotEditable": "Vetëm draftet mund të ndryshohen.",
+    "invoiceTransitionNotAllowed": "Fatura është tashmë e anuluar ose nuk lejon këtë veprim.",
+    "invoiceKindMismatch": "Ky veprim nuk vlen për këtë lloj fature.",
+    "invoiceOrderNotEligible": "Porositë duhet të jenë Gati ose Dorëzuar.",
+    "invoiceOrderAlreadyInvoiced": "Një nga porositë është tashmë në një faturë të lëshuar.",
+    "invoiceOrdersMismatch": "Porositë duhet të kenë të njëjtin klient dhe monedhë.",
+    "invoiceBillingDataChanged": "Të dhënat e faturimit të një porosie kanë ndryshuar. Rifresko porositë dhe rishiko draftin.",
+    "invoiceNotIssued": "Fatura nuk është lëshuar ende, prandaj nuk ka PDF.",
+    "orderInvoiced": "Porosia është në një faturë aktive; anulo faturën para këtij ndryshimi."
   },
   "config": {
     "title": "Aplikacioni nuk mund të niset",
@@ -638,6 +648,12 @@
       "reopenExplain": "Porosia kthehet në statusin \"Gati\" dhe mund të korrigjohet; çmimet e ruajtura nuk ndryshojnë.",
       "reason": "Arsyeja",
       "reasonPrivacy": "Mos përfshini emrin ose të dhëna personale të pacientit në këtë fushë."
+    },
+    "invoiced": {
+      "title": "Porosia është në një faturë aktive",
+      "explain": "Lejohen vetëm dorëzimi, të dhënat, punonjësit dhe bashkëngjitjet. Ripunimi, rihapja, anulimi dhe ndryshimi i rreshtave bëhen vetëm pasi të anulohet fatura.",
+      "activeInvoice": "Fatura aktive",
+      "createInvoice": "Krijo faturë"
     }
   },
   "quotations": {
@@ -753,6 +769,135 @@
       "wait": "PDF-ja e preventivit nuk është ende gati. Preventivi është i rregullt; provoni shkarkimin përsëri pas pak.",
       "tryAgain": "Mund ta provoni shkarkimin përsëri tani.",
       "failed": "PDF-ja nuk u shkarkua."
+    }
+  },
+  "invoices": {
+    "title": "Faturat",
+    "create": "Faturë e re",
+    "createTitle": "Faturë e re",
+    "createNeeds": "Për këtë mënyrë nevojiten edhe këto leje: {{permissions}}.",
+    "nonFiscal": "Faturat e këtij sistemi janë dokumente jofiskale.",
+    "search": "Kërko sipas numrit, klientit ose porosisë",
+    "empty": "Nuk ka fatura për këto filtra.",
+    "back": "Kthehu te faturat",
+    "save": "Ruaj draftin",
+    "created": "Fatura draft u krijua.",
+    "draftLabel": "Draft (pa numër)",
+    "missingNoOverride": "Pa çmim: fatura nuk mund të ruhet pa një çmim të konfiguruar.",
+    "actions": "Veprimet e faturës",
+    "reloadInvoice": "Rifresko faturën",
+    "mode": {
+      "label": "Mënyra e krijimit",
+      "orders": "Nga porositë",
+      "direct": "Faturë direkte",
+      "ordersHelp": "Zgjidhni porosi të plota (Gati ose Dorëzuar) të një klienti dhe një monedhe: një porosi jep faturë individuale, disa porosi faturë të përmbledhur. Rreshtat dhe çmimet kopjohen nga porositë pa u rillogaritur.",
+      "directHelp": "Faturë pa porosi: rreshtat çmohen nga shërbimi (çmimi i klientit, pastaj çmimi standard në monedhën e faturës)."
+    },
+    "status": {
+      "Draft": "Draft",
+      "Issued": "Lëshuar",
+      "Cancelled": "Anuluar"
+    },
+    "kind": {
+      "Direct": "Direkte",
+      "Orders": "Nga porositë",
+      "individual": "Individuale (një porosi)",
+      "consolidated": "E përmbledhur (disa porosi)"
+    },
+    "filters": {
+      "customer": "Klienti",
+      "status": "Statusi",
+      "kind": "Lloji",
+      "allKinds": "Të gjitha llojet",
+      "currency": "Monedha",
+      "issueFrom": "Lëshuar nga data",
+      "issueTo": "Lëshuar deri në datën"
+    },
+    "fields": {
+      "number": "Numri",
+      "customer": "Klienti",
+      "kind": "Lloji",
+      "issueDate": "Data e lëshimit",
+      "status": "Statusi",
+      "currency": "Monedha",
+      "orderCount": "Porositë",
+      "itemCount": "Rreshtat",
+      "total": "Totali",
+      "orders": "Porositë e faturuara",
+      "sourceOrder": "Porosia"
+    },
+    "errors": {
+      "conflict": "Fatura është ndryshuar ndërkohë nga një veprim tjetër, prandaj ndryshimi juaj nuk u ruajt. Ringarkoni faturën për të parë të dhënat aktuale."
+    },
+    "uncertain": {
+      "title": "Nuk dihet nëse fatura u krijua",
+      "description": "Përgjigjja e shërbimit nuk konfirmoi nëse fatura draft u krijua. Krijimi nuk përsëritet automatikisht: kontrolloni listën e faturave përpara se ta ruani përsëri, që të mos dyfishohet.",
+      "checkList": "Kontrollo listën e faturave",
+      "saveAgainTitle": "Të ruhet përsëri?",
+      "saveAgainWarning": "Fatura e përpjekjes së parë mund të jetë krijuar tashmë. Nëse e ruani përsëri, mund të krijohet një draft i dytë."
+    },
+    "fromOrders": {
+      "title": "Porositë që mund të faturohen",
+      "search": "Kërko porosi sipas numrit",
+      "locked": "Lista kufizohet te klienti {{customer}} dhe monedha {{currency}} e porosive të zgjedhura.",
+      "empty": "Nuk ka porosi që mund të faturohen për këto filtra.",
+      "select": "Zgjidh porosinë {{number}}",
+      "selectedTitle": "Porositë e zgjedhura ({{count}} nga maksimumi {{max}})",
+      "noneSelected": "Nuk është zgjedhur asnjë porosi.",
+      "selectedList": "Porositë e zgjedhura",
+      "previewTotal": "Totali paraprak:",
+      "previewNotice": "Shuma e totaleve të ruajtura të porosive, vetëm për orientim. Totali i faturës llogaritet nga shërbimi kur ruhet drafti.",
+      "preselectedNotEligible": "Porosia {{number}} nuk mund të faturohet tani (duhet të jetë Gati ose Dorëzuar dhe pa faturë aktive)."
+    },
+    "direct": {
+      "title": "Faturë direkte",
+      "currencyHelp": "Monedha e klientit është vetëm sugjerim. Nuk bëhet konvertim."
+    },
+    "details": {
+      "title": "Fatura {{number}}",
+      "draftTitle": "Faturë draft",
+      "info": "Të dhënat",
+      "editDetails": "Ndrysho të dhënat",
+      "editLines": "Ndrysho rreshtat",
+      "saved": "Ndryshimet u ruajtën.",
+      "orderLinesHelp": "Rreshtat janë kopje të porosive dhe nuk ndryshohen këtu. Nëse porositë ndryshuan, përdorni \"Rifresko porositë\".",
+      "issuedReadOnly": "Fatura është lëshuar: numri, vlerat dhe PDF-ja nuk ndryshojnë më.",
+      "cancelledReadOnly": "Fatura është anuluar: ruan numrin, PDF-në origjinale dhe historikun e saj, dhe nuk ndryshon më.",
+      "discardTitle": "Të ringarkohet fatura?",
+      "discardWarning": "Ndryshimet që nuk janë ruajtur do të hidhen. Do të shihni të dhënat aktuale të faturës dhe mund t'i ndryshoni përsëri.",
+      "reloaded": "Fatura u ringarkua. Ndryshimet e paruajtura u hodhën."
+    },
+    "issue": {
+      "action": "Lësho faturën",
+      "title": "Lësho faturën",
+      "confirm": "Lësho",
+      "explain": "Fatura merr numrin e radhës (INV-VVVV-NNNNN) dhe datën e sotme. Pas lëshimit, të dhënat, rreshtat dhe çmimet nuk ndryshojnë më; porositë lirohen vetëm nëse fatura anulohet.",
+      "done": "Fatura {{number}} u lëshua.",
+      "uncertainTitle": "Nuk dihet nëse fatura u lëshua",
+      "uncertainDescription": "Përgjigjja nuk konfirmoi lëshimin. Provoni përsëri të njëjtin lëshim: nëse fatura u lëshua, shërbimi kthen të njëjtin rezultat pa e lëshuar dy herë.",
+      "retry": "Provo përsëri të njëjtin lëshim"
+    },
+    "refresh": {
+      "action": "Rifresko porositë",
+      "title": "Rifresko porositë e draftit",
+      "confirm": "Rifresko",
+      "explain": "Rreshtat dhe çmimet e draftit kopjohen përsëri nga gjendja aktuale e të njëjtave porosi. Kontrolloni rreshtat dhe totalin e ri, pastaj lëshojeni faturën përsëri.",
+      "explainConflict": "Të dhënat e faturimit të një porosie ndryshuan pasi u kopjuan në draft. Fatura nuk u lëshua. Rifreskoni porositë, kontrolloni vlerat e reja dhe lëshojeni përsëri.",
+      "needsPermission": "Të dhënat e faturimit të një porosie ndryshuan pasi u kopjuan në draft. Fatura nuk u lëshua. Rifreskimi i porosive kërkon lejet për porositë dhe çmimet.",
+      "done": "Porositë u kopjuan përsëri. Kontrolloni vlerat para lëshimit."
+    },
+    "cancel": {
+      "action": "Anulo faturën",
+      "title": "Anulo faturën",
+      "confirm": "Anulo faturën",
+      "reason": "Arsyeja e anulimit",
+      "explainDraft": "Drafti nuk fshihet: ruhet me historikun e tij, por nuk mund të ndryshohet ose lëshohet më.",
+      "explainIssued": "Fatura do të anulohet. Numri dhe PDF-ja origjinale ruhen; porositë lirohen për faturim të ri.",
+      "done": "Fatura u anulua.",
+      "doneReleased": "Fatura u anulua. Porositë e saj mund të faturohen përsëri."
+    },
+    "pdf": {
+      "wait": "PDF-ja e faturës nuk është ende gati. Fatura është e rregullt; provoni shkarkimin përsëri pas pak."
     }
   },
   "settings": {
@@ -918,7 +1063,12 @@
       "sourceQuotationNumber": "Preventivi burimor",
       "format": "Lloji i skedarit",
       "sizeBytes": "Madhësia (bajt)",
-      "sha256": "SHA-256"
+      "sha256": "SHA-256",
+      "kind": "Lloji",
+      "orderCount": "Numri i porosive",
+      "orderCountChanged": "Numri i porosive",
+      "orderNumbers": "Porositë",
+      "releasedOrderCount": "Porosi të liruara"
     },
     "empty": "Nuk ka regjistrime për këto filtra.",
     "entityTypes": {
@@ -932,7 +1082,8 @@
       "customer_price": "Çmim individual",
       "order": "Porosi",
       "order_attachment": "Bashkëngjitje porosie",
-      "quotation": "Preventiv"
+      "quotation": "Preventiv",
+      "invoice": "Faturë"
     },
     "actions": {
       "auth": {
@@ -1002,6 +1153,14 @@
         "issued": "Preventivi u lëshua",
         "cancelled": "Preventivi u anulua",
         "converted": "Preventivi u konvertua në porosi"
+      },
+      "invoice": {
+        "created": "Fatura u krijua",
+        "updated": "Fatura u ndryshua",
+        "items_updated": "Rreshtat e faturës u ndryshuan",
+        "orders_updated": "Porositë e faturës u rifreskuan",
+        "issued": "Fatura u lëshua",
+        "cancelled": "Fatura u anulua"
       }
     }
   },

@@ -63,7 +63,10 @@ function OrderView({ order, reload }: { order: Order; reload: Reload }) {
   // Editors are offered only when the status and the permissions allow them; when a status change
   // removes that, the open editor disappears with the next order data.
   const canEditDetails = can('Orders.Edit') && allowsEdits(order.status);
-  const canEditLines = can('Orders.Edit') && canSeePrices && can('Products.View') && allowsLineEdits(order.status);
+  // An order on an active issued invoice keeps its lines and amounts until the invoice is cancelled (T23).
+  const invoiced = order.invoiced === true;
+  const canEditLines = can('Orders.Edit') && canSeePrices && can('Products.View') && allowsLineEdits(order.status) && !invoiced;
+  const canInvoice = can('Invoices.Create') && canSeePrices && (order.status === 'Ready' || order.status === 'Delivered') && !invoiced;
   const canAssign = can('Orders.Assign') && allowsEdits(order.status);
   const { message } = App.useApp();
   // After a conflict reload the open editor is rebuilt (new key) from exactly the order the reload
@@ -104,11 +107,34 @@ function OrderView({ order, reload }: { order: Order; reload: Reload }) {
             {t('quotations.sourceQuotation')}: <Link to={`/quotations/${order.sourceQuotation.id}`}>{order.sourceQuotation.number}</Link>
           </Typography.Paragraph>
         )}
+        {invoiced && (
+          <Alert
+            style={{ marginBottom: 16 }}
+            type="info"
+            showIcon
+            title={t('orders.invoiced.title')}
+            description={
+              <Space orientation="vertical" size={4}>
+                <span>{t('orders.invoiced.explain')}</span>
+                {can('Invoices.View') && order.activeInvoice !== undefined && order.activeInvoice !== null && (
+                  <span>
+                    {t('orders.invoiced.activeInvoice')}: <Link to={`/invoices/${order.activeInvoice.id}`}>{order.activeInvoice.number}</Link>
+                  </span>
+                )}
+              </Space>
+            }
+          />
+        )}
         <Space wrap align="start">
           <OrderLifecycleActions order={order} onReload={() => void reload()} />
           {can('Quotations.Manage') && canSeePrices && order.status !== 'Cancelled' && (
             <Link to={`/quotations/from-order/${order.id}`}>
               <Button>{t('quotations.createFromOrder')}</Button>
+            </Link>
+          )}
+          {canInvoice && (
+            <Link to={`/invoices/new?mode=orders&orderId=${encodeURIComponent(order.id)}`}>
+              <Button>{t('orders.invoiced.createInvoice')}</Button>
             </Link>
           )}
         </Space>

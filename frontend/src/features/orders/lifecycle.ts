@@ -32,9 +32,13 @@ export const statusTarget: Readonly<Record<'start' | 'ready' | 'rework' | 'deliv
   deliver: 'Delivered',
 };
 
-/** The actions offered for an order: allowed by its status and by the user's permissions. */
-export function availableActions(status: OrderStatus, can: (permission: Permission) => boolean): LifecycleAction[] {
-  return actionsByStatus[status].filter((action) => can(actionPermission[action]));
+/**
+ * The actions offered for an order: allowed by its status and by the user's permissions. An order on an
+ * active issued invoice (T23, `invoiced`) only moves Ready → Delivered; rework, cancel and reopen wait
+ * until the invoice is cancelled.
+ */
+export function availableActions(status: OrderStatus, can: (permission: Permission) => boolean, invoiced = false): LifecycleAction[] {
+  return actionsByStatus[status].filter((action) => can(actionPermission[action]) && (!invoiced || action === 'deliver'));
 }
 
 /** Lines and amounts: only before delivery and while not cancelled. */

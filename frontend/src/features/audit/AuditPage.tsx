@@ -30,10 +30,19 @@ const isOrderStatus = (value: unknown): value is OrderStatusLabel => typeof valu
 type QuotationStatusLabel = keyof typeof sq.quotations.status;
 const isQuotationStatus = (value: unknown): value is QuotationStatusLabel => typeof value === 'string' && Object.hasOwn(sq.quotations.status, value);
 
-/** A field's value; order and quotation statuses (`status`) are shown with their Albanian labels. */
+const isInvoiceKind = (value: unknown): value is 'Direct' | 'Orders' => value === 'Direct' || value === 'Orders';
+
+/**
+ * A field's value; order, quotation and invoice statuses (`status`, the invoice ones share the quotation
+ * labels) and invoice kinds (`kind`) are shown with their Albanian labels.
+ */
 function formatFieldValue(key: string, value: unknown, t: TFunction): string {
   if (key === 'status' && isOrderStatus(value)) {
     return t(`orders.status.${value}`);
+  }
+
+  if (key === 'kind' && isInvoiceKind(value)) {
+    return t(`invoices.kind.${value}`);
   }
 
   return key === 'status' && isQuotationStatus(value) ? t(`quotations.status.${value}`) : formatValue(value, t);

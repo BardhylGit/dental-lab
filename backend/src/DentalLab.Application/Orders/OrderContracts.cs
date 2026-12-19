@@ -192,7 +192,9 @@ public sealed record OrderResponse(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     uint Version,
-    OrderSourceQuotationReference? SourceQuotation = null);
+    OrderSourceQuotationReference? SourceQuotation = null,
+    bool Invoiced = false,
+    OrderActiveInvoiceReference? ActiveInvoice = null);
 
 /// <summary>
 /// The quotation an order was converted from (T22): only its id and number, no amounts. Set only in
@@ -200,6 +202,14 @@ public sealed record OrderResponse(
 /// responses of order mutations, which leave the immutable conversion link unchanged).
 /// </summary>
 public sealed record OrderSourceQuotationReference(Guid Id, string Number);
+
+/// <summary>
+/// The active issued invoice of an order (T25): only its id and number, no amounts. Set only in
+/// <c>GET /api/orders/{id}</c> for callers with <c>Invoices.View</c>; null otherwise. Every order response
+/// (reads and mutations) carries the non-financial <see cref="OrderResponse.Invoiced"/> flag instead, so
+/// the UI can mirror the D005 restrictions for every order viewer.
+/// </summary>
+public sealed record OrderActiveInvoiceReference(Guid Id, string Number);
 
 /// <summary>A row of <c>GET /api/orders</c>; <see cref="Total"/> only with <c>Prices.View</c>. <see cref="Assignees"/> since T17.</summary>
 public sealed record OrderSummaryResponse(

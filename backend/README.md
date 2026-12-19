@@ -277,6 +277,7 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 | `POST /api/invoices/{id}/issue` (header `Idempotency-Key`: a UUID; `version`) | `Invoices.Create` + `Prices.View` |
 | `POST /api/invoices/{id}/cancel` (`reason` ≤ 500, `version`) — T24 | `Invoices.Cancel` (amounts in the response only with `Prices.View`) |
 | `GET /api/invoices/{id}/pdf` — T24 | `Invoices.View` + `Prices.View` |
+| `GET /api/invoices/price-preview?customerId=&currency=&productIds=…` — T25 | `Invoices.Create` **and** `Prices.View` (checked in the action); same query, validation and answer as the order preview, no order or quotation permission needed |
 
 - Tables `billing.invoices`, `billing.invoice_items`, `billing.invoice_orders`; migration `20261218062709_AddInvoices` (also adds the alternate key `(Id, CustomerId, Currency)` on `orders.orders` and, as raw SQL, `AK_invoices_Id_Status` plus the cascading FK that makes order links follow the invoice status).
 - At most one active issued invoice per order: partial unique index `IX_invoice_orders_OrderId_active` + order row locks at issue. Drafts reserve nothing.
@@ -286,7 +287,8 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 - **Cancellation (T24):** Draft or Issued → Cancelled (409 `invoice_transition_not_allowed` when already cancelled). Number, dates, lines, totals, snapshot, PDF and order links are kept; an issued invoice's links become `Cancelled` in the same statement, releasing the orders for a new invoice with a new number. Orders are never changed. The payment guard (no cancellation with active payment allocations) is **T26**.
 - **PDF (T24):** the original PDF as an attachment (`no-store`, `nosniff`), for issued and cancelled-after-issue invoices; 409 `invoice_not_issued` for drafts; generated on demand when pending; 503 `document_pdf_unavailable` + `Retry-After: 30` otherwise.
 - **Raw-SQL constraints:** `AK_invoices_Id_Status` and the cascading `FK_invoice_orders_invoices_InvoiceId_InvoiceStatus` are outside the EF model; a migration that changes `invoices.Status` or `invoice_orders.InvoiceStatus` must recreate them (guarded by `TheRawSqlInvoiceConstraintsSurviveTheFullMigrationChain`).
-- Details: decision log "Invoices (T23)" and "Invoice cancellation and PDF download (T24)".
+- **Order invoicing state (T25):** every order response (`GET /api/orders/{id}` and order mutation responses; not the list) carries `invoiced` (true while the order is on an active issued invoice; no amounts, no invoice identity). `GET /api/orders/{id}` also returns `activeInvoice {id, number}` for callers with `Invoices.View` (null otherwise and in mutation responses). One indexed query; no migration.
+- Details: decision log "Invoices (T23)", "Invoice cancellation and PDF download (T24)" and "Invoice UI (T25)".
 
 ## Audit value protection
 

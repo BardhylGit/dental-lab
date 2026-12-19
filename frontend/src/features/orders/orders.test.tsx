@@ -736,7 +736,9 @@ describe('order details', () => {
 
     await userEvent.type(screen.getByLabelText('Shënime (opsionale)'), '. A3');
     await userEvent.click(screen.getByRole('button', { name: named('Ruaj') }));
-    expect(await screen.findByText('Nga një tjetër. A3')).toBeInTheDocument();
+    // The textarea also exposes its value as text: wait for the editor to close, then check the saved value.
+    await waitFor(() => expect(screen.queryByLabelText('Shënime (opsionale)')).not.toBeInTheDocument());
+    expect(screen.getByText('Nga një tjetër. A3').tagName).not.toBe('TEXTAREA');
     expect(puts[1]).toMatchObject({ dentistId: 'd-1', patientReference: 'AB-12', notes: 'Nga një tjetër. A3', version: 9 });
   });
 

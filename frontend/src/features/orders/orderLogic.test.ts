@@ -31,6 +31,12 @@ describe('order lifecycle (UI mirror of T16)', () => {
     expect(availableActions('Delivered', can('Orders.Reopen'))).toEqual(['reopen']);
   });
 
+  it('offers only Ready → Delivered for an order on an active issued invoice (T23/T25)', () => {
+    expect(availableActions('Ready', all, true)).toEqual(['deliver']);
+    expect(availableActions('Delivered', all, true)).toEqual([]);
+    expect(availableActions('Ready', can('Orders.Cancel'), true)).toEqual([]);
+  });
+
   it('allows line edits only before delivery and details and assignments in every status but Cancelled', () => {
     expect(orderStatuses.filter(allowsLineEdits)).toEqual(['Pending', 'InProgress', 'Ready']);
     expect(orderStatuses.filter(allowsEdits)).toEqual(['Pending', 'InProgress', 'Ready', 'Delivered']);

@@ -1,11 +1,9 @@
-import { FilePdfOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Form, Input, Modal, Space, Typography } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isAbortError } from '../../shared/api/apiError';
 import { useCan } from '../auth/AuthProvider';
-import { saveBlob } from '../orders/attachmentsApi';
-import { describeQuotationError, isConflict, isPdfPending, needsRefresh } from './quotationErrors';
+import { DocumentPdfButton } from './DocumentPdfButton';
+import { describeQuotationError, isConflict, needsRefresh } from './quotationErrors';
 import { canCancel, canConvert, canIssue, hasPdf, maxReasonLength } from './quotationRules';
 import {
   pdfFileName,
@@ -289,69 +287,9 @@ function CancelDialog({ pending, issued, onCancel, onConfirm }: { pending: boole
   );
 }
 
-/**
- * The original PDF through the authenticated API client, saved through a temporary object URL (revoked
- * right after; nothing is stored or previewed). A 503 `document_pdf_unavailable` is shown as "being
- * prepared" (not a failure of the quotation) and the retry is offered only after its Retry-After; there
- * is no automatic polling.
- */
+/** The quotation's original PDF (shared download behaviour, see DocumentPdfButton). */
 function PdfButton({ quotation }: { quotation: Quotation }) {
   const { t } = useTranslation();
   const download = useQuotationPdfDownload();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<unknown>(undefined);
-  const [waitUntil, setWaitUntil] = useState<number | undefined>(undefined);
-  const abort = useRef<AbortController | undefined>(undefined);
-
-  // Re-enables the button once the Retry-After has passed (one timer, no request).
-  useEffect(() => {
-    if (waitUntil === undefined) {
-      return undefined;
-    }
-
-    const timer = setTimeout(() => setWaitUntil(undefined), Math.max(0, waitUntil - Date.now()));
-    return () => clearTimeout(timer);
-  }, [waitUntil]);
-
-  useEffect(() => () => abort.current?.abort(), []);
-
-  const run = async () => {
-    abort.current?.abort();
-    const controller = new AbortController();
-    abort.current = controller;
-    setPending(true);
-    setError(undefined);
-    try {
-      const blob = await download(quotation.id, controller.signal);
-      saveBlob(blob, pdfFileName(quotation.number));
-    } catch (failure) {
-      if (isAbortError(failure)) {
-        return;
-      }
-
-      setError(failure);
-      if (isPdfPending(failure)) {
-        setWaitUntil(Date.now() + (failure.retryAfterSeconds ?? 30) * 1000);
-      }
-    } finally {
-      if (abort.current === controller) {
-        setPending(false);
-      }
-    }
-  };
-
-  const waiting = waitUntil !== undefined;
-  return (
-    <Space orientation="vertical" size={4}>
-      <Button icon={<FilePdfOutlined />} loading={pending} disabled={pending || waiting} onClick={() => void run()}>
-        {t('quotations.pdf.download')}
-      </Button>
-      {error !== undefined &&
-        (isPdfPending(error) ? (
-          <Alert type="info" showIcon role="status" title={t('quotations.pdf.preparing')} description={t(waiting ? 'quotations.pdf.wait' : 'quotations.pdf.tryAgain')} />
-        ) : (
-          <Alert type="error" showIcon role="alert" title={t('quotations.pdf.failed')} description={describeQuotationError(error, t)} />
-        ))}
-    </Space>
-  );
+  return <DocumentPdfButton load={(signal) => download(quotation.id, signal)} fileName={pdfFileName(quotation.number)} waitText={t('quotations.pdf.wait')} />;
 }

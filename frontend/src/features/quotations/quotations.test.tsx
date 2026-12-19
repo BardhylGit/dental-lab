@@ -426,7 +426,11 @@ describe('quotation creation', () => {
     await userEvent.click(screen.getByRole('button', { name: /Ndrysho të dhënat/u }));
     await userEvent.type(screen.getByLabelText('Shënime (opsionale)'), 'Shënim');
     await userEvent.click(screen.getByRole('button', { name: named('Ruaj') }));
-    expect(await screen.findByText('Shënim')).toBeInTheDocument();
+    // A controlled textarea also exposes its value as text, so `findByText` could return the editor's
+    // textarea before the save completes (and it is detached once the editor closes). Wait for the
+    // editor to close, then check the saved value in the read-only details.
+    await waitFor(() => expect(screen.queryByLabelText('Shënime (opsionale)')).not.toBeInTheDocument());
+    expect(screen.getByText('Shënim').tagName).not.toBe('TEXTAREA');
     expect(screen.getByRole('link', { name: 'QUO-2026-00001' })).toBeInTheDocument();
     first.unmount();
 

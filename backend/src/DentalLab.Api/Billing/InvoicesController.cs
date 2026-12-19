@@ -5,6 +5,7 @@ using DentalLab.Api.Quotations;
 using DentalLab.Application.Billing;
 using DentalLab.Application.Common;
 using DentalLab.Application.Identity;
+using DentalLab.Application.Orders;
 using DentalLab.Infrastructure.Billing;
 using DentalLab.Infrastructure.Documents;
 using DentalLab.Infrastructure.Identity;
@@ -35,6 +36,16 @@ public sealed class InvoicesController(InvoiceService invoices, DocumentPdfStore
     [RequirePermission(Permissions.InvoicesView)]
     public async Task<ActionResult<PagedResult<InvoiceSummaryResponse>>> List([FromQuery] PageRequest paging, [FromQuery] InvoiceListFilter filter, CancellationToken cancellationToken) =>
         Ok(await invoices.ListAsync(paging, filter, Caller().CanSeePrices, cancellationToken));
+
+    /// <summary>
+    /// Direct-invoice price preview (T25): the same query, validation and answer as
+    /// <c>GET /api/orders/price-preview</c>. Needs <c>Invoices.Create</c> and <c>Prices.View</c> (no order or
+    /// quotation permission). Read-only; saving the draft resolves the prices again.
+    /// </summary>
+    [HttpGet("price-preview")]
+    [RequirePermission(Permissions.InvoicesCreate)]
+    public async Task<ActionResult<IReadOnlyList<OrderPricePreviewItem>>> PricePreview([FromQuery] OrderPricePreviewQuery query, CancellationToken cancellationToken) =>
+        Caller().CanSeePrices ? Ok(await invoices.PreviewPricesAsync(query, cancellationToken)) : ForbiddenProblem();
 
     /// <summary>
     /// Orders that can be invoiced now (<c>Ready</c>/<c>Delivered</c>, not on an active issued invoice),

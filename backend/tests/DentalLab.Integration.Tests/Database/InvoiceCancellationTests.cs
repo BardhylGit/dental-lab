@@ -86,8 +86,8 @@ public sealed partial class InvoiceTests
         var pdfRow = await Database.ScalarAsync<string>("SELECT row(\"Id\", \"StoredName\", \"Sha256\", \"SizeBytes\", \"Snapshot\", \"DocumentNumber\")::text FROM documents.document_pdfs");
         var file = Assert.Single(Directory.GetFiles(DocumentsFolder));
         var original = await File.ReadAllBytesAsync(file);
-        var readyBefore = (await GetJsonAsync(admin, $"/api/orders/{Id(ready)}")).GetRawText();
-        var deliveredBefore = (await GetJsonAsync(admin, $"/api/orders/{Id(delivered)}")).GetRawText();
+        var readyBefore = StoredOrder(await GetJsonAsync(admin, $"/api/orders/{Id(ready)}"), invoiced: true);
+        var deliveredBefore = StoredOrder(await GetJsonAsync(admin, $"/api/orders/{Id(delivered)}"), invoiced: true);
 
         // A canceller with Invoices.Cancel only (no Prices.View): the response carries no amounts.
         await CreateUserAsync("canceller", await CreateRoleAsync("Anulues", Permissions.InvoicesCancel));
@@ -114,8 +114,8 @@ public sealed partial class InvoiceTests
 
         // Every link released in the same commit and kept as history; the orders themselves are untouched.
         Assert.Equal("Cancelled,Cancelled", await Database.ScalarAsync<string>($"SELECT string_agg(\"InvoiceStatus\", ',') FROM billing.invoice_orders WHERE \"InvoiceId\" = '{Id(issued)}'"));
-        Assert.Equal(readyBefore, (await GetJsonAsync(admin, $"/api/orders/{Id(ready)}")).GetRawText());
-        Assert.Equal(deliveredBefore, (await GetJsonAsync(admin, $"/api/orders/{Id(delivered)}")).GetRawText());
+        Assert.Equal(readyBefore, StoredOrder(await GetJsonAsync(admin, $"/api/orders/{Id(ready)}"), invoiced: false));
+        Assert.Equal(deliveredBefore, StoredOrder(await GetJsonAsync(admin, $"/api/orders/{Id(delivered)}"), invoiced: false));
         Assert.Equal(2, (await GetJsonAsync(admin, "/api/invoices/eligible-orders")).GetProperty("totalCount").GetInt32());
         Assert.Equal(1, (await GetJsonAsync(admin, $"/api/invoices?orderId={Id(ready)}&status=Cancelled")).GetProperty("totalCount").GetInt32());
 
@@ -185,7 +185,7 @@ public sealed partial class InvoiceTests
         }
 
         await CancelInvoiceAsync(admin, invoice);
-        Assert.Equal(rework.GetRawText(), (await GetJsonAsync(admin, $"/api/orders/{Id(rework)}")).GetRawText()); // status, lines and version unchanged
+        Assert.Equal(StoredOrder(rework, invoiced: true), StoredOrder(await GetJsonAsync(admin, $"/api/orders/{Id(rework)}"), invoiced: false)); // status, lines and version unchanged
 
         Assert.Equal(IP, (await ChangeStatusAsync(admin, rework, IP)).GetProperty("status").GetString()); // rework
         using var cancelled = await SendAsync(admin, HttpMethod.Post, $"/api/orders/{Id(cancelOrder)}/cancel", new { reason = "Klienti e anuloi", version = Version(cancelOrder) });
