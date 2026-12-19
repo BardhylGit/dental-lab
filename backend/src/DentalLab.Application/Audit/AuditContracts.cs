@@ -111,6 +111,9 @@ public static class AuditActions
     public const string MaterialBatchUpdated = "material_batch.updated";
     public const string MaterialBatchDeleted = "material_batch.deleted";
 
+    /// <summary>T29: an inventory movement was recorded (quantities only; movements carry no cost).</summary>
+    public const string InventoryMovementRecorded = "inventory_movement.recorded";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
@@ -132,6 +135,7 @@ public static class AuditActions
         SupplierCreated, SupplierUpdated, SupplierDeleted,
         MaterialCreated, MaterialUpdated, MaterialDeleted, MaterialCostUpdated,
         MaterialBatchCreated, MaterialBatchUpdated, MaterialBatchDeleted,
+        InventoryMovementRecorded,
     ];
 }
 
@@ -155,10 +159,11 @@ public static class AuditEntityTypes
     public const string Supplier = "supplier";
     public const string Material = "material";
     public const string MaterialBatch = "material_batch";
+    public const string InventoryMovement = "inventory_movement";
 
     public static IReadOnlyList<string> All { get; } =
         [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order, OrderAttachment, Quotation, Invoice, Payment,
-         MaterialCategory, Supplier, Material, MaterialBatch];
+         MaterialCategory, Supplier, Material, MaterialBatch, InventoryMovement];
 }
 
 /// <summary>

@@ -1070,7 +1070,7 @@ erDiagram
 - MaterialBatch me lot/skadencë kur materiali ka gjurmim batch-i.
 - Mos fshi me histori.
 
-**Statusi:** Implementuar (2026-12-19), në pritje të miratimit. Migrimi `20261219214052_AddMaterials` (skema `inventory`: `material_categories`, `suppliers`, `materials`, `material_batches`; verifikuar vetëm me Testcontainers). Pa leje të reja (`Materials.View`, `Materials.Manage`, `Materials.ViewCost`), pa UI (T30), pa stok ose lëvizje (T29). Endpoint-et: `/api/material-categories`, `/api/suppliers`, `/api/materials`, `PUT /api/materials/{id}/cost` (`Materials.Manage` + `Materials.ViewCost`), `/api/materials/{materialId}/batches`. Çdo material ka `quantityDecimals` (0–3, sipas njësisë) dhe minimum opsional `numeric(18,3)`. Detajet: decision log "Materials and suppliers (T28)".
+**Statusi:** Miratuar (2026-12-19), përfshirë të gjashtë grupet e vendimeve të raportuara dhe korrigjimet e përfunduara të T27. Rezultatet e pranuara: backend 1 047/1 047, frontend 385/385. Migrimi `20261219214052_AddMaterials` (skema `inventory`: `material_categories`, `suppliers`, `materials`, `material_batches`; verifikuar vetëm me Testcontainers). Pa leje të reja (`Materials.View`, `Materials.Manage`, `Materials.ViewCost`), pa UI (T30), pa stok ose lëvizje (T29). Endpoint-et: `/api/material-categories`, `/api/suppliers`, `/api/materials`, `PUT /api/materials/{id}/cost` (`Materials.Manage` + `Materials.ViewCost`), `/api/materials/{materialId}/batches`. Çdo material ka `quantityDecimals` (0–3, sipas njësisë) dhe minimum opsional `numeric(18,3)`. Detajet: decision log "Materials and suppliers (T28)".
 
 ### Acceptance criteria dhe testet
 
@@ -1097,12 +1097,14 @@ erDiagram
 - Lexim me Inventory.View, veprime me Inventory.Manage.
 - Pa konsum automatik dhe pa vlerësim stoku.
 
+**Statusi:** Implementuar (2026-12-19), në pritje të miratimit. Migrimi `20261219221030_AddInventoryMovements` (tabela `inventory.inventory_movements`, çelësi alternativ `AK_material_batches_Id_MaterialId`, trigger-a SQL për pandryshueshmërinë e ledger-it, stokun jo-negativ, gjurmimin e batch-it, decimalet dhe ndryshimet e materialit; verifikuar vetëm me Testcontainers). Pa leje të reja (`Inventory.View`, `Inventory.Manage`), pa UI (T30). Endpoint-et: `GET/POST /api/inventory/movements`, `GET /api/inventory/movements/{id}`, `GET /api/inventory/stock`, `GET /api/inventory/stock/{materialId}`. Stoku nuk ruhet: është shuma e lëvizjeve (dalja ruhet negative). Detajet: decision log "Inventory movements (T29)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] Teste për hyrje/dalje/korrigjim, stok negativ, dy dalje konkurruese, lot, retry dhe audit.
-- [ ] Gjendja përputhet me ledger.
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Teste për hyrje/dalje/korrigjim, stok negativ (material dhe batch), dy dalje konkurruese (material dhe batch), lot (i detyrueshëm, i materialit tjetër, joaktiv), retry (i njëjti çelës, çelës i ripërdorur, 5 kërkesa identike njëkohësisht), rollback pa konsumuar çelësin, dhe audit.
+- [x] Gjendja përputhet me ledger: stoku i materialit dhe i çdo batch-i llogaritet nga lëvizjet; trigger-at e databazës refuzojnë stok negativ, ndryshim/fshirje të lëvizjeve dhe ndryshime të materialit që bien ndesh me historinë (testuar edhe me SQL direkt).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-19): backend build 0/0, 1 106/1 106 (Domain 256, Application 299, Architecture 37, Integration 514), 0 skipped; `has-pending-model-changes` pa ndryshime. Frontend i pandryshuar (385/385 nga T28).
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ### Diagram
 

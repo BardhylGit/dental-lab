@@ -1190,6 +1190,81 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("role_permissions", "identity");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Inventory.InventoryMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("MovementDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("MovementDate");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("BatchId", "MaterialId");
+
+                    b.HasIndex("MaterialId", "BatchId");
+
+                    b.HasIndex("MaterialId", "CreatedAt");
+
+                    b.HasIndex(new[] { "IdempotencyKey" }, "IX_inventory_movements_IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("inventory_movements", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_inventory_movements_adjustment_reason", "\"Type\" <> 'Adjustment' OR \"Reason\" IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_inventory_movements_order_only_stock_out", "\"OrderId\" IS NULL OR \"Type\" = 'StockOut'");
+
+                            t.HasCheckConstraint("ck_inventory_movements_quantity_sign", "(\"Type\" = 'StockIn' AND \"Quantity\" > 0) OR (\"Type\" = 'StockOut' AND \"Quantity\" < 0) OR (\"Type\" = 'Adjustment' AND \"Quantity\" <> 0)");
+
+                            t.HasCheckConstraint("ck_inventory_movements_reason_not_blank", "\"Reason\" IS NULL OR btrim(\"Reason\") <> ''");
+
+                            t.HasCheckConstraint("ck_inventory_movements_type", "\"Type\" IN ('StockIn', 'StockOut', 'Adjustment')");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Inventory.Material", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2278,6 +2353,36 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Inventory.InventoryMovement", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Inventory.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Inventory.MaterialBatch", "Batch")
+                        .WithMany()
+                        .HasForeignKey("BatchId", "MaterialId")
+                        .HasPrincipalKey("Id", "MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Batch");
+
+                    b.Navigation("Material");
                 });
 
             modelBuilder.Entity("DentalLab.Infrastructure.Inventory.Material", b =>

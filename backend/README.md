@@ -331,9 +331,30 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 - **Cost (D017):** optional and informational (no valuation): `amount` + `currency` (`ALL` whole, `EUR` 2 decimals, not negative; both or neither, also as check constraints). Without `Materials.ViewCost` the `cost` property is omitted from every material response; a missing cost is `null` values, never zero. Only the cost endpoint changes it, and a cost change advances the material `version`.
 - **Batches:** only for a material with `tracksBatches` (409 `material_not_batch_tracked`); lot number unique per material ignoring case (409 `batch_lot_taken`), optional expiry date (business date), `isActive`. Batch tracking can't be turned off while the material has batches (409 `material_has_batches`); the material row is locked `FOR UPDATE` by the update and `FOR SHARE` by batch creation, so the two can't race.
 - **Suppliers:** name unique ignoring case (409 `supplier_name_taken`), optional phone, email, address, `isActive`. An inactive supplier can't be newly assigned to a material (409 `supplier_inactive`); a material keeps a supplier deactivated later.
-- **History:** restricting foreign keys only. Retire with `isActive = false`; `DELETE` only without history: 409 `material_has_history` (batches, later movements), `batch_has_history` (later movements), `supplier_has_history` (materials), `material_category_in_use`. The T29 ledger references `materials` and `material_batches` with restricting foreign keys.
+- **History:** restricting foreign keys only. Retire with `isActive = false`; `DELETE` only without history: 409 `material_has_history` (batches or movements), `batch_has_history` (movements), `supplier_has_history` (materials), `material_category_in_use`. The T29 ledger references `materials` and `material_batches` with restricting foreign keys.
 - **Audit:** `material_category.*`, `supplier.*` (contact data only as `phoneChanged`/`emailChanged`/`addressChanged`), `material.created/updated/deleted` (never a cost), `material.cost_updated` (old → new amount and currency, protected by `Materials.ViewCost`), `material_batch.*`.
-- Out of scope here: stock, movements, minimum-stock checks and `Inventory.View/Manage` (T29), UI (T30), BOM, automatic consumption, valuation, purchase orders. Details: decision log "Materials and suppliers (T28)".
+- Out of scope here: stock and movements (the T29 ledger below), UI (T30), BOM, automatic consumption, valuation, purchase orders. Details: decision log "Materials and suppliers (T28)".
+
+## Inventory movements and stock (T29)
+
+`/api/inventory` (D017): an immutable ledger of `StockIn`, `StockOut` and `Adjustment` movements; stock is derived from it and never stored. Reading needs `Inventory.View`, recording `Inventory.Manage`. Migration `20261219221030_AddInventoryMovements`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/inventory/movements` | Newest first; filters `materialId`, `batchId`, `type`, `orderId`, `dateFrom`, `dateTo`; paged |
+| `GET /api/inventory/movements/{id}` | One movement |
+| `POST /api/inventory/movements` | Record a movement; `Idempotency-Key` (UUID) header required; 201 with `Location` |
+| `GET /api/inventory/stock` | Materials with their stock and `belowMinimum`; filters `search`, `categoryId`, `isActive`, `belowMinimum`; paged |
+| `GET /api/inventory/stock/{materialId}` | One material's stock and each batch's stock |
+
+- **Request:** `{ type, materialId, batchId?, quantity, movementDate?, orderId?, reason? }`. `quantity` is positive for `StockIn`/`StockOut` and signed, non-zero for `Adjustment` (reason required). Responses show the signed ledger quantity (`StockOut` negative) at the unit's decimals.
+- **Rules:** quantity within the material's `quantityDecimals` (never rounded; 400 `quantity`); a batch exactly for batch-tracked materials, belonging to the material (400 `batchId`); `orderId` only on `StockOut`, existing (400) and not cancelled (409 `movement_order_cancelled`); `movementDate` defaults to today's business date, never in the future; inactive material or batch accepts only reducing movements (409 `material_inactive` / `batch_inactive`).
+- **Never negative:** 409 `insufficient_stock` (material) or `insufficient_batch_stock` (batch). The material row is locked `FOR UPDATE` for every movement and material update, so concurrent movements and configuration changes serialize.
+- **Idempotency:** same user and same normalized request with the same key → the original movement; otherwise 409 `idempotency_key_reused`. A failed attempt leaves nothing and doesn't consume the key.
+- **Material history:** once a material has movements, `tracksBatches` and `unit` can't change (409 `material_has_movements`) and `quantityDecimals` can only be lowered to a precision all recorded quantities already have (409 `material_quantity_decimals_incompatible`). Materials and batches with movements aren't deleted (409 `material_has_history` / `batch_has_history`).
+- **Database guards (raw-SQL triggers, outside the EF model):** movements can't be updated, deleted or truncated; each insert locks its material and rechecks batch tracking, precision and non-negative material and batch stock; `materials` updates that contradict the movements are refused. A migration that touches these tables must keep the triggers.
+- **Audit:** `inventory_movement.recorded` (type, material, batch/lot, signed quantity, date, order number, reason). Movements and stock never carry a cost.
+- Out of scope: UI (T30), automatic consumption, BOM, valuation, purchase orders. Details: decision log "Inventory movements (T29)".
 
 ## Audit value protection
 

@@ -223,12 +223,74 @@ public sealed class MaterialBatchesController(MaterialService materials, Problem
         result.Succeeded ? result.Value! : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
 }
 
+/// <summary>
+/// The inventory ledger and stock (T29, D017). Reading needs <c>Inventory.View</c>; recording a movement
+/// needs <c>Inventory.Manage</c> and an <c>Idempotency-Key</c> header (a UUID). Movements are never edited
+/// or deleted: corrections are new movements. Neither movements nor stock carry a cost or value.
+/// </summary>
+[ApiController]
+[Route("api/inventory")]
+public sealed class InventoryController(InventoryMovementService inventory, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
+{
+    /// <summary>
+    /// Movements, newest first, filtered server-side (<c>materialId</c>, <c>batchId</c>, <c>type</c>, <c>orderId</c>,
+    /// inclusive <c>dateFrom</c>/<c>dateTo</c>) and paged.
+    /// </summary>
+    [HttpGet("movements")]
+    [RequirePermission(Permissions.InventoryView)]
+    public async Task<ActionResult<PagedResult<MovementResponse>>> ListMovements([FromQuery] PageRequest paging, [FromQuery] MovementListFilter filter, CancellationToken cancellationToken) =>
+        Ok(await inventory.ListAsync(paging, filter, cancellationToken));
+
+    [HttpGet("movements/{id:guid}")]
+    [RequirePermission(Permissions.InventoryView)]
+    public async Task<ActionResult<MovementResponse>> GetMovement(Guid id, CancellationToken cancellationToken) =>
+        Result(await inventory.GetAsync(id, cancellationToken));
+
+    /// <summary>
+    /// Records a StockIn, StockOut or Adjustment atomically. A retry with the same <c>Idempotency-Key</c> returns
+    /// the movement recorded first (201); the key with a different request is 409 <c>idempotency_key_reused</c>.
+    /// 409 <c>insufficient_stock</c> / <c>insufficient_batch_stock</c> when stock would become negative.
+    /// </summary>
+    [HttpPost("movements")]
+    [RequirePermission(Permissions.InventoryManage)]
+    public async Task<ActionResult<MovementResponse>> RecordMovement(
+        [FromHeader(Name = Orders.OrdersController.IdempotencyKeyHeader)] string? idempotencyKey, RecordMovementRequest request, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+        {
+            return AdministrationResults.Problem(this, problemDetailsFactory, new AdministrationError(
+                AdministrationFailure.Invalid, AdministrationErrorCodes.ValidationFailed, Orders.OrdersController.IdempotencyKeyHeader, "A UUID Idempotency-Key header is required."));
+        }
+
+        var result = await inventory.RecordAsync(key, request, CurrentUserAccess.RequiredUserId(HttpContext), cancellationToken);
+        return result.Succeeded
+            ? CreatedAtAction(nameof(GetMovement), new { id = result.Value!.Id }, result.Value)
+            : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
+    }
+
+    /// <summary>Materials with their ledger stock and below-minimum flag, filtered server-side (<c>search</c>, <c>categoryId</c>, <c>isActive</c>, <c>belowMinimum</c>) and paged.</summary>
+    [HttpGet("stock")]
+    [RequirePermission(Permissions.InventoryView)]
+    public async Task<ActionResult<PagedResult<StockResponse>>> ListStock([FromQuery] PageRequest paging, [FromQuery] StockListFilter filter, CancellationToken cancellationToken) =>
+        Ok(await inventory.ListStockAsync(paging, filter, cancellationToken));
+
+    /// <summary>One material's stock and the stock of each of its batches.</summary>
+    [HttpGet("stock/{materialId:guid}")]
+    [RequirePermission(Permissions.InventoryView)]
+    public async Task<ActionResult<MaterialStockResponse>> GetStock(Guid materialId, CancellationToken cancellationToken) =>
+        Result(await inventory.GetStockAsync(materialId, cancellationToken));
+
+    private ActionResult<T> Result<T>(AdministrationResult<T> result) =>
+        result.Succeeded ? result.Value! : AdministrationResults.Problem(this, problemDetailsFactory, result.Error!);
+}
+
 public static class InventoryConfiguration
 {
     public static IServiceCollection AddDentalLabInventory(this IServiceCollection services)
     {
         services.AddScoped<MaterialService>();
         services.AddScoped<SupplierService>();
+        services.AddScoped<InventoryMovementService>();
         return services;
     }
 }

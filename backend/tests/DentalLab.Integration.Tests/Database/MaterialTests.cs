@@ -10,7 +10,7 @@ namespace DentalLab.Integration.Tests.Database;
 /// Materials, material categories, suppliers, optional costs and batches (T28, D006, D017) against real
 /// PostgreSQL: Materials.View/Manage, cost hidden without Materials.ViewCost (responses and audit), the
 /// unit's quantity decimals, lot and expiry storage, deactivation instead of deletion with history,
-/// concurrency and audit. No stock, movements or BOM (T29 and out of MVP).
+/// concurrency and audit. No stock column or BOM (the T29 ledger is in <see cref="InventoryMovementTests"/>).
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 public sealed class MaterialTests(PostgresServerFixture server) : IdentityApiTestBase(server)
@@ -732,24 +732,31 @@ public sealed class MaterialTests(PostgresServerFixture server) : IdentityApiTes
     // ---- Scope ------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task TheSchemaHasNoStockBomOrMovementsYet()
+    public async Task TheSchemaHasNoStockColumnOrBom()
     {
         await CreateAdministratorAsync("admin");
 
+        // T29 adds only the movement ledger.
         Assert.Equal(
-            "material_batches,material_categories,materials,suppliers",
+            "inventory_movements,material_batches,material_categories,materials,suppliers",
             await Database.ScalarAsync<string>("SELECT string_agg(table_name, ',' ORDER BY table_name) FROM information_schema.tables WHERE table_schema = 'inventory'"));
 
-        // No reference between materials and products or orders (no BOM, no automatic consumption), and no stock column.
+        // No reference between materials and products (no BOM, no automatic consumption); nothing outside
+        // refers to inventory; the only outside references are the ledger's optional order and its author.
+        Assert.Equal(
+            "inventory_movements->identity.users,inventory_movements->orders.orders",
+            await Database.ScalarAsync<string>(
+                """
+                SELECT string_agg(DISTINCT tc.table_name || '->' || ccu.table_schema || '.' || ccu.table_name, ',')
+                FROM information_schema.table_constraints tc
+                JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name AND ccu.constraint_schema = tc.constraint_schema
+                WHERE tc.constraint_type = 'FOREIGN KEY'
+                  AND ((tc.table_schema = 'inventory' AND ccu.table_schema <> 'inventory') OR (tc.table_schema <> 'inventory' AND ccu.table_schema = 'inventory'))
+                """));
+
+        // Stock is derived from the ledger, never stored.
         Assert.Equal(0L, await Database.ScalarAsync<long>(
-            """
-            SELECT count(*) FROM information_schema.table_constraints tc
-            JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name AND ccu.constraint_schema = tc.constraint_schema
-            WHERE tc.constraint_type = 'FOREIGN KEY'
-              AND ((tc.table_schema = 'inventory' AND ccu.table_schema <> 'inventory') OR (tc.table_schema <> 'inventory' AND ccu.table_schema = 'inventory'))
-            """));
-        Assert.Equal(0L, await Database.ScalarAsync<long>(
-            "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'inventory' AND (column_name ILIKE '%stock%' OR column_name ILIKE '%product%' OR column_name ILIKE '%order%')"));
+            "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'inventory' AND (column_name ILIKE '%stock%' OR column_name ILIKE '%balance%' OR column_name ILIKE '%product%')"));
     }
 
     // ---- Helpers ----------------------------------------------------------------------------------------

@@ -110,6 +110,105 @@ public sealed class MaterialBatch
     public uint Version { get; set; }
 }
 
+/// <summary>
+/// An immutable inventory ledger entry (T29, D017). <see cref="Quantity"/> is signed (<c>StockOut</c>
+/// negative) and stored as <c>numeric(18,3)</c> exactly as entered. Stock is the sum of the quantities per
+/// material (and per batch); it is never stored. Rows are never updated or deleted (database triggers):
+/// corrections are new movements. The batch reference is composite (<c>BatchId</c>, <c>MaterialId</c>), so a
+/// batch always belongs to the movement's material.
+/// </summary>
+public sealed class InventoryMovement
+{
+    public Guid Id { get; set; }
+
+    public string Type { get; set; } = string.Empty;
+
+    public Guid MaterialId { get; set; }
+
+    public Material? Material { get; set; }
+
+    public Guid? BatchId { get; set; }
+
+    public MaterialBatch? Batch { get; set; }
+
+    public decimal Quantity { get; set; }
+
+    /// <summary>Business date of the movement (Europe/Tirane), never in the future when recorded.</summary>
+    public DateOnly MovementDate { get; set; }
+
+    /// <summary>Only for a <c>StockOut</c>: the order the material was used for.</summary>
+    public Guid? OrderId { get; set; }
+
+    public string? Reason { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public Guid CreatedByUserId { get; set; }
+
+    /// <summary>The client's <c>Idempotency-Key</c> of the recording request (unique).</summary>
+    public Guid IdempotencyKey { get; set; }
+
+    /// <summary>SHA-256 of the normalized request, to tell a retry from a different request with the same key.</summary>
+    public string RequestFingerprint { get; set; } = string.Empty;
+}
+
+internal sealed class InventoryMovementConfiguration : IEntityTypeConfiguration<InventoryMovement>
+{
+    public const string IdempotencyIndexName = "IX_inventory_movements_IdempotencyKey";
+
+    /// <summary>Raised by the insert trigger when a material's stock would become negative.</summary>
+    public const string MaterialStockConstraintName = "ck_inventory_movements_material_stock_not_negative";
+
+    /// <summary>Raised by the insert trigger when a batch's stock would become negative.</summary>
+    public const string BatchStockConstraintName = "ck_inventory_movements_batch_stock_not_negative";
+
+    /// <summary>Raised by the insert trigger when the batch reference doesn't match the material's batch tracking.</summary>
+    public const string BatchTrackingConstraintName = "ck_inventory_movements_batch_tracking";
+
+    /// <summary>Raised by the insert trigger when the quantity has more decimals than the material's unit allows.</summary>
+    public const string QuantityScaleConstraintName = "ck_inventory_movements_quantity_scale";
+
+    /// <summary>Raised by the materials trigger when a change contradicts the recorded movements.</summary>
+    public const string MaterialHistoryConstraintName = "ck_materials_movement_history";
+
+    /// <summary>Raised by the materials trigger when the decimals would drop below a recorded quantity's precision.</summary>
+    public const string MaterialDecimalsConstraintName = "ck_materials_movement_decimals";
+
+    public void Configure(EntityTypeBuilder<InventoryMovement> builder)
+    {
+        builder.ToTable("inventory_movements", DbSchemas.Inventory, table =>
+        {
+            table.HasCheckConstraint("ck_inventory_movements_type", "\"Type\" IN ('StockIn', 'StockOut', 'Adjustment')");
+            table.HasCheckConstraint(
+                "ck_inventory_movements_quantity_sign",
+                "(\"Type\" = 'StockIn' AND \"Quantity\" > 0) OR (\"Type\" = 'StockOut' AND \"Quantity\" < 0) OR (\"Type\" = 'Adjustment' AND \"Quantity\" <> 0)");
+            table.HasCheckConstraint("ck_inventory_movements_order_only_stock_out", "\"OrderId\" IS NULL OR \"Type\" = 'StockOut'");
+            table.HasCheckConstraint("ck_inventory_movements_adjustment_reason", "\"Type\" <> 'Adjustment' OR \"Reason\" IS NOT NULL");
+            table.HasCheckConstraint("ck_inventory_movements_reason_not_blank", "\"Reason\" IS NULL OR btrim(\"Reason\") <> ''");
+        });
+        builder.HasKey(movement => movement.Id);
+        builder.Property(movement => movement.Id).ValueGeneratedNever();
+        builder.Property(movement => movement.Type).HasMaxLength(20).IsRequired();
+        builder.Property(movement => movement.Quantity).HasPrecision(18, 3);
+        builder.Property(movement => movement.Reason).HasMaxLength(InventoryMovementLimits.MaxReasonLength);
+        builder.Property(movement => movement.RequestFingerprint).HasMaxLength(64).IsRequired();
+
+        builder.HasIndex(movement => movement.IdempotencyKey, IdempotencyIndexName).IsUnique();
+        builder.HasIndex(movement => new { movement.MaterialId, movement.BatchId });
+        builder.HasIndex(movement => new { movement.MaterialId, movement.CreatedAt });
+        builder.HasIndex(movement => movement.OrderId);
+        builder.HasIndex(movement => movement.MovementDate);
+
+        builder.HasOne(movement => movement.Material).WithMany().HasForeignKey(movement => movement.MaterialId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(movement => movement.Batch).WithMany()
+            .HasForeignKey(movement => new { movement.BatchId, movement.MaterialId })
+            .HasPrincipalKey(batch => new { batch.Id, batch.MaterialId })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Orders.Order>().WithMany().HasForeignKey(movement => movement.OrderId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Identity.ApplicationUser>().WithMany().HasForeignKey(movement => movement.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class MaterialCategoryConfiguration : IEntityTypeConfiguration<MaterialCategory>
 {
     public void Configure(EntityTypeBuilder<MaterialCategory> builder)

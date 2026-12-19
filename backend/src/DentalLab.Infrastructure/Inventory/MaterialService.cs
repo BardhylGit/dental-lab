@@ -22,7 +22,7 @@ namespace DentalLab.Infrastructure.Inventory;
 /// (<see cref="AuditActions.MaterialCostUpdated"/>) is protected by <c>Materials.ViewCost</c>; the other
 /// material audit entries never contain a cost. There is no stock, movement or consumption here (T29).
 /// </remarks>
-public sealed class MaterialService(DentalLabDbContext db, AuditLog audit)
+public sealed class MaterialService(DentalLabDbContext db, AuditLog audit, InventoryMovementService movements)
 {
     // ---- Categories -------------------------------------------------------------------------------
 
@@ -226,7 +226,10 @@ public sealed class MaterialService(DentalLabDbContext db, AuditLog audit)
     /// Replaces the material data, including activation and batch tracking. The cost is not touched.
     /// Batch tracking can't be turned off while the material has batches (409 <c>material_has_batches</c>):
     /// the material row is locked first, so a concurrent batch creation either sees the new setting or is
-    /// counted here.
+    /// counted here. Since T29, batch tracking and the unit can't change once the material has movements
+    /// (409 <c>material_has_movements</c>), and the unit's decimals can't drop below the precision of a
+    /// recorded quantity (409 <c>material_quantity_decimals_incompatible</c>); movement recording takes the
+    /// same material lock.
     /// </summary>
     public async Task<AdministrationResult<MaterialResponse>> UpdateAsync(Guid id, UpdateMaterialRequest request, bool includeCost, CancellationToken cancellationToken)
     {
@@ -265,6 +268,12 @@ public sealed class MaterialService(DentalLabDbContext db, AuditLog audit)
             && await db.Set<MaterialBatch>().AnyAsync(batch => batch.MaterialId == id, cancellationToken))
         {
             return AdministrationResult.Conflict<MaterialResponse>(InventoryErrorCodes.MaterialHasBatches);
+        }
+
+        // T29: under the same material lock as movement recording, so the ledger can't change meanwhile.
+        if (await movements.CheckConfigurationChangeAsync(material, request.TracksBatches, request.Unit.Trim(), request.QuantityDecimals, cancellationToken) is { } historyConflict)
+        {
+            return AdministrationResult.Conflict<MaterialResponse>(historyConflict);
         }
 
         var changes = new Dictionary<string, object?>();
@@ -316,7 +325,7 @@ public sealed class MaterialService(DentalLabDbContext db, AuditLog audit)
     }
 
     /// <summary>
-    /// Deletes a material nothing refers to. A material with batches (and, from T29, inventory movements)
+    /// Deletes a material nothing refers to. A material with batches or inventory movements (T29)
     /// is never deleted: 409 <c>material_has_history</c>; deactivate it instead.
     /// </summary>
     public async Task<AdministrationResult<Done>> DeleteAsync(Guid id, CancellationToken cancellationToken)
@@ -327,7 +336,8 @@ public sealed class MaterialService(DentalLabDbContext db, AuditLog audit)
             return AdministrationResult.NotFound<Done>();
         }
 
-        if (await db.Set<MaterialBatch>().AnyAsync(batch => batch.MaterialId == id, cancellationToken))
+        if (await db.Set<MaterialBatch>().AnyAsync(batch => batch.MaterialId == id, cancellationToken)
+            || await db.Set<InventoryMovement>().AnyAsync(movement => movement.MaterialId == id, cancellationToken))
         {
             return AdministrationResult.Conflict<Done>(InventoryErrorCodes.MaterialHasHistory);
         }
