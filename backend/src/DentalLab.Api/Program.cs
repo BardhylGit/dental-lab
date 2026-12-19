@@ -7,6 +7,7 @@ using DentalLab.Api.Documents;
 using DentalLab.Api.Settings;
 using DentalLab.Api.ErrorHandling;
 using DentalLab.Api.Identity;
+using DentalLab.Api.Inventory;
 using DentalLab.Api.Logging;
 using DentalLab.Api.Orders;
 using DentalLab.Api.Quotations;
@@ -58,6 +59,9 @@ builder.Services.AddDentalLabQuotations();
 
 // Invoices: direct and order drafts, idempotent issuance with order revalidation and links (T23).
 builder.Services.AddDentalLabBilling();
+
+// Materials, categories, suppliers, optional costs and batches (T28).
+builder.Services.AddDentalLabInventory();
 
 builder.Services.AddDentalLabProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<PageRequestValidator>();

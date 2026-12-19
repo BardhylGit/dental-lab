@@ -1,0 +1,141 @@
+{
+  "payments": {
+    "title": "Pagesat",
+    "back": "Kthehu te pagesat",
+    "list": {
+      "tab": "Pagesat",
+      "empty": "Nuk ka pagesa për këto filtra."
+    },
+    "create": {
+      "title": "Regjistro pagesë",
+      "action": "Regjistro pagesë",
+      "help": "Zgjidhni faturat e papaguara të një klienti në një monedhë dhe shkruani shumën për secilën. Shuma e pagesës është totali i alokimeve; nuk ka parapagesë, mbipagesë ose kredi.",
+      "needs": "Për të regjistruar pagesa duhen edhe këto leje: {{permissions}}.",
+      "done": "Pagesa u regjistrua.",
+      "locked": "Pagesa është për {{customer}} në {{currency}}. Hiqni të gjitha faturat për të zgjedhur një klient ose monedhë tjetër.",
+      "preselectedNotPayable": "Fatura {{number}} nuk ka detyrim të papaguar (ose nuk është e lëshuar).",
+      "allocationsTitle": "Alokimet ({{count}} nga {{max}})",
+      "noneSelected": "Zgjidhni të paktën një faturë nga lista e mësipërme.",
+      "amountFor": "Shuma për {{number}}",
+      "payInFull": "Paguaj plotësisht",
+      "payInFullFor": "Paguaj plotësisht {{number}}",
+      "fillOutstandingFor": "Shuma e plotë e detyrimit për {{number}}",
+      "remove": "Hiq {{number}}",
+      "total": "Shuma e pagesës (totali i alokimeve):",
+      "totalNotice": "Llogaritet nga shumat e shkruara; serveri e kontrollon sërish dhe regjistron vetëm këtë shumë.",
+      "choose": "Zgjidhni",
+      "referenceHelp": "P.sh. referenca e transfertës bankare ose numri i mandatës. Pa të dhëna pacienti.",
+      "outstandingChanged": "Detyrimet u rifreskuan me vlerat aktuale. Rishikoni shumat dhe ruani përsëri; asgjë nuk u ndryshua automatikisht.",
+      "save": "Regjistro pagesën"
+    },
+    "outstanding": {
+      "title": "Faturat e papaguara",
+      "search": "Kërko sipas numrit të faturës",
+      "empty": "Nuk ka fatura të papaguara.",
+      "select": "Zgjidh faturën {{number}}",
+      "needsPrices": "Lista e faturave të papaguara përmban shuma dhe kërkon lejen për të parë çmimet.",
+      "help": "Vetëm faturat e lëshuara me detyrim të mbetur, më të vjetrat në fillim."
+    },
+    "filters": {
+      "customer": "Filtro sipas klientit",
+      "currency": "Filtro sipas monedhës",
+      "status": "Filtro sipas statusit",
+      "method": "Filtro sipas metodës",
+      "allStatuses": "Të gjitha statuset",
+      "allMethods": "Të gjitha metodat",
+      "from": "Data e pagesës nga",
+      "to": "Data e pagesës deri",
+      "customerTag": "Klienti: {{name}}",
+      "invoiceTag": "Fatura: {{number}}"
+    },
+    "fields": {
+      "invoice": "Fatura",
+      "invoices": "Faturat",
+      "outstanding": "Detyrimi",
+      "paid": "Paguar",
+      "allocation": "Shuma e alokuar",
+      "amount": "Shuma",
+      "method": "Metoda",
+      "paymentDate": "Data e pagesës",
+      "reference": "Referenca",
+      "referenceOptional": "Referenca (opsionale)",
+      "status": "Statusi",
+      "recordedAt": "Regjistruar më",
+      "reversedAt": "Kthyer më",
+      "reversalReason": "Arsyeja e kthimit"
+    },
+    "validation": {
+      "amountRequired": "Shkruani shumën për këtë faturë.",
+      "amountPositive": "Shuma duhet të jetë më e madhe se zero.",
+      "exceeds": "Shuma kalon detyrimin e mbetur ({{amount}}).",
+      "allocation": "Shuma për këtë faturë nuk është e vlefshme.",
+      "method": "Zgjidhni metodën e pagesës.",
+      "paymentDate": "Data e pagesës duhet të jetë sot ose më parë (jo para 01.01.2000).",
+      "reference": "Referenca mund të ketë deri në 100 karaktere."
+    },
+    "uncertain": {
+      "title": "Nuk dihet nëse pagesa u regjistrua",
+      "description": "Përgjigjja e serverit nuk arriti. Provoni përsëri: e njëjta kërkesë dërgohet me të njëjtin çelës dhe pagesa nuk regjistrohet dy herë.",
+      "changed": "Të dhënat ndryshuan pas përpjekjes së pasigurt. Provoni përsëri me të dhënat e mëparshme ose hiqni dorë nga përpjekja.",
+      "retry": "Provo përsëri",
+      "abandon": "Hiq dorë",
+      "abandonTitle": "Të hiqet dorë nga kjo përpjekje?",
+      "abandonWarning": "Pagesa mund të jetë regjistruar tashmë. Kontrolloni listën e pagesave para se ta regjistroni përsëri.",
+      "abandonConfirm": "Hiq dorë",
+      "leaveTitle": "Të largoheni nga faqja?",
+      "leaveConfirm": "Largohu"
+    },
+    "errors": {
+      "exceedsOutstanding": "Një alokim kalon detyrimin e mbetur të faturës (ndoshta u regjistrua ndërkohë një pagesë tjetër).",
+      "invoiceNotPayable": "Një nga faturat nuk është më e pagueshme (draft ose e anuluar).",
+      "invoicesMismatch": "Faturat duhet të jenë të të njëjtit klient dhe monedhë me pagesën.",
+      "transitionNotAllowed": "Pagesa është kthyer tashmë.",
+      "conflict": "Pagesa u ndryshua nga dikush tjetër. Ringarkojeni dhe rishikojeni."
+    },
+    "invoiceStatus": {
+      "title": "Pagesa",
+      "Unpaid": "E papaguar",
+      "PartiallyPaid": "Pjesërisht e paguar",
+      "Paid": "E paguar"
+    },
+    "status": {
+      "Active": "Aktive",
+      "Reversed": "E kthyer"
+    },
+    "method": {
+      "Cash": "Para në dorë",
+      "BankTransfer": "Transfertë bankare",
+      "Other": "Tjetër"
+    },
+    "details": {
+      "title": "Pagesë e {{date}} · {{customer}}",
+      "reversedNotice": "Kjo pagesë është kthyer. Mbetet si histori; alokimet e saj nuk llogariten më te faturat.",
+      "allocations": "Alokimet",
+      "reversedAllocations": "Alokimet e një pagese të kthyer nuk zvogëlojnë më detyrimin e faturave."
+    },
+    "reverse": {
+      "action": "Kthe pagesën",
+      "title": "Kthe pagesën",
+      "confirm": "Kthe pagesën",
+      "explain": "Pagesa nuk fshihet: shënohet e kthyer dhe faturat e saj e kanë përsëri detyrimin. Për korrigjim regjistroni pastaj një pagesë të re.",
+      "reason": "Arsyeja e kthimit",
+      "done": "Pagesa u kthye.",
+      "uncertain": "Nuk dihet nëse kthimi u ruajt. Ringarkojeni pagesën për të parë statusin e saj para se ta provoni përsëri."
+    },
+    "balance": {
+      "title": "Kartela financiare",
+      "payments": "Pagesat e klientit",
+      "empty": "Klienti nuk ka fatura të lëshuara.",
+      "currency": "Në {{currency}}",
+      "invoiced": "Faturuar",
+      "invoiceCounts": "Fatura",
+      "invoiceCountsValue": "{{issued}} të lëshuara, {{open}} me detyrim"
+    },
+    "invoice": {
+      "title": "Pagesa e faturës",
+      "history": "Pagesat e kësaj fature",
+      "notLoaded": "Gjendja e pagesës shfaqet pas ringarkimit të faturës.",
+      "reload": "Ngarko gjendjen e pagesës"
+    }
+  }
+}

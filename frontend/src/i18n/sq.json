@@ -12,6 +12,7 @@
     "orders": "Porositë",
     "quotations": "Preventivët",
     "invoices": "Faturat",
+    "payments": "Pagesat",
     "customers": "Klientët",
     "catalog": "Katalogu",
     "settings": "Konfigurimet",
@@ -98,7 +99,8 @@
     "invoiceOrdersMismatch": "Porositë duhet të kenë të njëjtin klient dhe monedhë.",
     "invoiceBillingDataChanged": "Të dhënat e faturimit të një porosie kanë ndryshuar. Rifresko porositë dhe rishiko draftin.",
     "invoiceNotIssued": "Fatura nuk është lëshuar ende, prandaj nuk ka PDF.",
-    "orderInvoiced": "Porosia është në një faturë aktive; anulo faturën para këtij ndryshimi."
+    "orderInvoiced": "Porosia është në një faturë aktive; anulo faturën para këtij ndryshimi.",
+    "invoiceHasActivePayments": "Fatura ka pagesa aktive; kthe pagesat para anulimit."
   },
   "config": {
     "title": "Aplikacioni nuk mund të niset",

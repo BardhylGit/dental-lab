@@ -1,12 +1,14 @@
 import { Alert, App, Button, Descriptions, Form, Input, Modal, Space, Typography } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { useCan } from '../auth/AuthProvider';
+import '../payments/translations';
 import { PriceValue } from '../catalog/PriceValue';
 import { DocumentPdfButton } from '../quotations/DocumentPdfButton';
 import { hasPdf } from '../quotations/quotationRules';
 import { useKeyedAttempt } from '../quotations/useKeyedAttempt';
-import { describeInvoiceError, isBillingDataChanged, isConflict, needsRefresh } from './invoiceErrors';
+import { describeInvoiceError, hasActivePayments, isBillingDataChanged, isConflict, needsRefresh } from './invoiceErrors';
 import { canCancel, canIssue, canRefreshOrders, maxReasonLength } from './invoiceRules';
 import {
   invoicePdfFileName,
@@ -125,7 +127,13 @@ export function InvoiceActions({ invoice, onReload }: { invoice: Invoice; onRelo
           showIcon
           role="alert"
           title={describeInvoiceError(error, t)}
-          description={billingChanged ? t(showRefresh ? 'invoices.refresh.explainConflict' : 'invoices.refresh.needsPermission') : undefined}
+          description={
+            billingChanged ? (
+              t(showRefresh ? 'invoices.refresh.explainConflict' : 'invoices.refresh.needsPermission')
+            ) : hasActivePayments(error) && can('Payments.View') && invoice.number !== null ? (
+              <Link to={`/payments?${new URLSearchParams({ invoiceId: invoice.id, invoiceNumber: invoice.number }).toString()}`}>{t('payments.invoice.history')}</Link>
+            ) : undefined
+          }
           action={
             isConflict(error) ? (
               <Button

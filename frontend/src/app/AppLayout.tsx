@@ -12,6 +12,7 @@ import {
   SafetyOutlined,
   SettingOutlined,
   TeamOutlined,
+  WalletOutlined,
 } from '@ant-design/icons';
 import { App, Button, Flex, Layout, Menu, Typography } from 'antd';
 import type { ReactNode } from 'react';
@@ -52,6 +53,7 @@ export function AppLayout() {
     { path: '/orders', label: t('nav.orders'), icon: <ProfileOutlined />, anyOf: ['Orders.View'] },
     { path: '/quotations', label: t('nav.quotations'), icon: <FileTextOutlined />, anyOf: ['Quotations.View'] },
     { path: '/invoices', label: t('nav.invoices'), icon: <FileDoneOutlined />, anyOf: ['Invoices.View'] },
+    { path: '/payments', label: t('nav.payments'), icon: <WalletOutlined />, anyOf: ['Payments.View'] },
     { path: '/customers', label: t('nav.customers'), icon: <ContactsOutlined />, anyOf: ['Customers.View'] },
     { path: '/products', label: t('nav.catalog'), icon: <AppstoreOutlined />, anyOf: ['Products.View'] },
     { path: '/users', label: t('nav.users'), icon: <TeamOutlined />, anyOf: ['Users.Manage'] },

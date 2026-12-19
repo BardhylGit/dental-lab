@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { administrator, api, meHandler, problem, testUser } from '../../test/api';
 import { renderRoutes } from '../../test/render';
 import { server } from '../../test/server';
@@ -13,6 +13,11 @@ import { formatAmount as format } from '../catalog/money';
 /** The displayed amount as Testing Library reads it (Intl groups with a non-breaking space). */
 const formatAmount = (...args: Parameters<typeof format>) => format(...args).replace(/\s/gu, ' ');
 import type { CustomerDetails } from './customersApi';
+
+// The customer page also shows the financial card for Payments.View + Prices.View (tested in payments.test.tsx).
+beforeEach(() => {
+  server.use(http.get(api('/api/payments/balances'), ({ request }) => HttpResponse.json({ customerId: new URL(request.url).searchParams.get('customerId'), balances: [] })));
+});
 
 const alfa: CustomerDetails = {
   id: 'c-1',

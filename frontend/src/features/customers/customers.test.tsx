@@ -53,9 +53,13 @@ const detailHandler = (customer: CustomerDetails = alfa) => http.get(api(`/api/c
 const dentistsHandler = (customerId = 'c-1', dentists: Dentist[] = [arben, teuta]) =>
   http.get(api(`/api/customers/${customerId}/dentists`), () => HttpResponse.json(dentists));
 
-// The customer page also lists customer prices for users with Prices.View (tested in customerPrices.test.tsx).
+// The customer page also lists customer prices for users with Prices.View (tested in customerPrices.test.tsx)
+// and the financial card for users with Payments.View and Prices.View (tested in payments.test.tsx).
 beforeEach(() => {
-  server.use(http.get(api('/api/customers/:customerId/prices'), () => HttpResponse.json({ items: [], page: 1, pageSize: 10, totalCount: 0 })));
+  server.use(
+    http.get(api('/api/customers/:customerId/prices'), () => HttpResponse.json({ items: [], page: 1, pageSize: 10, totalCount: 0 })),
+    http.get(api('/api/payments/balances'), ({ request }) => HttpResponse.json({ customerId: new URL(request.url).searchParams.get('customerId'), balances: [] })),
+  );
 });
 
 /** Picks an option in an Ant Design Select opened from its labelled input. */

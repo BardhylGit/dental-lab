@@ -9,6 +9,7 @@ import { PriceValue } from '../catalog/PriceValue';
 import { currencies, type Currency } from '../customers/customersApi';
 import { formatDate } from '../orders/orderDates';
 import { CustomerPicker } from '../orders/OrderLookups';
+import { InvoicePaymentStatusTag } from '../payments/PaymentTags';
 import type { PartyReference } from '../orders/ordersApi';
 import { invoiceKinds, invoiceStatuses, useInvoicesQuery, type InvoiceKind, type InvoiceListParams, type InvoiceStatus, type InvoiceSummary } from './invoicesApi';
 import { InvoiceKindLabel, InvoiceStatusTag } from './InvoiceStatusTag';
@@ -169,6 +170,15 @@ export function InvoicesPage() {
             { key: 'kind', title: t('invoices.fields.kind'), render: (_, invoice) => <InvoiceKindLabel kind={invoice.kind} orderCount={invoice.orderCount} /> },
             { key: 'issueDate', title: t('invoices.fields.issueDate'), render: (_, invoice) => formatDate(invoice.issueDate) },
             { key: 'status', title: t('invoices.fields.status'), render: (_, invoice) => <InvoiceStatusTag status={invoice.status} /> },
+            ...(can('Payments.View')
+              ? [
+                  {
+                    key: 'payment',
+                    title: t('payments.invoiceStatus.title'),
+                    render: (_: unknown, invoice: InvoiceSummary) => (invoice.payment === undefined ? '—' : <InvoicePaymentStatusTag status={invoice.payment.status} />),
+                  },
+                ]
+              : []),
             { key: 'currency', title: t('invoices.fields.currency'), render: (_, invoice) => invoice.currency },
             { key: 'orders', title: t('invoices.fields.orderCount'), align: 'right', render: (_, invoice) => (invoice.kind === 'Orders' ? invoice.orderCount : '—') },
             ...(canSeePrices

@@ -1019,7 +1019,7 @@ flowchart LR
 - Status pagese i derivuar.
 - Pa FX, parapagime, mbipagesa ose kredi klienti.
 
-**Statusi:** Implementuar (2026-12-19), në pritje të miratimit. Migrimi `20261219084018_AddPayments` (verifikuar vetëm me Testcontainers). Pa leje të reja, pa UI (T27). Endpoint-et: `GET /api/payments`, `GET /api/payments/{id}`, `GET /api/payments/outstanding-invoices`, `GET /api/payments/balances`, `POST /api/payments` (`Idempotency-Key`), `POST /api/payments/{id}/reverse`; gjendja e derivuar e pagesës në `GET /api/invoices[/{id}]`. Mbrojtja e anulimit nga T24 është plotësuar. Detajet: decision log "Payments (T26)".
+**Statusi:** Miratuar (2026-12-19), përfshirë skemën, rregullat e biznesit, lejet, auditimin dhe ndryshimet e testeve të raportuara. Rezultatet e pranuara: backend 974/974, frontend 359/359 (pas ndërprerjes së dokumentuar nga Modern Standby). Migrimi `20261219084018_AddPayments` (verifikuar vetëm me Testcontainers). Pa leje të reja, pa UI (T27). Endpoint-et: `GET /api/payments`, `GET /api/payments/{id}`, `GET /api/payments/outstanding-invoices`, `GET /api/payments/balances`, `POST /api/payments` (`Idempotency-Key`), `POST /api/payments/{id}/reverse`; gjendja e derivuar e pagesës në `GET /api/invoices[/{id}]`. Mbrojtja e anulimit nga T24 është plotësuar. Detajet: decision log "Payments (T26)".
 
 ### Acceptance criteria dhe testet
 
@@ -1048,17 +1048,15 @@ erDiagram
 - Lista faturash të papaguara.
 - Status i derivuar.
 
+**Statusi:** Miratuar (2026-12-19), përfshirë të shtatë vendimet e raportit. Rezultatet e pranuara: backend 974/974 (nga T26), frontend 384/384, chunk-u kryesor 1 193,69 kB. Pas miratimit (para T28): detajet e faturës ringarkohen automatikisht pas lëshimit të suksesshëm (gjendja e pagesës shfaqet pa ringarkim manual), testet ekzistuese të klientëve kanë handler për `GET /api/payments/balances` (pa kërkesa MSW të patrajtuara) dhe CLAUDE.md sqaron llogaritjet e sakta të input-it në UI. Vetëm frontend: pa ndryshim backend-i, pa migrim, pa leje ose varësi të reja. Faqet `/payments` (lista dhe "Faturat e papaguara"), `/payments/new` (regjistrim me alokime nëpër faqe, "Paguaj plotësisht", shuma e pagesës = totali i alokimeve), `/payments/:paymentId` (detaje dhe kthim me arsye dhe version); karta "Pagesa e faturës" te detajet e faturës, kolona "Pagesa" te lista e faturave, "Kartela financiare" te klienti (ALL dhe EUR veçmas). Tekstet e pagesave janë në skedarin më vete `sq.payments.json`, i ngarkuar me chunk-un e pagesave. Detajet: decision log "Payments UI (T27)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] E2E pagesë e pjesshme dhe e plotë.
-
-- [ ] Totalet përputhen me API.
-
-- [ ] Asnjë total i përzier ALL/EUR.
-
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [ ] **E2E pagesë e pjesshme dhe e plotë: E2E i vendosur shtyhet në T35.** Rrjedhat janë mbuluar me teste Vitest + MSW (pagesë e pjesshme dhe e plotë, alokime nëpër faqe, rezultat i pasigurt me riprovim me të njëjtin çelës, mbipagesë konkurruese, kthim), dhe me testet e integrimit të T26 në backend; këto nuk janë E2E kundër dy site-ve të vendosura.
+- [x] Totalet përputhen me API: çdo shumë e shfaqur (totali, paguar, detyrimi, bilancet) vjen nga API; shuma e pagesës është shuma e saktë e alokimeve të shkruara (njësi të vogla, pa float), dërgohet si e tillë dhe backend-i e kontrollon sërish.
+- [x] Asnjë total i përzier ALL/EUR: pagesa fikson një monedhë nga fatura e parë (filtër në server); kartela financiare tregon ALL dhe EUR në seksione të ndara, pa total të përbashkët (testuar).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-19): frontend lint, typecheck, 384/384 (27 skedarë), build (chunk-u kryesor 1 193,69 kB < 1 200 kB), `verify:dist`. Backend i pandryshuar (nuk u riekzekutua; 974/974 në T26).
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 
@@ -1072,19 +1070,16 @@ erDiagram
 - MaterialBatch me lot/skadencë kur materiali ka gjurmim batch-i.
 - Mos fshi me histori.
 
+**Statusi:** Implementuar (2026-12-19), në pritje të miratimit. Migrimi `20261219214052_AddMaterials` (skema `inventory`: `material_categories`, `suppliers`, `materials`, `material_batches`; verifikuar vetëm me Testcontainers). Pa leje të reja (`Materials.View`, `Materials.Manage`, `Materials.ViewCost`), pa UI (T30), pa stok ose lëvizje (T29). Endpoint-et: `/api/material-categories`, `/api/suppliers`, `/api/materials`, `PUT /api/materials/{id}/cost` (`Materials.Manage` + `Materials.ViewCost`), `/api/materials/{materialId}/batches`. Çdo material ka `quantityDecimals` (0–3, sipas njësisë) dhe minimum opsional `numeric(18,3)`. Detajet: decision log "Materials and suppliers (T28)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] CRUD dhe validim.
-
-- [ ] Kosto e mbrojtur.
-
-- [ ] Lot/skadencë të ruajtura.
-
-- [ ] Pa BOM.
-
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] CRUD dhe validim: kategori, furnitorë, materiale dhe batch-e me krijim, ndryshim (me `version`), çaktivizim dhe fshirje vetëm pa histori; kode/emra/lote unikë; minimumi sipas decimaleve të njësisë; kufizime në databazë; 403 pa leje.
+- [x] Kosto e mbrojtur: `cost` mungon në çdo përgjigje pa `Materials.ViewCost`; ndryshohet vetëm me `Materials.Manage` + `Materials.ViewCost`; `material.cost_updated` fshihet në audit pa `Materials.ViewCost` (edhe me `Audit.View` + `Prices.View`); veprimet e tjera të materialit nuk përmbajnë kosto.
+- [x] Lot/skadencë të ruajtura: batch-e vetëm për materiale me gjurmim, lot unik për material, skadencë opsionale (`date`); gjurmimi nuk çaktivizohet kur ka batch-e (testuar edhe me kërkesa konkurruese).
+- [x] Pa BOM: asnjë lidhje me produkte ose porosi, asnjë kolonë stoku; vetëm katër tabelat (testuar).
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-19): backend build 0/0, 1 047/1 047 (Domain 224, Application 284, Architecture 37, Integration 502), 0 skipped; `has-pending-model-changes` pa ndryshime. Frontend i pandryshuar në T28 (pas ndjekjeve të T27: 385/385, chunk-u kryesor 1 193,69 kB).
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

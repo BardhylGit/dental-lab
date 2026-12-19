@@ -1,12 +1,16 @@
+import type { UseMutationResult } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { ApiError } from '../../shared/api/apiError';
-import { useCreateOrderMutation, type CreateOrderRequest, type Order } from './ordersApi';
+import { useCreateOrderMutation } from './ordersApi';
 
-interface Attempt {
+interface Attempt<TRequest> {
   readonly key: string;
   readonly fingerprint: string;
-  readonly request: CreateOrderRequest;
+  readonly request: TRequest;
 }
+
+/** A mutation that sends a request with the caller's Idempotency-Key. */
+export type KeyedSubmission<TRequest, TResult> = UseMutationResult<TResult, Error, { key: string; request: TRequest }>;
 
 /**
  * Answers that happen before the backend looks at the Idempotency-Key (authentication, permissions,
@@ -48,8 +52,15 @@ export type SubmitOutcome = 'sent' | 'busy' | 'blocked';
  * - nothing is retried automatically, and a second click while a request is in flight is ignored.
  */
 export function useIdempotentCreate() {
-  const create = useCreateOrderMutation();
-  const attempt = useRef<Attempt | undefined>(undefined);
+  return useIdempotentSubmission(useCreateOrderMutation());
+}
+
+/**
+ * The same contract for any request sent with an Idempotency-Key that creates something from the
+ * complete request (order creation, T17; payment registration, T27).
+ */
+export function useIdempotentSubmission<TRequest, TResult>(create: KeyedSubmission<TRequest, TResult>) {
+  const attempt = useRef<Attempt<TRequest> | undefined>(undefined);
   const inFlight = useRef(false);
   const [unresolved, setUnresolvedState] = useState(false);
   // Also kept in a ref: a navigation blocker reads it when the navigation happens.
@@ -60,17 +71,17 @@ export function useIdempotentCreate() {
     setUnresolvedState(value);
   };
 
-  const send = (current: Attempt, onSuccess: (order: Order) => void, onRejected: (error: unknown) => void) => {
+  const send = (current: Attempt<TRequest>, onSuccess: (result: TResult) => void, onRejected: (error: unknown) => void) => {
     inFlight.current = true;
     const afterAmbiguousSend = unresolvedRef.current;
     setLastError(undefined);
     create.mutate(
       { key: current.key, request: current.request },
       {
-        onSuccess: (order) => {
+        onSuccess: (result) => {
           attempt.current = undefined;
           setUnresolved(false);
-          onSuccess(order);
+          onSuccess(result);
         },
         onError: (error) => {
           if (isConfirmedRejection(error, afterAmbiguousSend)) {
@@ -95,7 +106,7 @@ export function useIdempotentCreate() {
      * Sends a request. Without an unresolved attempt it starts a new one (new key). With one, the same
      * request is sent again with the original key; a different request is refused ('blocked').
      */
-    submit(request: CreateOrderRequest, onSuccess: (order: Order) => void, onRejected: (error: unknown) => void): SubmitOutcome {
+    submit(request: TRequest, onSuccess: (result: TResult) => void, onRejected: (error: unknown) => void): SubmitOutcome {
       if (inFlight.current) {
         return 'busy';
       }
@@ -111,18 +122,18 @@ export function useIdempotentCreate() {
         return 'sent';
       }
 
-      const current: Attempt = { key: crypto.randomUUID(), fingerprint, request };
+      const current: Attempt<TRequest> = { key: crypto.randomUUID(), fingerprint, request };
       attempt.current = current;
       send(current, onSuccess, onRejected);
       return 'sent';
     },
     /** Sends the original request of the unresolved attempt again, with its key. */
-    retry(onSuccess: (order: Order) => void, onRejected: (error: unknown) => void) {
+    retry(onSuccess: (result: TResult) => void, onRejected: (error: unknown) => void) {
       if (attempt.current !== undefined && !inFlight.current) {
         send(attempt.current, onSuccess, onRejected);
       }
     },
-    /** Explicitly gives up an unresolved attempt (its order may exist); the next save starts a new one. */
+    /** Explicitly gives up an unresolved attempt (its result may exist); the next save starts a new one. */
     abandon() {
       if (!inFlight.current) {
         attempt.current = undefined;
@@ -130,7 +141,7 @@ export function useIdempotentCreate() {
         setLastError(undefined);
       }
     },
-    /** True while an earlier send may or may not have created an order. */
+    /** True while an earlier send may or may not have created something (an order, a payment). */
     unresolved,
     /** The current value, for callbacks that run outside rendering (navigation blockers). */
     isUnresolved: () => unresolvedRef.current,

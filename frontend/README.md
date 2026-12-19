@@ -161,6 +161,17 @@ scripts/verify-dist.mjs     production output checks
 - **Cancel** (Invoices.Cancel; Draft or Issued): reason dialog (non-blank, ≤ 500). Number and original PDF stay; an issued order invoice releases its orders (eligible orders and orders are refetched).
 - **PDF:** `DocumentPdfButton` (shared with quotations): Blob, `{number}.pdf`, `Retry-After` honoured without polling; Issued or Cancelled-after-issue, with Prices.View.
 - **Cached amounts:** invoice queries carry the Prices.View state in their key and use `gcTime: 0`.
+- **Payment state (T27):** with Payments.View the list shows a "Pagesa" column and issued invoices show a "Pagesa e faturës" card (derived status; paid and outstanding with Prices.View; "Regjistro pagesë" while something is owed); after a successful issue the details are fetched again so it appears at once. `invoice_has_active_payments` on cancel links to the invoice's payments.
+
+## Payments (T27)
+
+- **Routes:** `/payments` (Payments.View; menu "Pagesat"; tab "Faturat e papaguara" with `?view=outstanding`, Prices.View), `/payments/new` (Payments.Manage, also Payments.View and Prices.View), `/payments/:paymentId` (Payments.View). Lazy chunks behind the permission guard.
+- **Registration:** outstanding invoices paged on the server; the selection and one amount per invoice live in memory across pages and searches; the first invoice fixes customer and currency (server filters). The payment amount is the exact sum of the allocations (integer minor units) and is what is sent. "Paguaj plotësisht" copies the outstanding amount last loaded into one allocation; nothing is allocated or redistributed automatically. `?invoiceId=&invoiceNumber=` preselects an invoice, `?customerId=&customerName=` starts filtered.
+- **Idempotency:** `useIdempotentSubmission` (the T17 order-creation contract, generalized): one key per attempt, explicit same-key retry or abandon after an uncertain outcome, a changed request is refused while unresolved, leaving asks first, no automatic retry.
+- **Refresh:** every record or reverse attempt invalidates all `payments` and `invoices` queries; a rejected payment (for example a concurrent overpayment) shows the refreshed amounts for review and is never resent.
+- **Reversal:** Payments.Reverse, confirmation with a reason (≤ 500) and the version shown; never retried.
+- **Customer card:** "Kartela financiare" (Payments.View + Prices.View) with ALL and EUR in separate sections, never added together.
+- **Translations:** the `payments.*` strings live in `src/i18n/sq.payments.json` and are registered by `features/payments/translations.ts` (imported by every module that uses them), so they load with the payment chunks and stay out of the main bundle. Keys are typed through `i18next.d.ts`.
 
 ## Settings and audit (T09)
 

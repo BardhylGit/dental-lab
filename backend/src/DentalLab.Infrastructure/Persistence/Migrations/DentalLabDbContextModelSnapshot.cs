@@ -1190,6 +1190,213 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.ToTable("role_permissions", "identity");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Inventory.Material", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<decimal?>("CostAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CostCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("MinimumQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("QuantityDecimals")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("TracksBatches")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("Name");
+
+                    b.HasIndex("SupplierId");
+
+                    b.ToTable("materials", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_materials_code_upper", "\"Code\" = upper(btrim(\"Code\")) AND \"Code\" <> ''");
+
+                            t.HasCheckConstraint("ck_materials_cost_all_whole", "\"CostCurrency\" IS DISTINCT FROM 'ALL' OR \"CostAmount\" = trunc(\"CostAmount\")");
+
+                            t.HasCheckConstraint("ck_materials_cost_complete", "(\"CostAmount\" IS NULL) = (\"CostCurrency\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_materials_cost_currency", "\"CostCurrency\" IS NULL OR \"CostCurrency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_materials_cost_not_negative", "\"CostAmount\" IS NULL OR \"CostAmount\" >= 0");
+
+                            t.HasCheckConstraint("ck_materials_minimum_quantity", "\"MinimumQuantity\" IS NULL OR (\"MinimumQuantity\" >= 0 AND \"MinimumQuantity\" = round(\"MinimumQuantity\", \"QuantityDecimals\"))");
+
+                            t.HasCheckConstraint("ck_materials_name_not_blank", "btrim(\"Name\") <> ''");
+
+                            t.HasCheckConstraint("ck_materials_quantity_decimals", "\"QuantityDecimals\" BETWEEN 0 AND 3");
+
+                            t.HasCheckConstraint("ck_materials_unit_not_blank", "btrim(\"Unit\") <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Inventory.MaterialBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("ExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LotNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NormalizedLotNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialId", "NormalizedLotNumber")
+                        .IsUnique();
+
+                    b.ToTable("material_batches", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_material_batches_lot_not_blank", "btrim(\"LotNumber\") <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Inventory.MaterialCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("material_categories", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_material_categories_name_not_blank", "btrim(\"Name\") <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Inventory.Supplier", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("suppliers", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_suppliers_name_not_blank", "btrim(\"Name\") <> ''");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Orders.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2070,6 +2277,32 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         .WithMany("Permissions")
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Inventory.Material", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Inventory.MaterialCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DentalLab.Infrastructure.Inventory.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Inventory.MaterialBatch", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Inventory.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

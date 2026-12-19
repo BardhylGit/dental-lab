@@ -19,6 +19,11 @@ export function needsRefresh(error: unknown): boolean {
   );
 }
 
+/** 409 `invoice_has_active_payments` (T26): the payments must be reversed before the invoice is cancelled. */
+export function hasActivePayments(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'invoice_has_active_payments';
+}
+
 /**
  * 409 `invoice_billing_data_changed`: an order's billing data changed after it was copied into the draft.
  * The draft is never refreshed silently; the page offers the explicit "refresh the orders" recovery.

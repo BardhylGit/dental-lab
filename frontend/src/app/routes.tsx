@@ -32,6 +32,9 @@ const QuotationDetailsPage = lazyPage(() => import('../features/quotations/Quota
 const InvoicesPage = lazyPage(() => import('../features/invoices/InvoicesPage'), (module) => module.InvoicesPage);
 const InvoiceCreatePage = lazyPage(() => import('../features/invoices/InvoiceCreatePage'), (module) => module.InvoiceCreatePage);
 const InvoiceDetailsPage = lazyPage(() => import('../features/invoices/InvoiceDetailsPage'), (module) => module.InvoiceDetailsPage);
+const PaymentsPage = lazyPage(() => import('../features/payments/PaymentsPage'), (module) => module.PaymentsPage);
+const PaymentCreatePage = lazyPage(() => import('../features/payments/PaymentCreatePage'), (module) => module.PaymentCreatePage);
+const PaymentDetailsPage = lazyPage(() => import('../features/payments/PaymentDetailsPage'), (module) => module.PaymentDetailsPage);
 const SettingsPage = lazyPage(() => import('../features/settings/SettingsPage'), (module) => module.SettingsPage);
 const AuditPage = lazyPage(() => import('../features/audit/AuditPage'), (module) => module.AuditPage);
 
@@ -100,6 +103,9 @@ export const appRoutes: RouteObject[] = [
               { path: 'invoices', element: guarded('Invoices.View', <InvoicesPage />) },
               { path: 'invoices/new', element: guarded('Invoices.Create', <InvoiceCreatePage />) },
               { path: 'invoices/:invoiceId', element: guarded('Invoices.View', <InvoiceDetailsPage />) },
+              { path: 'payments', element: guarded('Payments.View', <PaymentsPage />) },
+              { path: 'payments/new', element: guarded('Payments.Manage', <PaymentCreatePage />) },
+              { path: 'payments/:paymentId', element: guarded('Payments.View', <PaymentDetailsPage />) },
               { path: 'settings', element: guarded('Settings.Manage', <SettingsPage />) },
               { path: 'audit', element: guarded('Audit.View', <AuditPage />) },
               { path: '*', element: <NotFoundPage /> },

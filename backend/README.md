@@ -312,9 +312,32 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 - **Audit:** `payment.recorded` (amounts protected by `Prices.View`; method, date, invoice numbers visible) and `payment.reversed` (reason, invoice numbers; no amounts). Reference and notes are never audited.
 - Details: decision log "Payments (T26)".
 
+## Materials, suppliers and batches (T28)
+
+| Endpoint | Permissions |
+|---|---|
+| `GET /api/material-categories` | `Materials.View` |
+| `GET /api/suppliers` (`search` on name/phone/email, `isActive`, paging), `GET /api/suppliers/{id}` | `Materials.View` |
+| `GET /api/materials` (`search` on code/name, `categoryId`, `supplierId`, `isActive`, paging), `GET /api/materials/{id}` | `Materials.View` (cost only with `Materials.ViewCost`) |
+| `GET /api/materials/{materialId}/batches` (`isActive`), `GET /api/materials/{materialId}/batches/{id}` | `Materials.View` |
+| `POST /api/material-categories`, `PUT/DELETE /api/material-categories/{id}` | `Materials.Manage` |
+| `POST /api/suppliers`, `PUT/DELETE /api/suppliers/{id}` | `Materials.Manage` |
+| `POST /api/materials`, `PUT/DELETE /api/materials/{id}` | `Materials.Manage` |
+| `PUT /api/materials/{id}/cost` (`amount`, `currency`, `version`; both null removes the cost) | `Materials.Manage` + `Materials.ViewCost` |
+| `POST /api/materials/{materialId}/batches`, `PUT/DELETE /api/materials/{materialId}/batches/{id}` | `Materials.Manage` |
+
+- Tables in schema `inventory`: `material_categories`, `suppliers`, `materials`, `material_batches`. Migration `20261219214052_AddMaterials` (plain EF model, no raw SQL).
+- **Materials:** unique upper-case code (409 `material_code_taken`), name, unit (free text, for example `g`, `ml`, `copë`), `quantityDecimals` 0–3 (how many decimals the unit allows), optional `minimumQuantity` (`numeric(18,3)`, not negative, at most `quantityDecimals` decimals; `null` = no minimum), optional category and supplier, `tracksBatches`, `isActive`. Quantity rules live in `Domain/Inventory/MaterialQuantities` for the T29 ledger. There is no stock column: stock comes from the T29 ledger.
+- **Cost (D017):** optional and informational (no valuation): `amount` + `currency` (`ALL` whole, `EUR` 2 decimals, not negative; both or neither, also as check constraints). Without `Materials.ViewCost` the `cost` property is omitted from every material response; a missing cost is `null` values, never zero. Only the cost endpoint changes it, and a cost change advances the material `version`.
+- **Batches:** only for a material with `tracksBatches` (409 `material_not_batch_tracked`); lot number unique per material ignoring case (409 `batch_lot_taken`), optional expiry date (business date), `isActive`. Batch tracking can't be turned off while the material has batches (409 `material_has_batches`); the material row is locked `FOR UPDATE` by the update and `FOR SHARE` by batch creation, so the two can't race.
+- **Suppliers:** name unique ignoring case (409 `supplier_name_taken`), optional phone, email, address, `isActive`. An inactive supplier can't be newly assigned to a material (409 `supplier_inactive`); a material keeps a supplier deactivated later.
+- **History:** restricting foreign keys only. Retire with `isActive = false`; `DELETE` only without history: 409 `material_has_history` (batches, later movements), `batch_has_history` (later movements), `supplier_has_history` (materials), `material_category_in_use`. The T29 ledger references `materials` and `material_batches` with restricting foreign keys.
+- **Audit:** `material_category.*`, `supplier.*` (contact data only as `phoneChanged`/`emailChanged`/`addressChanged`), `material.created/updated/deleted` (never a cost), `material.cost_updated` (old → new amount and currency, protected by `Materials.ViewCost`), `material_batch.*`.
+- Out of scope here: stock, movements, minimum-stock checks and `Inventory.View/Manage` (T29), UI (T30), BOM, automatic consumption, valuation, purchase orders. Details: decision log "Materials and suppliers (T28)".
+
 ## Audit value protection
 
-`GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`, `quotation.created`, `quotation.items_updated`, `quotation.issued`, `invoice.created`, `invoice.items_updated`, `invoice.orders_updated`, `invoice.issued`, `payment.recorded`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.
+`GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`, `quotation.created`, `quotation.items_updated`, `quotation.issued`, `invoice.created`, `invoice.items_updated`, `invoice.orders_updated`, `invoice.issued`, `payment.recorded`) from callers without `Prices.View`, and material costs (`material.cost_updated`, T28) from callers without `Materials.ViewCost`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Register every new price- or cost-bearing action in `AuditValueProtection`.
 
 ## Settings and audit (T09)
 

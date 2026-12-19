@@ -12,6 +12,7 @@ import { PriceValue } from '../catalog/PriceValue';
 import { formatDate } from '../orders/orderDates';
 import { applyLineErrors } from '../orders/orderErrors';
 import { DentistField } from '../orders/OrderLookups';
+import { InvoicePaymentCard } from '../payments/InvoicePaymentCard';
 import { OrderLinesEditor, type LinesFormValues } from '../orders/OrderLinesEditor';
 import { OrderReference } from '../quotations/OrderReference';
 import { clean } from '../quotations/useNonIdempotentCreate';
@@ -91,6 +92,8 @@ function InvoiceView({ invoice, reload }: { invoice: Invoice; reload: Reload }) 
         )}
         <InvoiceActions invoice={invoice} onReload={reload} />
       </Card>
+
+      <InvoicePaymentCard invoice={invoice} onReload={() => void reload()} />
 
       <Card
         title={t('invoices.details.info')}

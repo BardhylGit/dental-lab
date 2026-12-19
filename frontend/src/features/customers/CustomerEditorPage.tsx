@@ -9,6 +9,7 @@ import { applyServerErrors } from '../../shared/forms/serverErrors';
 import { describeError } from '../../shared/ui/errorMessages';
 import { ErrorState, LoadingState } from '../../shared/ui/States';
 import { useCan } from '../auth/AuthProvider';
+import { CustomerBalanceCard } from '../payments/CustomerBalanceCard';
 import {
   currencies,
   useCreateCustomerMutation,
@@ -75,9 +76,15 @@ export function CustomerEditorPage() {
       <CustomerFormCard customer={customer.data} onReload={() => void customer.refetch()} />
       <DentistsSection customerId={customer.data.id} />
       <CustomerPricesSection customerId={customer.data.id} />
-      <FinancialPlaceholder />
+      <FinancialSection customer={customer.data} />
     </Space>
   );
+}
+
+/** The customer's balance per currency (T27) with Payments.View and Prices.View; otherwise the placeholder. */
+function FinancialSection({ customer }: { customer: CustomerDetails }) {
+  const can = useCan();
+  return can('Payments.View') && can('Prices.View') ? <CustomerBalanceCard customer={customer} /> : <FinancialPlaceholder />;
 }
 
 /** Placeholder for the customer's orders, documents and balance, which later tasks add (T11 scope). */

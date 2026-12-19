@@ -91,6 +91,26 @@ public static class AuditActions
     /// <summary>T26: a payment was reversed with a reason (no amounts).</summary>
     public const string PaymentReversed = "payment.reversed";
 
+    public const string MaterialCategoryCreated = "material_category.created";
+    public const string MaterialCategoryUpdated = "material_category.updated";
+    public const string MaterialCategoryDeleted = "material_category.deleted";
+
+    public const string SupplierCreated = "supplier.created";
+    public const string SupplierUpdated = "supplier.updated";
+    public const string SupplierDeleted = "supplier.deleted";
+
+    /// <summary>T28: material data (never the cost, which has its own action).</summary>
+    public const string MaterialCreated = "material.created";
+    public const string MaterialUpdated = "material.updated";
+    public const string MaterialDeleted = "material.deleted";
+
+    /// <summary>T28: the material's cost was set, changed or removed (values protected by <c>Materials.ViewCost</c>).</summary>
+    public const string MaterialCostUpdated = "material.cost_updated";
+
+    public const string MaterialBatchCreated = "material_batch.created";
+    public const string MaterialBatchUpdated = "material_batch.updated";
+    public const string MaterialBatchDeleted = "material_batch.deleted";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
@@ -108,6 +128,10 @@ public static class AuditActions
         QuotationCreated, QuotationUpdated, QuotationItemsUpdated, QuotationIssued, QuotationCancelled, QuotationConverted,
         InvoiceCreated, InvoiceUpdated, InvoiceItemsUpdated, InvoiceOrdersUpdated, InvoiceIssued, InvoiceCancelled,
         PaymentRecorded, PaymentReversed,
+        MaterialCategoryCreated, MaterialCategoryUpdated, MaterialCategoryDeleted,
+        SupplierCreated, SupplierUpdated, SupplierDeleted,
+        MaterialCreated, MaterialUpdated, MaterialDeleted, MaterialCostUpdated,
+        MaterialBatchCreated, MaterialBatchUpdated, MaterialBatchDeleted,
     ];
 }
 
@@ -127,15 +151,22 @@ public static class AuditEntityTypes
     public const string Quotation = "quotation";
     public const string Invoice = "invoice";
     public const string Payment = "payment";
+    public const string MaterialCategory = "material_category";
+    public const string Supplier = "supplier";
+    public const string Material = "material";
+    public const string MaterialBatch = "material_batch";
 
-    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order, OrderAttachment, Quotation, Invoice, Payment];
+    public static IReadOnlyList<string> All { get; } =
+        [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order, OrderAttachment, Quotation, Invoice, Payment,
+         MaterialCategory, Supplier, Material, MaterialBatch];
 }
 
 /// <summary>
 /// Audit values that need a permission beyond <c>Audit.View</c> (T12 correction): the database keeps the
 /// complete entry, and the API response hides the protected values from callers without that permission,
-/// using the caller's current permissions. Today only prices (<c>Prices.View</c>); inventory costs reuse
-/// this for <c>Materials.ViewCost</c> when they are audited.
+/// using the caller's current permissions: prices and amounts (<c>Prices.View</c>) and, since T28,
+/// material costs (<c>Materials.ViewCost</c>, only in <see cref="AuditActions.MaterialCostUpdated"/>; the
+/// other material actions never carry a cost).
 /// </summary>
 public static class AuditValueProtection
 {
@@ -167,6 +198,7 @@ public static class AuditValueProtection
             or AuditActions.InvoiceOrdersUpdated
             or AuditActions.InvoiceIssued
             or AuditActions.PaymentRecorded => Identity.Permissions.PricesView,
+        AuditActions.MaterialCostUpdated => Identity.Permissions.MaterialsViewCost,
         _ => null,
     };
 

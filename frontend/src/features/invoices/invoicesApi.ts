@@ -44,6 +44,22 @@ export interface InvoiceItem {
   readonly prices?: OrderItemPrices;
 }
 
+/** Derived from active payment allocations (D016, T26); never stored. */
+export const invoicePaymentStatuses = ['Unpaid', 'PartiallyPaid', 'Paid'] as const;
+
+export type InvoicePaymentStatus = (typeof invoicePaymentStatuses)[number];
+
+/**
+ * The payment state of an issued invoice, on `GET` responses for Payments.View only (absent for drafts,
+ * cancelled invoices, mutation responses and callers without Payments.View); the amounts also need
+ * Prices.View (omitted otherwise, never zero).
+ */
+export interface InvoicePaymentState {
+  readonly status: InvoicePaymentStatus;
+  readonly paidAmount?: number;
+  readonly outstandingAmount?: number;
+}
+
 export interface Invoice {
   readonly id: string;
   /** Null for drafts (drafts consume no number). */
@@ -66,6 +82,7 @@ export interface Invoice {
   readonly updatedAt: string;
   readonly issuedAt: string | null;
   readonly version: number;
+  readonly payment?: InvoicePaymentState;
 }
 
 /** A row of the invoice list; no patient references. */
@@ -82,6 +99,7 @@ export interface InvoiceSummary {
   /** Absent without Prices.View. */
   readonly total?: number;
   readonly createdAt: string;
+  readonly payment?: InvoicePaymentState;
 }
 
 /** An order that can be invoiced now (Ready/Delivered, not on an active issued invoice). Advisory only. */
@@ -264,7 +282,9 @@ export function useCreateInvoiceFromOrdersMutation() {
 
 /**
  * Stores the saved invoice (with its new version) and refreshes the lists; after issue or cancel also
- * the eligible orders and the orders (their invoicing state changed).
+ * the eligible orders, the orders (their invoicing state changed) and the payment views (what is owed
+ * changed). A mutation response carries no payment state: after issue the details are fetched again
+ * (useIssueInvoiceMutation); otherwise the details page says so and offers a reload.
  */
 function useInvoiceSaved(id: string, affectsOrders = false) {
   const queryClient = useQueryClient();
@@ -275,6 +295,7 @@ function useInvoiceSaved(id: string, affectsOrders = false) {
     if (affectsOrders) {
       void queryClient.invalidateQueries({ queryKey: eligibleKey });
       void queryClient.invalidateQueries({ queryKey: ['orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['payments'] });
     }
   };
 }
@@ -309,13 +330,21 @@ export function useReplaceInvoiceOrdersMutation(id: string) {
   });
 }
 
-/** Issues a draft with the caller's Idempotency-Key (Invoices.Create and Prices.View). */
+/**
+ * Issues a draft with the caller's Idempotency-Key (Invoices.Create and Prices.View). The issued invoice
+ * is shown at once from the response, then its details are fetched again: only `GET` carries the
+ * derived payment state (Unpaid right after issue), which the response doesn't.
+ */
 export function useIssueInvoiceMutation(id: string) {
   const api = useApiClient();
+  const queryClient = useQueryClient();
   const saved = useInvoiceSaved(id, true);
   return useMutation({
     mutationFn: ({ key, version }: KeyedRequest) => api.post<Invoice>(`${invoicePath(id)}/issue`, { version }, { headers: { [idempotencyKeyHeader]: key } }),
-    onSuccess: saved,
+    onSuccess: (invoice) => {
+      saved(invoice);
+      void queryClient.invalidateQueries({ queryKey: [...invoicesKey, 'detail', id] });
+    },
   });
 }
 

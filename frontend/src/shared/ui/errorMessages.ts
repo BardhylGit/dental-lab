@@ -59,7 +59,8 @@ type ErrorMessageKey =
   | 'errors.invoiceOrdersMismatch'
   | 'errors.invoiceBillingDataChanged'
   | 'errors.invoiceNotIssued'
-  | 'errors.orderInvoiced';
+  | 'errors.orderInvoiced'
+  | 'errors.invoiceHasActivePayments';
 
 // Stable backend error codes (ErrorCodes) → Albanian messages. Unknown codes fall back by status.
 const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
@@ -117,6 +118,7 @@ const messageByCode: Readonly<Record<string, ErrorMessageKey>> = {
   invoice_billing_data_changed: 'errors.invoiceBillingDataChanged',
   invoice_not_issued: 'errors.invoiceNotIssued',
   order_invoiced: 'errors.orderInvoiced',
+  invoice_has_active_payments: 'errors.invoiceHasActivePayments',
   internal_error: 'errors.serverError',
   service_unavailable: 'errors.serviceUnavailable',
 };
