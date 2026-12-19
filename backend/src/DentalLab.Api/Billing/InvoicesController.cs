@@ -35,7 +35,7 @@ public sealed class InvoicesController(InvoiceService invoices, DocumentPdfStore
     [HttpGet]
     [RequirePermission(Permissions.InvoicesView)]
     public async Task<ActionResult<PagedResult<InvoiceSummaryResponse>>> List([FromQuery] PageRequest paging, [FromQuery] InvoiceListFilter filter, CancellationToken cancellationToken) =>
-        Ok(await invoices.ListAsync(paging, filter, Caller().CanSeePrices, cancellationToken));
+        Ok(await invoices.ListAsync(paging, filter, Caller().CanSeePrices, cancellationToken, CurrentAccess().HasPermission(Permissions.PaymentsView)));
 
     /// <summary>
     /// Direct-invoice price preview (T25): the same query, validation and answer as
@@ -60,10 +60,11 @@ public sealed class InvoicesController(InvoiceService invoices, DocumentPdfStore
             ? Ok(await invoices.ListEligibleOrdersAsync(paging, filter, Caller().CanSeePrices, cancellationToken))
             : ForbiddenProblem();
 
+    /// <summary>The invoice; an issued invoice carries its derived payment state (T26) for callers with <c>Payments.View</c> (amounts also need <c>Prices.View</c>).</summary>
     [HttpGet("{id:guid}")]
     [RequirePermission(Permissions.InvoicesView)]
     public async Task<ActionResult<InvoiceResponse>> Get(Guid id, CancellationToken cancellationToken) =>
-        Result(await invoices.GetAsync(id, Caller().CanSeePrices, cancellationToken));
+        Result(await invoices.GetAsync(id, Caller().CanSeePrices, cancellationToken, CurrentAccess().HasPermission(Permissions.PaymentsView)));
 
     /// <summary>Creates a direct draft invoice (no order), priced by the server.</summary>
     [HttpPost]
@@ -140,7 +141,8 @@ public sealed class InvoicesController(InvoiceService invoices, DocumentPdfStore
     /// Cancels a draft or issued invoice with a reason (T24, D013). Needs <c>Invoices.Cancel</c> only; the
     /// response carries amounts only with <c>Prices.View</c>. Number, values and the original PDF stay; an
     /// issued invoice's orders are released for a new invoice. No idempotency key: the version and the
-    /// terminal status make a repeat a 409.
+    /// terminal status make a repeat a 409. An invoice with active payment allocations is refused with 409
+    /// <c>invoice_has_active_payments</c> (T26): reverse the payments first.
     /// </summary>
     [HttpPost("{id:guid}/cancel")]
     [RequirePermission(Permissions.InvoicesCancel)]
@@ -222,6 +224,7 @@ public static class BillingConfiguration
     public static IServiceCollection AddDentalLabBilling(this IServiceCollection services)
     {
         services.AddScoped<InvoiceOrderLinks>();
+        services.AddScoped<PaymentService>();
         services.AddScoped<InvoiceService>();
         return services;
     }

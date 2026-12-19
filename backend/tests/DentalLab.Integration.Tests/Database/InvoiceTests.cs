@@ -482,7 +482,7 @@ public sealed partial class InvoiceTests(PostgresServerFixture server) : Identit
             await ProblemDetailsAssert.IsProblemAsync(response, HttpStatusCode.Conflict, "invoice_not_editable");
         }
 
-        Assert.Equal(issued.GetRawText(), (await GetJsonAsync(admin, $"/api/invoices/{Id(issued)}")).GetRawText());
+        Assert.Equal(StoredInvoice(issued, paymentStatus: null), StoredInvoice(await GetJsonAsync(admin, $"/api/invoices/{Id(issued)}"), "Unpaid"));
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------------

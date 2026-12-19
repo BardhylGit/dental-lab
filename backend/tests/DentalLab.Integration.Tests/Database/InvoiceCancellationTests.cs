@@ -264,7 +264,7 @@ public sealed partial class InvoiceTests
 
         Assert.Equal("Issued", await Database.ScalarAsync<string>($"SELECT \"Status\" FROM billing.invoices WHERE \"Id\" = '{Id(issued)}'"));
         Assert.Equal("Issued,Issued", await Database.ScalarAsync<string>($"SELECT string_agg(\"InvoiceStatus\", ',') FROM billing.invoice_orders WHERE \"InvoiceId\" = '{Id(issued)}'"));
-        Assert.Equal(issued.GetRawText(), (await GetJsonAsync(admin, $"/api/invoices/{Id(issued)}")).GetRawText());
+        Assert.Equal(StoredInvoice(issued, paymentStatus: null), StoredInvoice(await GetJsonAsync(admin, $"/api/invoices/{Id(issued)}"), "Unpaid"));
         Assert.Equal(0, (await GetJsonAsync(admin, "/api/invoices/eligible-orders")).GetProperty("totalCount").GetInt32());
 
         await Database.ExecuteAsync("DROP TRIGGER t24_fail_cancel ON audit.entries; DROP FUNCTION audit.t24_fail_cancel();");

@@ -44,7 +44,7 @@ public static class InvoiceLifecycle
 
     /// <summary>
     /// Whether the status allows cancellation (D013): a draft or an issued invoice; never a cancelled one.
-    /// The payment guard (no active payment allocations) is added by T26.
+    /// The payment guard (no active payment allocations, T26) is checked by the service under the invoice lock.
     /// </summary>
     public static bool CanCancel(string status) => status is InvoiceStatuses.Draft or InvoiceStatuses.Issued;
 

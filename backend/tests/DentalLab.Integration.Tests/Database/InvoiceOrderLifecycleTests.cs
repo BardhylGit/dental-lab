@@ -63,7 +63,7 @@ public sealed partial class InvoiceTests
         Assert.Equal(D, ready.GetProperty("status").GetString());
 
         // The invoice is unchanged by all of it.
-        Assert.Equal(invoice.GetRawText(), (await GetJsonAsync(admin, $"/api/invoices/{Id(invoice)}")).GetRawText());
+        Assert.Equal(StoredInvoice(invoice, paymentStatus: null), StoredInvoice(await GetJsonAsync(admin, $"/api/invoices/{Id(invoice)}"), "Unpaid"));
 
         // After the invoice is cancelled through the API (T24) the normal rules return.
         await CancelInvoiceAsync(admin, invoice);

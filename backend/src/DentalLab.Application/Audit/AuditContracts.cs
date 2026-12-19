@@ -85,6 +85,12 @@ public static class AuditActions
     /// <summary>T24: a draft or issued invoice was cancelled (reason, number, released orders; no amounts).</summary>
     public const string InvoiceCancelled = "invoice.cancelled";
 
+    /// <summary>T26: a payment was recorded and allocated (amounts protected by <c>Prices.View</c>).</summary>
+    public const string PaymentRecorded = "payment.recorded";
+
+    /// <summary>T26: a payment was reversed with a reason (no amounts).</summary>
+    public const string PaymentReversed = "payment.reversed";
+
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSucceeded, LoginFailed, Logout, PasswordChanged,
@@ -101,6 +107,7 @@ public static class AuditActions
         OrderAttachmentAdded, OrderAttachmentRemoved,
         QuotationCreated, QuotationUpdated, QuotationItemsUpdated, QuotationIssued, QuotationCancelled, QuotationConverted,
         InvoiceCreated, InvoiceUpdated, InvoiceItemsUpdated, InvoiceOrdersUpdated, InvoiceIssued, InvoiceCancelled,
+        PaymentRecorded, PaymentReversed,
     ];
 }
 
@@ -119,8 +126,9 @@ public static class AuditEntityTypes
     public const string OrderAttachment = "order_attachment";
     public const string Quotation = "quotation";
     public const string Invoice = "invoice";
+    public const string Payment = "payment";
 
-    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order, OrderAttachment, Quotation, Invoice];
+    public static IReadOnlyList<string> All { get; } = [User, Role, Settings, Customer, Dentist, ProductCategory, Product, CustomerPrice, Order, OrderAttachment, Quotation, Invoice, Payment];
 }
 
 /// <summary>
@@ -139,6 +147,7 @@ public static class AuditValueProtection
         "sourceOrderId", "sourceOrderNumber", "issueDate",
         "sourceQuotationId", "sourceQuotationNumber", "orderId", "orderNumber",
         "kind", "orderCount", "orderNumbers",
+        "method", "paymentDate", "allocationCount", "invoiceNumbers",
     };
 
     /// <summary>The permission needed to see the values of <paramref name="action"/>, or null when Audit.View suffices.</summary>
@@ -156,7 +165,8 @@ public static class AuditValueProtection
             or AuditActions.InvoiceCreated
             or AuditActions.InvoiceItemsUpdated
             or AuditActions.InvoiceOrdersUpdated
-            or AuditActions.InvoiceIssued => Identity.Permissions.PricesView,
+            or AuditActions.InvoiceIssued
+            or AuditActions.PaymentRecorded => Identity.Permissions.PricesView,
         _ => null,
     };
 

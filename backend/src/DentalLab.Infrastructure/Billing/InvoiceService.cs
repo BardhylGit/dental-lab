@@ -49,6 +49,7 @@ public sealed class InvoiceService(
     PriceResolver prices,
     DocumentNumberAllocator numbers,
     DocumentPdfService pdfs,
+    PaymentService payments,
     TimeProvider timeProvider)
 {
     private const string IssueIdempotencyIndexName = "IX_invoices_IssueIdempotencyKey";
@@ -73,8 +74,11 @@ public sealed class InvoiceService(
             .Select(price => new Application.Orders.OrderPricePreviewItem(price.ProductId, price.StandardPrice, price.SuggestedPrice, price.Source))];
     }
 
-    /// <summary>Invoices, newest first, filtered server-side and paged. <see cref="InvoiceSummaryResponse.Total"/> only with <paramref name="includePrices"/>.</summary>
-    public async Task<PagedResult<InvoiceSummaryResponse>> ListAsync(PageRequest paging, InvoiceListFilter filter, bool includePrices, CancellationToken cancellationToken)
+    /// <summary>
+    /// Invoices, newest first, filtered server-side and paged. <see cref="InvoiceSummaryResponse.Total"/> only with
+    /// <paramref name="includePrices"/>; the derived payment state of issued invoices (T26) only with <paramref name="includePayments"/>.
+    /// </summary>
+    public async Task<PagedResult<InvoiceSummaryResponse>> ListAsync(PageRequest paging, InvoiceListFilter filter, bool includePrices, CancellationToken cancellationToken, bool includePayments = false)
     {
         ArgumentNullException.ThrowIfNull(paging);
         ArgumentNullException.ThrowIfNull(filter);
@@ -146,6 +150,9 @@ public sealed class InvoiceService(
             })
             .ToListAsync(cancellationToken);
 
+        var paid = includePayments
+            ? await payments.PaidAmountsAsync([.. rows.Where(row => row.Status == InvoiceStatuses.Issued).Select(row => row.Id)], cancellationToken)
+            : [];
         var items = rows.Select(row => new InvoiceSummaryResponse(
             row.Id,
             row.Number,
@@ -157,7 +164,12 @@ public sealed class InvoiceService(
             row.OrderCount,
             row.ItemCount,
             includePrices ? Currencies.AtScale(row.Currency, row.Total) : null,
-            row.CreatedAt))
+            row.CreatedAt)
+        {
+            Payment = includePayments && row.Status == InvoiceStatuses.Issued
+                ? PaymentService.State(row.Currency, row.Total, paid.GetValueOrDefault(row.Id), includePrices)
+                : null,
+        })
             .ToList();
 
         return new PagedResult<InvoiceSummaryResponse>(items, paging.Page, paging.PageSize, total);
@@ -226,7 +238,8 @@ public sealed class InvoiceService(
         return new PagedResult<EligibleOrderResponse>(items, paging.Page, paging.PageSize, total);
     }
 
-    public async Task<AdministrationResult<InvoiceResponse>> GetAsync(Guid id, bool includePrices, CancellationToken cancellationToken)
+    /// <summary>The invoice; with <paramref name="includePayments"/> (T26, <c>Payments.View</c>) an issued invoice also carries its derived payment state.</summary>
+    public async Task<AdministrationResult<InvoiceResponse>> GetAsync(Guid id, bool includePrices, CancellationToken cancellationToken, bool includePayments = false)
     {
         var invoice = await db.Set<Invoice>().AsNoTracking()
             .Include(row => row.Customer)
@@ -235,7 +248,19 @@ public sealed class InvoiceService(
             .Include(row => row.Orders).ThenInclude(link => link.Order)
             .AsSplitQuery()
             .SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
-        return invoice is null ? AdministrationResult.NotFound<InvoiceResponse>() : AdministrationResult.Ok(ToResponse(invoice, includePrices));
+        if (invoice is null)
+        {
+            return AdministrationResult.NotFound<InvoiceResponse>();
+        }
+
+        var response = ToResponse(invoice, includePrices);
+        if (includePayments && invoice.Status == InvoiceStatuses.Issued)
+        {
+            var paid = await payments.PaidAmountsAsync([invoice.Id], cancellationToken);
+            response = response with { Payment = PaymentService.State(invoice.Currency, invoice.Total, paid.GetValueOrDefault(invoice.Id), includePrices) };
+        }
+
+        return AdministrationResult.Ok(response);
     }
 
     // ---- Creation ---------------------------------------------------------------------------------
@@ -871,10 +896,13 @@ public sealed class InvoiceService(
     /// its order rows by id (<c>FOR UPDATE</c>). So a cancellation and an issuance of the same invoice, two
     /// cancellations, or a cancellation and an issuance of another invoice over the same orders are
     /// serialized, and an order mutation waiting for the order row sees the committed answer.</para>
-    /// <para>T26 must add the payment guard here, inside this transaction: an invoice with active payment
-    /// allocations can't be cancelled (D013). Payments don't exist yet, so nothing is checked for them.</para>
+    /// <para>Payment guard (T26, D013): an invoice with active payment allocations can't be cancelled; the
+    /// payments must be reversed first. Checked inside this transaction under the invoice row lock, which
+    /// payment recording and reversal take before touching allocations, so a payment and a cancellation can't
+    /// both succeed. The allocation check constraint (status copies kept by a cascading foreign key) makes
+    /// the database refuse the status change as well.</para>
     /// </remarks>
-    /// <returns>The cancelled invoice; 404; 409 <c>concurrency_conflict</c>, <c>invoice_transition_not_allowed</c> (already cancelled).</returns>
+    /// <returns>The cancelled invoice; 404; 409 <c>concurrency_conflict</c>, <c>invoice_transition_not_allowed</c> (already cancelled), <c>invoice_has_active_payments</c>.</returns>
     public async Task<AdministrationResult<InvoiceResponse>> CancelAsync(Guid id, CancelInvoiceRequest request, bool includePrices, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -894,6 +922,13 @@ public sealed class InvoiceService(
         if (!InvoiceLifecycle.CanCancel(invoice.Status))
         {
             return AdministrationResult.Conflict<InvoiceResponse>(InvoiceErrorCodes.TransitionNotAllowed);
+        }
+
+        // D013 payment guard (T26), under the invoice row lock that payment recording and reversal also take:
+        // the answer can't change before this transaction ends. The database check on the allocations is the final guard.
+        if (await payments.HasActiveAllocationsAsync(invoice.Id, cancellationToken))
+        {
+            return AdministrationResult.Conflict<InvoiceResponse>(InvoiceErrorCodes.HasActivePayments);
         }
 
         var orderIds = invoice.Orders.Select(link => link.OrderId).ToArray();
@@ -920,8 +955,18 @@ public sealed class InvoiceService(
             changes["orderNumbers"] = string.Join(", ", numbers.Order(StringComparer.Ordinal));
         }
 
-        invoice.Status = InvoiceStatuses.Cancelled; // an issued invoice's links follow in the database
-        return await SaveEditAsync(transaction, invoice, request.Version, AuditActions.InvoiceCancelled, changes, includePrices, cancellationToken);
+        invoice.Status = InvoiceStatuses.Cancelled; // an issued invoice's links (and allocations) follow in the database
+        try
+        {
+            return await SaveEditAsync(transaction, invoice, request.Version, AuditActions.InvoiceCancelled, changes, includePrices, cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.CheckViolation, ConstraintName: PaymentAllocationConfiguration.ActiveInvoiceIssuedConstraintName })
+        {
+            // Not reachable while the guard above runs under the invoice lock; the database check is final.
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            return AdministrationResult.Conflict<InvoiceResponse>(InvoiceErrorCodes.HasActivePayments);
+        }
     }
 
     // ---- PDF (T24) --------------------------------------------------------------------------------

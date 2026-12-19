@@ -284,15 +284,37 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 - Amounts only with `Prices.View` (omitted, never 0); manual prices on direct lines need `Prices.Override`; lines copied from orders are never repriced or edited.
 - Issuance revalidates the orders' billing data (409 `invoice_billing_data_changed`; recovery: `PUT /{id}/orders` with the same list, review, issue with a new key). `Ready → Delivered` and non-financial order changes never block it.
 - Orders on an active issued invoice: only `Ready → Delivered`; rework, reopen, cancel and line replacement are 409 `order_invoiced`.
-- **Cancellation (T24):** Draft or Issued → Cancelled (409 `invoice_transition_not_allowed` when already cancelled). Number, dates, lines, totals, snapshot, PDF and order links are kept; an issued invoice's links become `Cancelled` in the same statement, releasing the orders for a new invoice with a new number. Orders are never changed. The payment guard (no cancellation with active payment allocations) is **T26**.
+- **Cancellation (T24):** Draft or Issued → Cancelled (409 `invoice_transition_not_allowed` when already cancelled). Number, dates, lines, totals, snapshot, PDF and order links are kept; an issued invoice's links become `Cancelled` in the same statement, releasing the orders for a new invoice with a new number. Orders are never changed. **Payment guard (T26):** an invoice with active payment allocations is 409 `invoice_has_active_payments`; reverse the payments first.
 - **PDF (T24):** the original PDF as an attachment (`no-store`, `nosniff`), for issued and cancelled-after-issue invoices; 409 `invoice_not_issued` for drafts; generated on demand when pending; 503 `document_pdf_unavailable` + `Retry-After: 30` otherwise.
 - **Raw-SQL constraints:** `AK_invoices_Id_Status` and the cascading `FK_invoice_orders_invoices_InvoiceId_InvoiceStatus` are outside the EF model; a migration that changes `invoices.Status` or `invoice_orders.InvoiceStatus` must recreate them (guarded by `TheRawSqlInvoiceConstraintsSurviveTheFullMigrationChain`).
 - **Order invoicing state (T25):** every order response (`GET /api/orders/{id}` and order mutation responses; not the list) carries `invoiced` (true while the order is on an active issued invoice; no amounts, no invoice identity). `GET /api/orders/{id}` also returns `activeInvoice {id, number}` for callers with `Invoices.View` (null otherwise and in mutation responses). One indexed query; no migration.
+- **Payment state (T26):** `GET /api/invoices/{id}` and `GET /api/invoices` add `payment {status, paidAmount, outstandingAmount}` to issued invoices for callers with `Payments.View` (the amounts also need `Prices.View`). Mutation responses never carry it.
 - Details: decision log "Invoices (T23)", "Invoice cancellation and PDF download (T24)" and "Invoice UI (T25)".
+
+## Payments (T26)
+
+| Endpoint | Permissions |
+|---|---|
+| `GET /api/payments` (`customerId`, `currency`, `status`, `method`, `invoiceId`, `paymentDateFrom`/`paymentDateTo`, paging), `GET /api/payments/{id}` | `Payments.View` (amounts only with `Prices.View`) |
+| `GET /api/payments/outstanding-invoices` (`customerId`, `currency`, `search` on number, paging) | `Payments.View` + `Prices.View` |
+| `GET /api/payments/balances?customerId=` (invoiced/paid/outstanding per currency) | `Payments.View` + `Prices.View` |
+| `POST /api/payments` (header `Idempotency-Key`: a UUID; `customerId`, `currency`, `amount`, `method`, `paymentDate`, `reference?`, `notes?`, `allocations [{invoiceId, amount}]` 1–50) | `Payments.Manage` + `Prices.View` |
+| `POST /api/payments/{id}/reverse` (`reason` ≤ 500, `version`) | `Payments.Reverse` (amounts in the response only with `Prices.View`) |
+
+- Tables `billing.payments` and `billing.payment_allocations`; migration `20261219084018_AddPayments`. It adds the alternate key `(Id, CustomerId, Currency)` on `billing.invoices` and, as raw SQL, `AK_payments_Id_Status`, two cascading foreign keys (allocation status copies of the payment and the invoice, the invoice side reusing `AK_invoices_Id_Status`), and three triggers. The T23 raw-SQL invoice constraints are not touched.
+- **Rules (D016):** the amount is positive at the currency scale and equals the sum of the allocations; every invoice is issued, of the payment's customer and currency, and owes at least its allocation. No overpayment, prepayment, credit or FX. Methods `Cash`, `BankTransfer`, `Other`. The payment date is a business date: today or earlier (from 2000-01-01).
+- **Derived state:** paid = Σ active allocations; outstanding = total − paid; status `Unpaid` / `PartiallyPaid` / `Paid` (a zero-total invoice is `Paid`). Nothing is stored on the invoice.
+- **Recording transaction:** replay check → invoice rows `FOR UPDATE` by id → replay check again → status, customer/currency and outstanding checks under the locks → payment + allocations + audit → commit. A replay (same key, user and request) returns the original payment (201); the key with a different request is 409 `idempotency_key_reused`.
+- **Reversal:** Active → Reversed with a reason (409 `payment_transition_not_allowed` when already reversed, `concurrency_conflict` for a stale version). The allocations follow in the same statement and stop counting; nothing is deleted.
+- **Lock order:** invoice rows by id, then the payment row. Invoice cancellation takes the same invoice lock and checks for active allocations, so a payment and a cancellation can't both win.
+- **Database guards:** composite foreign keys keep one customer and currency; the check `ck_payment_allocations_active_invoice_issued` (with the status copies) refuses an active allocation on a non-issued invoice and cancelling an invoice with active allocations; the insert trigger `payment_allocations_within_total` locks the invoice and refuses allocations above its total; `payments_guard` and `payment_allocations_guard` refuse deletes and any change other than a reversal.
+- **Error codes:** `payment_invoice_not_payable`, `payment_invoices_mismatch`, `payment_exceeds_outstanding`, `payment_transition_not_allowed`, `idempotency_key_reused`; invoices: `invoice_has_active_payments`.
+- **Audit:** `payment.recorded` (amounts protected by `Prices.View`; method, date, invoice numbers visible) and `payment.reversed` (reason, invoice numbers; no amounts). Reference and notes are never audited.
+- Details: decision log "Payments (T26)".
 
 ## Audit value protection
 
-`GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`, `quotation.created`, `quotation.items_updated`, `quotation.issued`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.
+`GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`, `quotation.created`, `quotation.items_updated`, `quotation.issued`, `invoice.created`, `invoice.items_updated`, `invoice.orders_updated`, `invoice.issued`, `payment.recorded`) from callers without `Prices.View`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Add future cost-bearing actions to `AuditValueProtection` with `Materials.ViewCost`.
 
 ## Settings and audit (T09)
 

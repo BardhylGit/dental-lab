@@ -60,6 +60,9 @@ public static class InvoiceErrorCodes
 
     /// <summary>503 (T24): the original PDF isn't available right now (still being generated or generation failed); retry later.</summary>
     public const string PdfUnavailable = "document_pdf_unavailable";
+
+    /// <summary>409 (T26, D013): the invoice has active payment allocations; reverse those payments before cancelling it.</summary>
+    public const string HasActivePayments = "invoice_has_active_payments";
 }
 
 /// <summary>
@@ -193,7 +196,16 @@ public sealed record InvoiceResponse(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     DateTime? IssuedAt,
-    uint Version);
+    uint Version)
+{
+    /// <summary>
+    /// T26: the derived payment state of an issued invoice, only in <c>GET /api/invoices/{id}</c> for callers
+    /// with <c>Payments.View</c> (amounts also need <c>Prices.View</c>); omitted for drafts, cancelled
+    /// invoices, other callers and mutation responses.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public InvoicePaymentState? Payment { get; init; }
+}
 
 /// <summary>A row of <c>GET /api/invoices</c>; <see cref="Total"/> only with <c>Prices.View</c>. No patient references.</summary>
 public sealed record InvoiceSummaryResponse(
@@ -207,7 +219,12 @@ public sealed record InvoiceSummaryResponse(
     int OrderCount,
     int ItemCount,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Total,
-    DateTime CreatedAt);
+    DateTime CreatedAt)
+{
+    /// <summary>T26: as <see cref="InvoiceResponse.Payment"/> (issued invoices, <c>Payments.View</c>; amounts also <c>Prices.View</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public InvoicePaymentState? Payment { get; init; }
+}
 
 /// <summary>An order that can be invoiced now (advisory); <see cref="Total"/> only with <c>Prices.View</c>. No patient reference.</summary>
 public sealed record EligibleOrderResponse(

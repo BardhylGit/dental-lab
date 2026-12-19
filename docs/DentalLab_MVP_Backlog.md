@@ -972,7 +972,7 @@ flowchart LR
 ### Acceptance criteria dhe testet
 
 - [x] Teste për PDF, anulim, rifaturim të kontrolluar, retry dhe konkurrencë: anulim draft-i dhe fature të lëshuar (direkte, një porosi, e përmbledhur), lirim atomik i lidhjeve (përfshirë rollback të detyruar), rikthim i rregullave të porosisë me endpoint-et reale, rifaturim me numër të ri, anulime konkurruese, anulim kundër lëshimit, kundër lëshimit të faturës që mbivendoset dhe kundër rework-ut; shkarkim PDF, 503 + `Retry-After`, gjenerim sipas kërkesës pas anulimit.
-- [ ] **Ndalo anulim me pagesa aktive derisa të kthehen me reversal: i paverifikuar, shtyhet në T26** (pagesat nuk ekzistojnë ende; nuk u krijua asnjë entitet fiktiv).
+- [x] **Ndalo anulim me pagesa aktive derisa të kthehen me reversal:** i shtyrë nga T24, implementuar dhe verifikuar në T26 (2026-12-19): 409 `invoice_has_active_payments` nën lock-un e faturës, plus kontroll në databazë; teste me pagesë, reversal dhe gara pagesë/anulim.
 - [x] Dokumenti i anuluar mbetet në histori (numri, data, rreshtat, totalet, PDF-ja origjinale byte për byte, lidhjet me porositë si histori).
 - [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-18): backend 926/926 (Domain 194, Application 223, Architecture 37, Integration 472), 0 skipped, build 0/0, integrimi 7 min 31 s. Frontend: lint, typecheck, 331/331 (pas një riekzekutimi: testi ekzistues i T22 "shows the source quotation on order details…" dështoi njëherë nën ngarkesë), build (chunk-u kryesor 1 180,72 kB), `verify:dist`.
 - [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
@@ -990,7 +990,7 @@ flowchart LR
 - Preview total, finalizim, PDF dhe anulim.
 - Trajto konfliktin 409.
 
-**Statusi:** Implementuar (2026-12-19), në pritje të miratimit. Pa migrim, pa leje ose status të ri, pa varësi të reja. Shtesat e backend-it: `invoiced` në çdo përgjigje porosie, `activeInvoice {id, number}` në `GET /api/orders/{id}` vetëm me `Invoices.View`, dhe `GET /api/invoices/price-preview` (`Invoices.Create` + `Prices.View`). Detajet: decision log "Invoice UI (T25)".
+**Statusi:** Miratuar (2026-12-19), përfshirë të pesë grupet e vendimeve të raportit (shtesat e kontratës së backend-it, ndryshimet e përbashkëta të frontend-it, totali paraprak në klient, ndryshimet e testeve ekzistuese, etiketat shqipe). Rezultatet e pranuara: backend 928/928, frontend 359/359, chunk-u kryesor 1 191,65 kB. E2E i vendosur mbetet në T35; optimizimi i bundle-it, nëse duhet, shtyhet në T27. Pa migrim, pa leje ose status të ri, pa varësi të reja. Shtesat e backend-it: `invoiced` në çdo përgjigje porosie, `activeInvoice {id, number}` në `GET /api/orders/{id}` vetëm me `Invoices.View`, dhe `GET /api/invoices/price-preview` (`Invoices.Create` + `Prices.View`). Detajet: decision log "Invoice UI (T25)".
 
 ### Acceptance criteria dhe testet
 
@@ -1019,11 +1019,13 @@ flowchart LR
 - Status pagese i derivuar.
 - Pa FX, parapagime, mbipagesa ose kredi klienti.
 
+**Statusi:** Implementuar (2026-12-19), në pritje të miratimit. Migrimi `20261219084018_AddPayments` (verifikuar vetëm me Testcontainers). Pa leje të reja, pa UI (T27). Endpoint-et: `GET /api/payments`, `GET /api/payments/{id}`, `GET /api/payments/outstanding-invoices`, `GET /api/payments/balances`, `POST /api/payments` (`Idempotency-Key`), `POST /api/payments/{id}/reverse`; gjendja e derivuar e pagesës në `GET /api/invoices[/{id}]`. Mbrojtja e anulimit nga T24 është plotësuar. Detajet: decision log "Payments (T26)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] Teste për pagesë të pjesshme, shumë fatura, overpayment, anulim, retry, konkurrencë dhe ndarje ALL/EUR.
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Teste për pagesë të pjesshme, shumë fatura, overpayment, anulim, retry, konkurrencë dhe ndarje ALL/EUR: pagesë e pjesshme dhe e plotë me status të derivuar; një pagesë për disa fatura (atomike); mbipagesë (edhe me një lek); klient/monedhë të ndryshme, draft dhe faturë e anuluar; anulim i refuzuar me pagesa aktive dhe i lejuar pas reversal-it; retry me të njëjtin çelës, çelës i ripërdorur, pesë kërkesa identike njëkohësisht; pagesa konkurruese në një faturë; pagesë/reversal kundër anulimit; rollback i detyruar; bilance ALL/EUR të ndara; mbrojtjet e databazës; leje (403) dhe fshehja e shumave pa `Prices.View`, edhe në audit.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-19): backend 974/974 (Domain 205, Application 248, Architecture 37, Integration 484), 0 skipped, build 0/0, integrimi 3 min 13 s, TRX në `.tmp/t26-trx`. Ekzekutimi i parë i fokusuar kishte 3 dështime në teste ekzistuese të faturave që krahasonin përgjigjen e mutacionit me `GET` (fusha e re e derivuar `payment`); u korrigjuan duke krahasuar të gjitha fushat e ruajtura dhe duke verifikuar veçmas statusin e pagesës. Frontend (pa ndryshime kodi): lint, typecheck, build (chunk-u kryesor 1 191,65 kB), `verify:dist`; `npm test` 359/359 (26 skedarë) në ekzekutimin e dytë. Ekzekutimi i parë kishte 11 dështime nga 359, të shkaktuara nga një Modern Standby 22-minutësh (një test në ekzekutim për çdo skedar, rreth 1 300 s secili); u ripërsëritën vetëm testet.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ### Diagram
 

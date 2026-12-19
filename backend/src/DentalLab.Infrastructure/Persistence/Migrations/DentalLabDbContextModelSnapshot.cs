@@ -350,6 +350,164 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateOnly>("PaymentDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("ReversedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReversedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("PaymentDate");
+
+                    b.HasIndex("ReversedByUserId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("CustomerId", "PaymentDate");
+
+                    b.HasIndex(new[] { "IdempotencyKey" }, "IX_payments_IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("payments", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_payments_amount_all_whole", "\"Currency\" <> 'ALL' OR \"Amount\" = trunc(\"Amount\")");
+
+                            t.HasCheckConstraint("ck_payments_amount_positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("ck_payments_currency", "\"Currency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_payments_fingerprint", "\"RequestFingerprint\" ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_payments_method", "\"Method\" IN ('Cash', 'BankTransfer', 'Other')");
+
+                            t.HasCheckConstraint("ck_payments_reversal_fields", "(\"Status\" = 'Reversed') = (\"ReversedAt\" IS NOT NULL) AND (\"Status\" = 'Reversed') = (\"ReversedByUserId\" IS NOT NULL) AND (\"Status\" = 'Reversed') = (\"ReversalReason\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_payments_status", "\"Status\" IN ('Active', 'Reversed')");
+                        });
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.PaymentAllocation", b =>
+                {
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("InvoiceStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("PaymentId", "InvoiceId");
+
+                    b.HasIndex("InvoiceId", "PaymentStatus");
+
+                    b.HasIndex("InvoiceId", "CustomerId", "Currency");
+
+                    b.HasIndex("PaymentId", "CustomerId", "Currency");
+
+                    b.ToTable("payment_allocations", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_allocations_active_invoice_issued", "\"PaymentStatus\" <> 'Active' OR \"InvoiceStatus\" = 'Issued'");
+
+                            t.HasCheckConstraint("ck_payment_allocations_amount_all_whole", "\"Currency\" <> 'ALL' OR \"Amount\" = trunc(\"Amount\")");
+
+                            t.HasCheckConstraint("ck_payment_allocations_amount_positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("ck_payment_allocations_currency", "\"Currency\" IN ('ALL', 'EUR')");
+
+                            t.HasCheckConstraint("ck_payment_allocations_invoice_status", "\"InvoiceStatus\" IN ('Draft', 'Issued', 'Cancelled')");
+
+                            t.HasCheckConstraint("ck_payment_allocations_payment_status", "\"PaymentStatus\" IN ('Active', 'Reversed')");
+                        });
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Catalog.CustomerProductPrice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1803,6 +1961,47 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.Payment", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Customers.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReversedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Customer");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.PaymentAllocation", b =>
+                {
+                    b.HasOne("DentalLab.Infrastructure.Billing.Invoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId", "CustomerId", "Currency")
+                        .HasPrincipalKey("Id", "CustomerId", "Currency")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DentalLab.Infrastructure.Billing.Payment", null)
+                        .WithMany("Allocations")
+                        .HasForeignKey("PaymentId", "CustomerId", "Currency")
+                        .HasPrincipalKey("Id", "CustomerId", "Currency")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Invoice");
+                });
+
             modelBuilder.Entity("DentalLab.Infrastructure.Catalog.CustomerProductPrice", b =>
                 {
                     b.HasOne("DentalLab.Infrastructure.Customers.Customer", null)
@@ -2050,6 +2249,11 @@ namespace DentalLab.Infrastructure.Persistence.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("Orders");
+                });
+
+            modelBuilder.Entity("DentalLab.Infrastructure.Billing.Payment", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 
             modelBuilder.Entity("DentalLab.Infrastructure.Catalog.Product", b =>
