@@ -9,6 +9,7 @@
       "active": "Porosi aktive",
       "activeHelp": "Në pritje, në punim ose gati",
       "dueToday": "Me afat sot",
+      "dueTodayHelp": "Porosi të hapura me afat dorëzimi sot; jo dorëzime të kryera",
       "overdue": "Me vonesë",
       "ready": "Gati për dorëzim",
       "openList": "Shiko porositë",

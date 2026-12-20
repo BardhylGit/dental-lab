@@ -1358,6 +1358,62 @@ The backlog's "Dashboard dhe raporte bazë": one read-only endpoint and the land
 
 **Still open:** deployed E2E of the dashboard (T35).
 
+**Approved (2026-12-20):** T31, including all eight reported decisions (section permissions with `Prices.View`; "dorëzime sot" as open orders due today; the month-to-date periods and all-time outstanding; the 7-day, 10-row deadline list; the dashboard on `/` without a menu entry; the quick links and their permissions; no inventory indicators; the additive `excludeCancelled` filter) and the three T30 corrections; the table's "proposed" status is superseded. Accepted results: backend 1,120/1,120, frontend 414/414, main production chunk 1,192.50 kB. Required with the approval: the due-today label must not suggest completed deliveries. Done in T32: the figure "Me afat sot" now shows the line "Porosi të hapura me afat dorëzimi sot; jo dorëzime të kryera" (tested).
+
+## Security hardening (T32)
+
+Review of the whole application (backend, frontend, configuration, dependencies, Git history) against the backlog's T32 list. Findings are classified as **verified** (a defect that exists in the code or configuration) or **theoretical** (a risk without a demonstrated defect). No migration, no new permission, no new dependency (one transitive version pin), no change to an approved business rule. Server-level IIS, TLS, NTFS, firewall and PostgreSQL settings stay with T33 (installation) and are listed there as checks.
+
+### Findings and fixes
+
+| # | Severity | Kind | Finding | Fix |
+|---|---|---|---|---|
+| 1 | Medium (advisories: High and Moderate) | Verified (dependency), not reachable | `System.Security.Cryptography.Pkcs` **8.0.1**, pulled in by PDFsharp 6.2.4, is affected by CVE-2026-84008 (GHSA-846f-f764-76mx, CPU exhaustion in `SignedCms.CheckSignature`) and CVE-2026-70162 (GHSA-2fmv-rv2c-59x7, `EnvelopedCms.Decode` on Windows). DentalLab never signs PDFs or parses CMS/PKCS#7 data, so the vulnerable code isn't reachable | Transitive pin to **8.0.2** (the patched release of the same line; MIT, Microsoft) in `Directory.Packages.props` (central transitive pinning). PDFsharp itself stays 6.2.4 (D020). `dotnet list package --vulnerable --include-transitive` now reports nothing |
+| 2 | Low | Verified (configuration) | API responses other than file downloads had no `X-Content-Type-Options`, framing protection, CSP or `Cache-Control`, and the API sent no HSTS. JSON with prices, balances and patient references could stay in a shared workstation's browser cache | `SecurityHeadersMiddleware` on every response (also ProblemDetails from the exception handler and status-code pages): `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox`, and `Cache-Control: no-store` unless the endpoint set its own. HSTS `max-age=2592000` (30 days, no subdomains, no preload) on HTTPS outside Development |
+| 3 | Low | Verified (configuration) | Both IIS sites would send `Server` and `X-Powered-By`; the frontend site had no CSP or other security headers and accepted every HTTP verb | API `web.config`: `removeServerHeader`, `X-Powered-By` removed. Frontend `web.config`: the same, only `GET`/`HEAD`, and `Content-Security-Policy` (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.dentallab.lan; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, HSTS 30 days. Takes effect when the sites are installed (T33) |
+| 4 | High (operational) | Verified (Git history) | A 5-character password literal was committed on 2026-12-06 in `dfe186a` (`appsettings.Local.example.json`, `scripts/update-db.ps1`, for the `postgres` superuser connection) and `773bfcd` (`appsettings.json`, for the `dentallab` user). It is not in the current tree (placeholders only), but it remains in history, which is on `origin/main` (GitHub). No other secret file, key or certificate was ever committed; the bootstrap admin script reads the password interactively | **Not fixed in code** (no rotation, no history rewrite, by instruction). Manual action required: see "Credential rotation" below |
+
+Reviewed with **no defect found** (existing tests cover them; T32 added the regression tests listed under Verification):
+- **Authorization:** every action declares `[RequirePermission]`, `[Authorize]` or `[AllowAnonymous]` (deny-by-default convention, `AuthorizationPolicyTests`); the only anonymous endpoints are login, logout, the antiforgery token, the two health checks and (outside Production only) the OpenAPI document. Every financial endpoint needs its permission plus `Prices.View` for amounts, PDFs, balances, outstanding invoices, price preview and creation; responses omit amounts otherwise. Costs need `Materials.ViewCost`. Child resources (attachments) are reached only through their parent (another order's id is 404). Role and user administration follow the permission-subset rule and the last-administrator invariant under one advisory lock.
+- **Authentication and sessions:** `__Host-` cookies (HttpOnly, Secure, SameSite=Strict, host-only), 60-minute idle and 12-hour absolute lifetime, account state, role, permissions and security stamp read from the database on every request (immediate revocation), lockout after 5 failures for 15 minutes, one generic `invalid_credentials`.
+- **CSRF and CORS:** antiforgery on every POST/PUT/PATCH/DELETE action; explicit origin allow-list, no wildcard, HTTPS required in Production, startup fails otherwise.
+- **XSS:** no `dangerouslySetInnerHTML`, `eval` or inline script in the frontend; React escapes all text; downloads are `attachment` with `nosniff` and a sandbox CSP; uploads are checked by content (JPG/PNG/PDF/STL/PLY/OBJ; logo PNG/JPEG), never by `Content-Type`; no SVG or HTML is accepted. No token, session or permission is kept in browser storage.
+- **Files:** attachments, PDFs and the logo are stored under server-generated names below the data root (no client path is ever used), write-once, published before the row commits, never served statically, streamed only through authorized endpoints; uploads are size-limited while streaming.
+- **Financial and inventory integrity under concurrency:** unchanged and covered by the existing concurrency tests (row locks in the documented order, `xmin` versions, idempotency keys with fingerprints, partial unique index for active invoice links, append-only payments and ledger with triggers).
+- **Audit:** complete for the backlog's list (roles and permissions, prices, documents, order reopening, payments and reversals, stock, plus users, settings, customers, catalog, attachments, materials); price- and cost-bearing entries are protected by `AuditValueProtection`; patient references and client file names are never audit values; the table is append-only.
+- **Logging and errors:** sensitive names masked, no request bodies, headers or query strings logged, no stack traces or exception messages in responses (existing tests).
+- **Production configuration:** no secret in committed settings, OpenAPI only outside Production, `appsettings.Local.json` read only in Development and never published, secrets file outside the webroot, Data Protection keys outside the app folder.
+- **npm:** `npm audit` reports 0 vulnerabilities (all and production-only).
+
+### Theoretical risks (not fixed; documented)
+
+| Risk | Assessment |
+|---|---|
+| No request rate limit on login | Per-account lockout (5 failures, 15 minutes) stops guessing against one account; spraying one password over all accounts from the LAN is still possible at a slow rate. LAN-only, a handful of accounts. A per-IP limiter (ASP.NET Core built-in, no dependency) is possible but needs a decision on limits shared by the lab's workstations |
+| `style-src 'unsafe-inline'` in the frontend CSP | Needed by Ant Design's runtime styles (no nonce is possible on a static site). Script execution stays restricted to `'self'` |
+| The CSP `connect-src` names the API host | The default `https://api.dentallab.lan` must be replaced at deployment when the API host name differs (T33 step). A wrong value fails closed (the browser blocks API calls) |
+| Patient references in issued documents | Immutable by design; see the runbook below and "What needs a separate decision" there |
+| OpenAPI document | Anonymous outside Production; a non-Production environment name on the server would expose the API description (no data). T33 must set `ASPNETCORE_ENVIRONMENT=Production` (default when unset) |
+| .NET 9 out of support since 2026-11-10 | **Accepted risk** (approved stack decision). No .NET runtime security patches after the last 9.0.x release; the deployment uses the latest 9.0.x Hosting Bundle. Upgrading to a supported LTS release is a separate change that needs approval |
+| Database owner can drop the protection triggers | Accepted in D029; the new guard test detects a migration that loses them, not a manual change on the server |
+
+### Credential rotation (manual, outstanding)
+The values are not repeated here. Required before production use and recommended now:
+1. Change the password of the native PostgreSQL **`postgres`** superuser and of the **`dentallab`** application user on every machine where either ever used the value committed in `dfe186a`/`773bfcd` (`ALTER ROLE ... PASSWORD` through `\password`, as in `backend/database/README.md`), and anywhere else that value was reused.
+2. Update the developer's `dotnet user-secrets` or git-ignored `appsettings.Local.json` with the new `dentallab` password (and any tool that stored the old one, e.g. pgAdmin).
+3. Production uses its own passwords set interactively at installation (T33), never the historical value.
+4. History is not rewritten (by instruction): the value stays readable to anyone with access to the repository, so it must be treated as public. The rotation closes the exposure; deleting history would not, because clones may exist.
+Status: **open until the user confirms the rotation.**
+
+### Patient-reference minimization
+Manual procedure (D002): `docs/runbooks/patient-reference-minimization.md`. Order and draft references can be cleared in the application (audited as "changed", no value); issued and cancelled documents, their PDFs and cancelled orders keep theirs (immutable financial records). Changing those would need a new decision.
+
+### Verification (2026-12-20)
+Backend: `dotnet restore`, `dotnet build` 0 warnings / 0 errors; `dotnet test DentalLab.sln` **1,132/1,132** (Domain 256, Application 307, Architecture 39, Integration 530 on Testcontainers PostgreSQL 17), 0 skipped; 12 new tests (`SecurityHeadersTests` 8, `DatabaseGuardTests` 2, `ApiWebConfigTests` 2); no existing test changed; no migration (`PersistenceModelTests` asserts no pending model changes). `dotnet list package --vulnerable --include-transitive`: two advisories before the pin, none after. Frontend: `npm run lint`, `npm run typecheck`, `npm test` **417/417** (29 files; 3 new `web.config` tests, the due-today note added to an existing dashboard test), no warnings in the test output (the Ant Design deprecation warnings deferred from T14 no longer occur), `npm run build` (no chunk warning), `npm run verify:dist` (83 files, 80 hashed assets, new CSP and header checks), `npm audit` 0 vulnerabilities. **Main chunk 1,192.50 kB** (unchanged; `DashboardPage` 11.97 kB). History: the first focused run failed `UniquenessGuaranteesExist` because PostgreSQL stores the partial-index predicate with a cast; the assertion was relaxed to the meaning, but the first full run used binaries built before that fix and failed the same test (1 of 530); after a rebuild the full run passed.
+
+### Checks for T33 (server installation, not done in T32)
+TLS 1.2+ only (Schannel), certificate and SNI bindings for both sites, NTFS ACLs (app pool identities, data root, secrets file, keys), firewall (443 from the LAN only, no 5432), PostgreSQL `listen_addresses='localhost'` and `scram-sha-256`, `ASPNETCORE_ENVIRONMENT=Production`, replacing `connect-src` in the frontend `web.config` when the API host name differs, and checking the response headers of both sites over HTTPS.
+
 ## Engineering requirements (approved with T01)
 
 ### Financial integrity

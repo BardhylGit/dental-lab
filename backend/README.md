@@ -365,6 +365,14 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 - **`finance`** (`periodStart` = first day of the business month, `periodEnd` = today): `invoiced` (issued invoices with an issue date in the period; `Invoices.View` + `Prices.View`), `collected` (active payments dated in the period) and `outstanding` (all issued invoices' totals minus active allocations, now), both with `Payments.View` + `Prices.View`. Each list has ALL then EUR at the currency scale; never converted or added together. Missing permissions omit the list (and the section) instead of returning zeros.
 - Details: decision log "Dashboard (T31)".
 
+## Security hardening (T32)
+
+- **Response headers** (`Configuration/SecurityHeaders.cs`): every response, ProblemDetails included, has `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox` and `Cache-Control: no-store` (unless the endpoint set its own). HSTS `max-age=2592000` on HTTPS outside Development.
+- **`web.config`:** `removeServerHeader="true"` and no `X-Powered-By` (IIS 10+); the request limit for attachments is unchanged.
+- **Dependencies:** `System.Security.Cryptography.Pkcs` is pinned to 8.0.2 (patched; PDFsharp 6.2.4 references 8.0.1). Check with `dotnet list DentalLab.sln package --vulnerable --include-transitive`.
+- **Database guards:** `DatabaseGuardTests` asserts that every raw-SQL trigger and status constraint, and the numbering, idempotency and active-invoice unique indexes, exist after migrating an empty database. A new raw-SQL guard is added to that list.
+- Patient references: `docs/runbooks/patient-reference-minimization.md`. Findings and residual risks: decision log "Security hardening (T32)".
+
 ## Audit value protection
 
 `GET /api/audit` hides price amounts (`product.prices_updated`, `customer_price.*`, `order.created`, `order.items_updated`, `quotation.created`, `quotation.items_updated`, `quotation.issued`, `invoice.created`, `invoice.items_updated`, `invoice.orders_updated`, `invoice.issued`, `payment.recorded`) from callers without `Prices.View`, and material costs (`material.cost_updated`, T28) from callers without `Materials.ViewCost`: the event stays listed with its identifying fields, and each other field `x` becomes `"xChanged": true`. The database keeps the full entry. Register every new price- or cost-bearing action in `AuditValueProtection`.

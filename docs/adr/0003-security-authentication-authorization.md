@@ -86,7 +86,7 @@ erDiagram
 - Visible only through the permissions of the order or document that contains them.
 - Never written to logs or error responses.
 - Printed on PDFs only according to the separate quotation and invoice settings.
-- Retention and manual minimization are documented in T32.
+- Retention and manual minimization are documented in T32: `docs/runbooks/patient-reference-minimization.md` (order and draft references can be cleared; issued documents and their PDFs stay immutable).
 
 ### Configuration and secrets (D028)
 - `appsettings.json` and `appsettings.Production.json` hold non-secret settings only.
@@ -127,6 +127,11 @@ erDiagram
   - Database protection: triggers reject `UPDATE`, `DELETE` and `TRUNCATE`. Not tamper-proof against the database owner (D029).
   - Read with `Audit.View` through `GET /api/audit` (filtered, paged).
 - **Protected values (T12 correction, 2026-12-08):** `Audit.View` never bypasses a data permission. Entries keep their complete values in the database, and the API response hides values the caller may not see, using the caller's current permissions (`AuditValueProtection`). The event itself stays visible: identifying fields keep their values and every other field `x` becomes `"xChanged": true`. Prices (`product.prices_updated`, `customer_price.*`) need `Prices.View`; inventory costs will need `Materials.ViewCost` in the same way.
+
+### Response headers (implemented in T32)
+- **API:** every response (also ProblemDetails) carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a deny-all `Content-Security-Policy` with `sandbox`, and `Cache-Control: no-store` unless an endpoint sets its own. HSTS (30 days, no subdomains, no preload) on HTTPS outside Development. IIS `Server` and `X-Powered-By` headers are removed in `web.config`.
+- **Frontend site** (`web.config`): only `GET`/`HEAD`; `Content-Security-Policy` with scripts only from `'self'`, `connect-src` limited to `'self'` and the API origin (set at deployment to match `config.json`), `style-src 'unsafe-inline'` for Ant Design's runtime styles, no framing; the same nosniff, referrer and HSTS headers; no `Server`/`X-Powered-By`.
+- Findings, residual risks and the T33 checks: decision log, "Security hardening (T32)".
 
 ### Logging
 - Serilog logs structured events with a correlation ID. Redaction covers passwords, cookies, antiforgery tokens, connection strings and patient references.

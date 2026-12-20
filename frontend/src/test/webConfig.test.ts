@@ -53,4 +53,49 @@ describe('public/web.config (IIS)', () => {
   it('maps .json to application/json so config.json is served correctly', () => {
     expect(document.querySelector('mimeMap[fileExtension=".json"]')?.getAttribute('mimeType')).toBe('application/json');
   });
+
+  // T32 hardening.
+  const siteHeader = (name: string) =>
+    [...document.querySelectorAll('customHeaders > add')].find(
+      (add) => add.closest('location') === null && add.getAttribute('name') === name,
+    )?.getAttribute('value');
+
+  it('accepts only GET and HEAD and sends no Server or X-Powered-By header', () => {
+    const filtering = document.querySelector('security > requestFiltering');
+    expect(filtering?.getAttribute('removeServerHeader')).toBe('true');
+    expect(filtering?.querySelector('verbs')?.getAttribute('allowUnlisted')).toBe('false');
+    const verbs = [...(filtering?.querySelectorAll('verbs > add') ?? [])].map((add) => [add.getAttribute('verb'), add.getAttribute('allowed')]);
+    expect(verbs).toEqual([
+      ['GET', 'true'],
+      ['HEAD', 'true'],
+    ]);
+    expect(document.querySelector('customHeaders > remove[name="X-Powered-By"]')).not.toBeNull();
+  });
+
+  it('sends a Content-Security-Policy that allows only local code and the API origin', () => {
+    const policy = Object.fromEntries(
+      (siteHeader('Content-Security-Policy') ?? '')
+        .split(';')
+        .map((directive) => directive.trim().split(/\s+/))
+        .map(([name = '', ...values]) => [name, values]),
+    );
+
+    expect(policy['default-src']).toEqual(["'self'"]);
+    expect(policy['script-src']).toEqual(["'self'"]);
+    expect(policy['object-src']).toEqual(["'none'"]);
+    expect(policy['frame-ancestors']).toEqual(["'none'"]);
+    expect(policy['base-uri']).toEqual(["'self'"]);
+    // config.json from this site plus exactly one HTTPS API origin (no wildcard, no path).
+    expect(policy['connect-src']).toHaveLength(2);
+    expect(policy['connect-src']?.[0]).toBe("'self'");
+    expect(policy['connect-src']?.[1]).toMatch(/^https:\/\/[a-z0-9.-]+(:\d+)?$/);
+    expect(Object.values(policy).flat().join(' ')).not.toMatch(/unsafe-eval|\*/);
+  });
+
+  it('sends nosniff, no framing, no referrer and a modest HSTS', () => {
+    expect(siteHeader('X-Content-Type-Options')).toBe('nosniff');
+    expect(siteHeader('X-Frame-Options')).toBe('DENY');
+    expect(siteHeader('Referrer-Policy')).toBe('no-referrer');
+    expect(siteHeader('Strict-Transport-Security')).toBe('max-age=2592000');
+  });
 });

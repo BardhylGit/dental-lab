@@ -1157,7 +1157,7 @@ flowchart LR
 - Data Europe/Tirane.
 - Permission për financat.
 
-**Statusi:** Implementuar (2026-12-20), në pritje të miratimit. `GET /api/dashboard` (`Dashboard.View`) llogarit çdo herë në databazë, pa ruajtje, cache apo punë në sfond: porosi aktive, me afat sot, me vonesë, gati dhe listën e afateve (7 ditë, deri në 10 rreshta) me `Orders.View`; faturuar dhe arkëtuar këtë muaj dhe detyrimet, veç e veç për ALL dhe EUR, vetëm me `Invoices.View`/`Payments.View` bashkë me `Prices.View`. Të anuluarat (porosi, fatura) dhe pagesat e kthyera përjashtohen. Datat sipas Europe/Tirane. UI: faqja kryesore `/` tregon panelin për përdoruesit me `Dashboard.View` (chunk i veçantë me `sq.dashboard.json`), me lidhje të shpejta sipas lejeve; pa grafikë. Pa leje të reja, pa migrim, pa varësi. Detajet: decision log "Dashboard (T31)".
+**Statusi:** Miratuar (2026-12-20), përfshirë të tetë vendimet e raportuara dhe tre korrigjimet e T30. Rezultatet e pranuara: backend 1 120/1 120, frontend 414/414, main chunk 1 192,50 kB. Kërkesë me miratimin: etiketa "Me afat sot" nuk duhet të nënkuptojë dorëzime të kryera; u plotësua në T32 me shënimin "Porosi të hapura me afat dorëzimi sot; jo dorëzime të kryera". `GET /api/dashboard` (`Dashboard.View`) llogarit çdo herë në databazë, pa ruajtje, cache apo punë në sfond: porosi aktive, me afat sot, me vonesë, gati dhe listën e afateve (7 ditë, deri në 10 rreshta) me `Orders.View`; faturuar dhe arkëtuar këtë muaj dhe detyrimet, veç e veç për ALL dhe EUR, vetëm me `Invoices.View`/`Payments.View` bashkë me `Prices.View`. Të anuluarat (porosi, fatura) dhe pagesat e kthyera përjashtohen. Datat sipas Europe/Tirane. UI: faqja kryesore `/` tregon panelin për përdoruesit me `Dashboard.View` (chunk i veçantë me `sq.dashboard.json`), me lidhje të shpejta sipas lejeve; pa grafikë. Pa leje të reja, pa migrim, pa varësi. Detajet: decision log "Dashboard (T31)".
 
 ### Acceptance criteria dhe testet
 
@@ -1189,19 +1189,21 @@ flowchart LR
   - Rishikim i NTFS ACL, firewall-it, aksesit të DB vetëm në localhost dhe ACL të skedarit të sekreteve.
 - **Të dhënat e pacientit:** minimizim të dhënash pacienti dhe procedurë manuale anonimizimi/retention sipas D002.
 
+**Statusi:** Implementuar (2026-12-20), në pritje të miratimit. Rishikim i plotë i aplikacionit; detajet dhe gjetjet sipas rëndësisë: decision log "Security hardening (T32)". Ndryshimet: header-a sigurie në çdo përgjigje të API-së (nosniff, pa framing, pa referrer, CSP që ndalon gjithçka, `no-store`, HSTS 30 ditë jashtë Development); `web.config` i të dy site-ve pa header-at Server/X-Powered-By; site-i i frontend-it vetëm GET/HEAD, me CSP (`connect-src` vetëm për origjinën e API-së) dhe header-a sigurie; `System.Security.Cryptography.Pkcs` (transitive nga PDFsharp) nga 8.0.1 në 8.0.2 për CVE-2026-84008 dhe CVE-2026-70162 (kodi i prekur nuk përdoret); test regresioni për trigger-at dhe constraint-et raw SQL; procedura manuale për referencën e pacientit (`docs/runbooks/patient-reference-minimization.md`). Pa migrim, pa leje të reja, pa varësi të reja. Hardening-u i serverit (TLS, NTFS, firewall, PostgreSQL, vendosja e `connect-src`) kontrollohet në T33. Rrotullimi i fjalëkalimit të ekspozuar në historikun e Git mbetet i hapur deri në konfirmimin e përdoruesit.
+
 ### Acceptance criteria dhe testet
 
-- [ ] Teste negative për çdo grup API.
+- [x] Teste negative për çdo grup API: çdo grup ka teste 403 dhe teste fshehjeje çmimesh/kostosh nga detyrat T06–T31; T32 shtoi testet e header-ave të sigurisë, të `web.config` dhe të mbrojtjeve të databazës.
 
-- [ ] Asnjë endpoint financiar i pambrojtur.
+- [x] Asnjë endpoint financiar i pambrojtur: çdo veprim deklaron leje (deny by default, `AuthorizationPolicyTests`); shumat, PDF-të, bilancet dhe krijimi kërkojnë edhe `Prices.View`.
 
-- [ ] Audit i plotë.
+- [x] Audit i plotë: role, çmime, dokumente, rihapje porosish, pagesa/reversale dhe stok (plus përdorues, cilësime, klientë, katalog, bashkëngjitje, materiale); vlerat e çmimeve dhe kostove të mbrojtura.
 
-- [ ] Dokumento rreziqet e mbetura.
+- [x] Dokumento rreziqet e mbetura: decision log "Security hardening (T32)" (rreziqet teorike, rrotullimi i kredencialeve, kontrollet për T33).
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-20): backend build 0/0, 1 132/1 132 (Domain 256, Application 307, Architecture 39, Integration 530), 0 skipped; frontend lint, typecheck, 417/417 (29 skedarë), build (main chunk 1 192,50 kB), `verify:dist`; `npm audit` 0, NuGet pa paketa të cenueshme pas pin-it. E2E mbetet për T35.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

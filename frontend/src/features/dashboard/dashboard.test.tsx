@@ -78,6 +78,8 @@ describe('dashboard', () => {
     expect(await screen.findByTestId('dashboard-today')).toHaveTextContent('Sot: 20.12.2026');
     expect(screen.getByTestId('dashboard-orders-active')).toHaveTextContent('14');
     expect(screen.getByTestId('dashboard-orders-dueToday')).toHaveTextContent('3');
+    // Due today means open orders whose due date is today, never deliveries already made.
+    expect(screen.getByText('Porosi të hapura me afat dorëzimi sot; jo dorëzime të kryera')).toBeInTheDocument();
     expect(screen.getByTestId('dashboard-orders-overdue')).toHaveTextContent('2');
     expect(screen.getByTestId('dashboard-orders-ready')).toHaveTextContent('5');
 

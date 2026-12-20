@@ -65,7 +65,7 @@ src/
   features/<module>/        one folder per backend module
   shared/forms/             React Hook Form field with Ant Design layout, API validation errors on fields
   test/                     test setup and helpers
-public/web.config           IIS: SPA fallback (URL Rewrite) and cache headers
+public/web.config           IIS: SPA fallback (URL Rewrite), cache and security headers (CSP)
 dev/config.json             development runtime config, never in dist/
 scripts/verify-dist.mjs     production output checks
 ```
@@ -188,6 +188,7 @@ scripts/verify-dist.mjs     production output checks
 
 - `/` shows the dashboard to users with Dashboard.View (lazy `features/dashboard/DashboardPage`, never downloaded without the permission); others see the welcome card.
 - `GET /api/dashboard` returns only the sections the user may see: order figures and the deadline list (Orders.View), invoiced (Invoices.View + Prices.View), collected and outstanding (Payments.View + Prices.View). The UI shows the server's numbers for the server's Europe/Tirane `today`; amounts are only formatted, one column per currency, never added together. No charts.
+- "Me afat sot" counts open orders due today and says so in its note; it never means deliveries already made (there is no delivery timestamp).
 - Quick links appear per permission (new order, quotation, invoice, payment, inventory movement).
 - Strings: `dashboard.*` in `src/i18n/sq.dashboard.json`, registered by `features/dashboard/translations.ts`.
 
@@ -201,4 +202,7 @@ scripts/verify-dist.mjs     production output checks
 `dist/` contains `index.html`, `web.config`, `favicon.svg` and content-hashed files under `assets/`. `web.config` (needs the IIS URL Rewrite Module):
 
 - rewrites extensionless client routes to `/index.html`, but never existing files, `/assets/*` or any path with a file extension, so a missing `config.json` stays a 404;
-- sends `no-cache` by default (`index.html` and client routes are always revalidated), `no-store` for `config.json`, and caches `/assets/*` for a year as immutable.
+- sends `no-cache` by default (`index.html` and client routes are always revalidated), `no-store` for `config.json`, and caches `/assets/*` for a year as immutable;
+- (T32) accepts only GET and HEAD, removes `Server` and `X-Powered-By`, and sends `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and HSTS (30 days).
+
+**Deployment step (CSP):** `connect-src` in `web.config` names the API origin, by default `https://api.dentallab.lan`. It must equal the origin of `apiBaseUrl` in the deployed `config.json` (scheme://host[:port]); replace it in the deployed `web.config` when the API host name differs. A mismatch fails closed: the browser blocks every API call and the console shows a CSP violation. `src/test/webConfig.test.ts` and `npm run verify:dist` check the policy (scripts only from `'self'`, one HTTPS API origin, no `unsafe-eval`, no wildcard). `style-src 'unsafe-inline'` is needed by Ant Design's runtime styles.

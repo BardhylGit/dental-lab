@@ -79,6 +79,7 @@ builder.Services.AddControllers(options =>
 });
 builder.Services.AddDentalLabOpenApi();
 builder.Services.AddDentalLabCors(builder.Configuration, builder.Environment);
+builder.Services.AddDentalLabHsts();
 builder.Services.AddHealthChecks().AddDbContextCheck<DentalLabDbContext>("database", tags: [HealthTags.Ready]);
 
 var app = builder.Build();
@@ -89,6 +90,9 @@ if (bootstrapAdmin)
 }
 
 app.UseMiddleware<CorrelationIdMiddleware>();
+
+// nosniff, no framing, no referrer, deny-all CSP, no-store by default; HSTS outside Development (T32).
+app.UseDentalLabSecurityHeaders();
 app.UseSerilogRequestLogging(options => LoggingConfiguration.ConfigureRequestLogging(options, app.Services));
 app.UseExceptionHandler();
 app.UseStatusCodePages();

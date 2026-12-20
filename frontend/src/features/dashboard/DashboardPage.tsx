@@ -98,7 +98,7 @@ function OrdersSection({ orders, today }: { orders: DashboardOrders; today: stri
   const { t } = useTranslation();
   const indicators = [
     { key: 'active', title: t('dashboard.orders.active'), value: orders.active, help: t('dashboard.orders.activeHelp') },
-    { key: 'dueToday', title: t('dashboard.orders.dueToday'), value: orders.dueToday },
+    { key: 'dueToday', title: t('dashboard.orders.dueToday'), value: orders.dueToday, help: t('dashboard.orders.dueTodayHelp') },
     { key: 'overdue', title: t('dashboard.orders.overdue'), value: orders.overdue, danger: orders.overdue > 0 },
     { key: 'ready', title: t('dashboard.orders.ready'), value: orders.ready },
   ];

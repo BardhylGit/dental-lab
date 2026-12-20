@@ -43,6 +43,18 @@ if (files.includes('web.config')) {
   if (!/<location path="config\.json">[\s\S]*?value="no-store"[\s\S]*?<\/location>/.test(webConfig)) {
     fail('web.config does not serve config.json with no-store.');
   }
+  // T32: security headers.
+  const csp = /name="Content-Security-Policy"\s+value="([^"]*)"/.exec(webConfig)?.[1];
+  if (!csp) fail('web.config sends no Content-Security-Policy.');
+  else {
+    if (!/script-src 'self';/.test(csp)) fail("Content-Security-Policy must restrict scripts to 'self'.");
+    if (!/connect-src 'self' https:\/\/[a-z0-9.-]+(:\d+)?;/.test(csp)) fail('Content-Security-Policy connect-src must name one HTTPS API origin.');
+    if (/unsafe-eval|\*/.test(csp)) fail('Content-Security-Policy must not allow eval or wildcards.');
+  }
+  for (const header of ['X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy', 'Strict-Transport-Security']) {
+    if (!new RegExp(`name="${header}"`).test(webConfig)) fail(`web.config does not send ${header}.`);
+  }
+  if (!/removeServerHeader="true"/.test(webConfig)) fail('web.config does not remove the Server header.');
 }
 
 // 3. Assets are content-hashed (safe for immutable caching).
@@ -86,6 +98,6 @@ if (failures.length > 0) {
 }
 
 console.log(`dist verification passed (${files.length} files, ${assets.length} hashed assets).`);
-console.log('  web.config: SPA rewrite, no-cache default, config.json no-store, immutable /assets; config.json absent; no source maps.');
+console.log('  web.config: SPA rewrite, no-cache default, config.json no-store, immutable /assets, CSP and security headers; config.json absent; no source maps.');
 console.log('  HTML/CSS: no external references; JS: no CDN, remote-font or analytics hosts.');
 console.log(`  Hosts that appear only as text in bundled JS (documentation links, XML namespaces): ${[...hostsInJavaScript].sort().join(', ') || 'none'}`);

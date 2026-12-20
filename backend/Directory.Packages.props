@@ -39,6 +39,13 @@
       licence and compatibility; any change of licensing model needs explicit approval.
     -->
     <PackageVersion Include="PDFsharp-MigraDoc" Version="6.2.4" />
+    <!--
+      Transitive pin (T32): PDFsharp 6.2.4 references System.Security.Cryptography.Pkcs 8.0.1, affected by
+      CVE-2026-84008 / CVE-2026-70162 (denial of service in SignedCms/EnvelopedCms). 8.0.2 is the patched
+      release of the same line (MIT, Microsoft). DentalLab never signs PDFs or parses CMS data, so the
+      vulnerable code isn't reachable; the pin removes the vulnerable version anyway.
+    -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">
