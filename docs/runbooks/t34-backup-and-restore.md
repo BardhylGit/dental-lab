@@ -33,24 +33,44 @@ deleted during a backup, every file the dump refers to is in the same snapshot.
 
 ## 2. Choose the backup destination (decision of the laboratory)
 
-The scripts take the locations as settings. Before production, decide and record (decision log, "Backup (T34)"):
+The scripts take the locations as settings. Before production, decide and record the choice (decision log,
+"Backup and recovery (T34)"). All three locations are allowed (policy of 2026-12-20):
 
-- **Primary repository:** a separate internal disk, a USB disk that stays connected, or a NAS share
-  (`\\nas\dentallab-backup`). **Not** the drive of `<DataRoot>`: the daily status then carries the warning
-  `repository_on_data_volume`, because a disk failure would take both.
+| Primary repository | Protects against | Does not protect against |
+|---|---|---|
+| Same disk as the data (another folder, e.g. `D:\DentalLabBackup`; never inside `<DataRoot>`) | Mistakes, deleted or damaged files, failed deployments | Disk failure, file-system damage, theft, fire, ransomware on the server: data and backups are lost together |
+| Separate internal or USB disk | The above plus failure of the data disk | Loss of the whole server, theft, fire, ransomware reaching the disk |
+| NAS share (`\\nas\dentallab-backup`) | The above plus loss of the server | Loss of the building; a NAS writable by other users |
+
+- **Same disk** is allowed and not a release blocker. The daily status then always carries the warning
+  `repository_on_data_volume` (shown in the administrators' alert as a reminder of the risk). An off-site copy
+  removes most of the risk.
 - **Off-site copy (strongly recommended):** a second repository on a disk that is rotated and taken off site, or on
   another building's NAS. Configure it as `-SecondaryRepository`; when the rotated disk is absent, the backup still
   succeeds with the warning `secondary_repository_unavailable`.
 - **Repository password:** chosen when registering (at least 20 characters; prompted twice, not shown). Write it
   down and keep **two offline copies** (for example, with the lab owner and in a safe). **Without it, no backup can
   be restored.** The same password protects the secondary repository.
-- **Size:** the first snapshot holds everything; later ones add only changes (deduplicated). Plan at least three
-  times the size of `<DataRoot>\files` plus the database dump, and watch the free-space warning.
+- **Size:** the first snapshot holds everything; later ones add only new data (incremental, deduplicated). Stored
+  files are written once and stored once. The nightly full `pg_dump` is compressed, so each retained snapshot
+  adds about one compressed dump (at most about 23 with the 7/4/12 retention). Plan at least three times the size
+  of `<DataRoot>\files` plus 25 times the dump, and watch the free-space warning.
 
 ## 3. One-time set-up
 
-1. Copy `restic.exe` (0.20.0, BSD-2-Clause) to the offline media and note its SHA-256 from the official release
-   page. For 0.20.0 `windows_amd64`: `bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe`.
+1. On an internet-connected workstation (not the server), download `restic_0.20.0_windows_amd64.zip`,
+   `SHA256SUMS` and `SHA256SUMS.asc` from the official restic release page (github.com/restic/restic/releases).
+   **Before release, verify the signature** with GnuPG (for example Gpg4win on that workstation):
+   ```
+   gpg --recv-keys CF8F18F2844575973F79D4E191A6868BD3F7A907
+   gpg --verify SHA256SUMS.asc SHA256SUMS
+   ```
+   The result must be "Good signature" from the restic release key. Check the fingerprint against the restic
+   documentation ("Verifying releases") rather than trusting this runbook alone. Then check that the zip's SHA-256
+   is in `SHA256SUMS`, unpack it and copy `restic.exe`, `SHA256SUMS` and `SHA256SUMS.asc` to the offline media.
+   SHA-256 of the 0.20.0 `windows_amd64` executable used in the tests:
+   `bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe` (matched `SHA256SUMS`; the signature was
+   **not** verified during development).
 2. Preflight (read-only, changes nothing):
    ```
    .\deploy\Register-DentalLabOperations.ps1 -AppRoot C:\DentalLab -DataRoot D:\DentalLabData `
@@ -109,7 +129,7 @@ administrator; the next run validates it (`settings_invalid` otherwise).
 | `disk_space_low` | Below 10 GB or 10 % | Free space or enlarge the disk |
 | `certificate_expiring` / `certificate_expired` / `certificate_missing` | TLS certificate | Renew (`t33-installation.md` section 4.7) |
 | `orphan_files_found` / `unknown_files_found` | Files no row refers to / names the server never creates | See section 5 |
-| `repository_on_data_volume` | Repository on the data drive | Move the repository to another disk |
+| `repository_on_data_volume` | Repository on the data drive (allowed, documented risk) | Expected with a same-disk repository; reduce the risk with an off-site copy or move to another disk |
 | `secondary_*` | Off-site copy failed or absent | Connect the off-site disk |
 | `event_log_unavailable` | The event source isn't registered | Re-run the registration |
 
@@ -124,11 +144,13 @@ The daily maintenance compares `files\attachments|documents|settings` with the d
 - **Deletable** in `Delete` mode only: unreferenced files older than the grace period (7 days) **that are in the
   last successful snapshot**, and temporary `*.tmp` files older than the grace period. Deletion never runs during
   a backup (operations lock).
-- Default mode is **Report**: a CSV in `logs\maintenance\orphans-<time>.csv` (folder, name, size, state; no
-  content, no client file names) and the warning `orphan_files_found`. Switching to `Delete` is a decision (see the
-  decision log) and is done by running `Register-DentalLabOperations.ps1` again with `-OrphanCleanupMode Delete`
-  (it also grants the account modify on `files`); after a restore, extra unreferenced files are normal (files
-  saved after the dump).
+- Mode is **Report**: a CSV in `logs\maintenance\orphans-<time>.csv` (folder, name, size, state; no content, no
+  client file names) and the warning `orphan_files_found`. After a restore, extra unreferenced files are normal
+  (files saved after the dump).
+- **Delete mode is not approved** (2026-12-20) and must not be enabled until its safety against concurrent API file
+  publication (an upload or PDF published while the cleanup runs) has been verified and approved. Technically it
+  would be enabled by running `Register-DentalLabOperations.ps1` again with `-OrphanCleanupMode Delete`. Until
+  then, unreferenced files stay on disk; review the CSV occasionally.
 
 ## 6. Restore
 
@@ -178,9 +200,21 @@ PDFs are restored byte for byte; they are never regenerated.
   `status\backup.json`); the alert reports a backup overdue after 26 hours.
 - **RTO (approved target 4 h):** measured by the restore test: snapshot restore + database restore + verification +
   API start, plus deployment time on a new server.
-- Every quarter, on a separate test machine or VM: restore the latest snapshot, recreate and restore the database,
-  run `Test-DentalLabRestore.ps1`, start the API on the restored data, open a few documents, and record the times,
-  the snapshot date and the result in `docs/runbooks/t34-verification-checklist.md` (section B).
+- Every quarter:
+  1. **Full repository integrity check** of every repository (primary and off-site), on the server as
+     administrator, outside the backup window (it reads the whole repository and can take long on a NAS or USB
+     disk; the weekly task only reads a 10 % sample):
+     ```
+     C:\DentalLab\ops\tools\restic.exe -r F:\DentalLabBackup --password-file D:\DentalLabData\ops\restic-password.txt check --read-data
+     ```
+     It must end with "no errors were found". Do not run it while the backup task runs (it takes a repository
+     lock; a backup started meanwhile would fail and be reported).
+  2. On a separate test machine or VM: restore the latest snapshot, recreate and restore the database, run
+     `Test-DentalLabRestore.ps1`, start the API on the restored data, open a few documents.
+  3. Record the check result, the times, the snapshot date and the result in
+     `docs/runbooks/t34-verification-checklist.md` (section B).
+- WAL archiving and point-in-time recovery are not used (policy of 2026-12-20): a restore returns to the last
+  nightly backup.
 
 ## 8. Changing the database password later
 

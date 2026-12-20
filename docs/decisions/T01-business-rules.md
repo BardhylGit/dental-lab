@@ -1509,6 +1509,67 @@ Implementation and automated verification (2026-12-20) in isolated temporary env
 ### Outstanding (not verified)
 Every item of `docs/runbooks/t34-verification-checklist.md` section B: registration on the real server (account, ACLs, tasks, event source), scheduled runs, real destinations and off-site rotation, a restore on an isolated Windows VM, RPO/RTO with the real data size and hardware, the alert in a browser, disk and certificate warnings. T33 manual verification. Credential rotation (production blocker). T35 (deployed E2E) is not started.
 
+### T34 approval and final backup policy (2026-12-20)
+**Approved:** the T34 implementation and automated verification, all seven reported decisions and the four T33 amendments. **T33 and T34: Awaiting Manual Verification.** Recorded results: `Test-Deployment.ps1` 112/112, `Test-ReleasePackages.ps1` 11/11, `Test-DatabaseAndRuntime.ps1` 17/17, `Test-BackupAndRestore.ps1` 29/29, backend 1,153/1,153, frontend 421/421 (main chunk 1,192.82 kB).
+
+Final backup policy (ADR 0005 "Backup policy (final)"); the existing implementation already satisfies it, so no script changed:
+- **Destination:** the repository may be on the same disk (another folder, never inside the data root), a separate disk or a NAS. **Same disk is not a production release blocker**; its risk (disk failure, theft, fire or ransomware takes data and backups together) is documented, and the warning `repository_on_data_volume` stays as a reminder. Off-site copy optional, recommended.
+- **Database:** nightly full `pg_dump` (custom format). **Files:** restic incremental, deduplicated snapshots (write-once files stored once; the compressed dump adds about one dump per retained snapshot).
+- **Retention:** 7 daily / 4 weekly / 12 monthly. **Weekly:** partial check (10 %), `forget --prune`, check. **Quarterly:** full `restic check --read-data` as part of the recovery test (runbook section 7).
+- **restic:** the official release's `SHA256SUMS` signature must be verified before release (not done during development; checklist T34 B15).
+- **Orphan cleanup:** report-only. **Delete mode is not approved** until its safety against concurrent API file publication is verified (checklist T34 B17).
+- **Not introduced:** WAL archiving, point-in-time recovery, replication or other backup infrastructure. RPO 24 h, RTO 4 h.
+Approved decisions recorded: restic 0.20.0 (BSD-2-Clause) as the backup tool; the administrators' alert endpoint and UI; schedule 01:30 / Sunday 04:00 / 06:30 and the reported parameters; account hardening (deny interactive/RDP logon) as a manual step; repository password custody (≥ 20 characters, two offline copies).
+
+## Final verification and release (T35)
+
+Preparation only (2026-12-20): complete automated verification, dependency checks, release documentation and the
+consolidated manual acceptance checklist. **No release was published, nothing was tagged, and the project is not
+production-ready.** No feature, migration, permission, dependency or source change; nothing changed on the machine
+(the local `node_modules` was reinstalled from the unchanged lockfile, see below).
+
+### Deliverables
+- `docs/runbooks/t35-release-acceptance-checklist.md`: verified results vs outstanding manual checks for T33, T34 and
+  T35, the production release gates G1–G7, the deployed end-to-end acceptance E1–E13, UAT U1–U4.
+- `docs/runbooks/t35-release-procedure.md`: compatible versions, release candidate and tag, reproducible build from a
+  clean clone, automated verification of the candidate, release sequence.
+- `docs/release/DentalLab-1.0.0-release-notes.md` (draft for both applications) and
+  `docs/release/manuali-i-shkurter.md` (short user manual in Albanian, for UAT).
+
+### Verified (2026-12-20, commit `d2d16ff`, packages `1.0.0-t35.1`, `gitDirty: false`)
+Backend build 0 warnings; tests **1,153/1,153**; no vulnerable package; frontend lint, typecheck, tests **421/421**,
+build (main chunk 1,192.82 kB), `verify:dist`, `npm audit` 0; `Test-Deployment.ps1` **112/112**;
+`Test-ReleasePackages.ps1` **11/11**; `Test-DatabaseAndRuntime.ps1` **17/17**; `Test-BackupAndRestore.ps1` **29/29**.
+Reproducibility: two builds of the same commit and version — frontend package identical (88/88 files); backend
+80/83 identical, `DentalLab.Api.dll` (+ `.pdb`) and `efbundle.exe` differ by a few build-identity bytes. Hence the
+built zip (SHA-256 + manifest) is the artifact of record and is never rebuilt under the same version.
+History: `npm ci` failed because a running local Vite dev server locks native binaries; it had already removed part
+of `node_modules`, which was restored with `npm install` (lockfile unchanged, `npm ls` clean). The first `npm test`
+run, in parallel with the backend integration tests, had 10 timeouts; the rerun alone passed.
+Dependency notes (no change made): `xunit` 2.9.3 is marked legacy (tests only; xunit.v3 is the successor); 16
+frontend packages have newer patch/minor releases (TypeScript 7 is a new major).
+
+### Not done in T35 (reasons)
+- **CI:** no CI exists in the repository. A workflow (GitHub Actions: backend build/test with Docker, frontend
+  lint/test/build, Windows script checks) runs third-party actions on GitHub and needs approval; not added.
+- **Automated browser E2E (Playwright):** would be a new dependency (Apache-2.0) and needs the deployed IIS sites;
+  not added. The critical flows are covered by the integration and frontend tests and must be accepted manually on
+  the deployed sites (checklist C3).
+- Every manual check, UAT and accountant confirmation (gates G2–G6).
+
+### Release blockers (open)
+G1 credential rotation; G2 real IIS verification (T33 B); G3 backup and recovery verification (T34 B, including the
+restic signature and a full repository check); G4 deployed end-to-end acceptance (C3); G5 UAT; G6 accountant
+confirmation; G7 packages built from a clean tag with completed release notes.
+
+### Decisions requiring approval
+1. CI workflow on GitHub Actions (or none for the MVP).
+2. Playwright browser E2E suite against the deployed sites (new dev dependency) or manual E2E only for 1.0.0.
+3. Investigating the non-deterministic bytes in `DentalLab.Api.dll` / `efbundle.exe`, or accepting "built zip is the
+   artifact of record".
+4. Dependency maintenance after release (patch updates; xunit.v3) as separate changes.
+5. The release sequence in `t35-release-procedure.md` section 6.
+
 ## Engineering requirements (approved with T01)
 
 ### Financial integrity
@@ -1546,8 +1607,8 @@ The client sends an idempotency key, which is stored with the result. A repeat r
 |---|---|---|---|
 | Exact Windows edition (D022) | ✅ Resolved 2026-12-20 (T33 approval): Windows Server 2022/2025 Standard | — | — |
 | Physical server hardware (D022) | ✅ Target approved 2026-12-20 (4+ cores, 16 GB, SSD, data volume, UPS); the actual machine is a manual step | Production installation | — |
-| Physical backup destination (D024) | Before production (T34 implemented it as a setting; proposal in the T34 section) | Production backups (`Register-DentalLabOperations.ps1`) | T02–T34 |
-| Off-site backup availability (D024) | Before production (optional secondary repository) | Off-site protection | T02–T34 |
+| Physical backup destination (D024) | ✅ Policy resolved 2026-12-20: same disk, separate disk or NAS all allowed (same disk = documented risk, not a blocker); the laboratory records its choice at registration | — | — |
+| Off-site backup availability (D024) | ✅ Resolved 2026-12-20: optional, recommended | — | — |
 | Docker Desktop licence verification (D032) | Before adopting Docker Desktop | **Running the PostgreSQL integration tests** (Testcontainers only) | Development, build, unit and architecture tests |
 | Accounting and non-fiscal document compliance (D008) | Before production use | Production go-live (T35 UAT) | All development tasks |
 | Upgrade from .NET 9 (out of support since 2026-11-10) to a supported LTS release (D019) | Recommended as soon as practical, ideally before production; a separate approved change | Nothing (accepted risk) | All tasks |

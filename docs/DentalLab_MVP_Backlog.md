@@ -1305,7 +1305,9 @@ Përgatitja (2026-12-20): skriptet në `deploy/windows/` (instalim i përsërits
 - Restore në ambient të izoluar Windows.
 - Dokumento UPS, RPO/RTO të propozuara (24 h / 4 h).
 
-**Statusi:** Implementuar (2026-12-20), në pritje të miratimit dhe të verifikimit manual në server. Skriptet në `deploy/windows/` (backup: DB së pari në snapshot të eksportuar, skedarët së dyti në repository restic të enkriptuar me kopje off-site opsionale; mirëmbajtja javore `check` → `forget --prune` 7/4/12 → `check`; mirëmbajtja ditore: log-e, disk, certifikata, skedarë pa referencë; regjistrimi i llogarisë `svc-dentallab-ops` dhe i task-eve; restore në dosje të re; rikrijimi dhe restore i DB; verifikimi i restore-it). Alert për administratorët: `GET /api/settings/operations-status` (`Settings.Manage`) dhe njoftim në UI. Runbook-et `docs/runbooks/t34-backup-and-restore.md` dhe `t34-verification-checklist.md`. Pa migrim, pa permission të ri, pa dependency të re NuGet/npm; mjet i ri në server: restic 0.20.0 (BSD-2-Clause). Asnjë ndryshim në IIS, PostgreSQL native, Task Scheduler, kredenciale ose Windows. Destinacioni fizik i backup-it dhe kopja off-site mbeten vendim i laboratorit (të konfigurueshme). Detajet: decision log "Backup and recovery (T34)".
+**Statusi:** Në pritje të verifikimit manual. Implementimi, verifikimi i automatizuar dhe shtatë vendimet e raportuara u miratuan më 2026-12-20. Politika përfundimtare e backup-it (ADR 0005): repository në të njëjtin disk, në disk të veçantë ose në NAS (i njëjti disk lejohet, me rrezikun e dokumentuar, dhe nuk është blocker për release); dump i plotë `pg_dump` çdo natë; snapshot-e restic inkrementale dhe të deduplikuara; retention 7/4/12; kontroll i pjesshëm javor me `forget --prune`; kontroll i plotë `restic check --read-data` çdo tremujor në procedurën e rikuperimit; verifikimi i nënshkrimit zyrtar të checksum-eve të restic para release-it; pastrimi i skedarëve pa referencë vetëm në modalitetin raport (Delete nuk miratohet derisa të verifikohet siguria ndaj publikimit të njëkohshëm të skedarëve nga API); pa WAL archiving, PITR ose infrastrukturë shtesë.
+
+Implementimi (2026-12-20): Skriptet në `deploy/windows/` (backup: DB së pari në snapshot të eksportuar, skedarët së dyti në repository restic të enkriptuar me kopje off-site opsionale; mirëmbajtja javore `check` → `forget --prune` 7/4/12 → `check`; mirëmbajtja ditore: log-e, disk, certifikata, skedarë pa referencë; regjistrimi i llogarisë `svc-dentallab-ops` dhe i task-eve; restore në dosje të re; rikrijimi dhe restore i DB; verifikimi i restore-it). Alert për administratorët: `GET /api/settings/operations-status` (`Settings.Manage`) dhe njoftim në UI. Runbook-et `docs/runbooks/t34-backup-and-restore.md` dhe `t34-verification-checklist.md`. Pa migrim, pa permission të ri, pa dependency të re NuGet/npm; mjet i ri në server: restic 0.20.0 (BSD-2-Clause). Asnjë ndryshim në IIS, PostgreSQL native, Task Scheduler, kredenciale ose Windows. Destinacioni fizik i backup-it dhe kopja off-site mbeten vendim i laboratorit (të konfigurueshme). Detajet: decision log "Backup and recovery (T34)".
 
 ### Acceptance criteria dhe testet
 
@@ -1341,19 +1343,21 @@ Përgatitja (2026-12-20): skriptet në `deploy/windows/` (instalim i përsërits
   - UAT me laboratorin, seed vetëm dev, release notes dhe manual i shkurtër.
   - Konfirmim nga kontabilisti i dokumenteve jofiskale para prodhimit.
 
+**Statusi:** Përgatitur (2026-12-20), në pritje të verifikimit manual dhe të miratimit. **Nuk është publikuar asnjë release dhe projekti nuk është gati për prodhim.** U krye verifikimi i plotë i automatizuar, kontrolli i dependency-ve dhe rishikimi i dokumentacionit të release-it; u përgatitën lista e konsoliduar e pranimit manual (`docs/runbooks/t35-release-acceptance-checklist.md`), procedura e release-it (`t35-release-procedure.md`), draft-i i release notes dhe manuali i shkurtër (`docs/release/`). CI dhe testet E2E të automatizuara me Playwright nuk u shtuan: kërkojnë miratim (dependency/infrastrukturë e re); rrjedhat kritike pranohen manualisht në site-t e deploy-uara. Blocker-at për prodhim: rrotullimi i kredencialeve, verifikimi real në IIS, verifikimi i backup-it dhe rikuperimit, pranimi end-to-end në site-t e deploy-uara, UAT, konfirmimi i kontabilistit, paketat nga tag i pastër. Detajet: decision log "Final verification and release (T35)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] Të gjitha testet kritike kalojnë realisht.
+- [ ] Të gjitha testet kritike kalojnë realisht. Të automatizuarat po (backend 1 153/1 153, frontend 421/421, skriptet 112/112, paketat 11/11, DB/runtime 17/17, backup/restore 29/29); E2E në site-t e deploy-uara dhe kontrollet manuale të T33/T34 mbeten **të paekzekutuara**.
 
-- [ ] Nuk ka blocker financiar/sigurie.
+- [ ] Nuk ka blocker financiar/sigurie. Asnjë dobësi e njohur në dependency; rrotullimi i kredencialeve mbetet blocker i hapur.
 
-- [ ] UAT dhe vendimet e hapura dokumentohen.
+- [ ] UAT dhe vendimet e hapura dokumentohen. Plani i UAT-it dhe vendimet e hapura janë dokumentuar; UAT nuk është kryer.
 
-- [ ] Release i riprodhueshëm për secilin aplikacion, me versionet e përputhshme të dokumentuara.
+- [ ] Release i riprodhueshëm për secilin aplikacion, me versionet e përputhshme të dokumentuara. Versionet e përputhshme dhe procedura nga tag-u janë dokumentuar; frontend-i u riprodhua identik (88/88 skedarë), backend-i 80/83 (`DentalLab.Api.dll`, `.pdb`, `efbundle.exe` ndryshojnë në disa bajte identiteti); release nga tag i pastër nuk është bërë.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-20, commit `d2d16ff`, paketat verifikuese `1.0.0-t35.1`).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Dokumentet u përditësuan; mbyllet pas verifikimit manual dhe miratimit.
 
 ------------------------------------------------------------------------
 

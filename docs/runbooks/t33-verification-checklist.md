@@ -1,5 +1,8 @@
 # T33 verification checklist
 
+Status: **Awaiting Manual Verification** (implementation approved 2026-12-20). Release gates across T33–T35:
+`t35-release-acceptance-checklist.md`.
+
 Two kinds of verification:
 
 - **Automated (done on the development machine, no IIS, no change to the machine):** listed in section A with the
