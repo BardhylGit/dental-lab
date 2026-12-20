@@ -1097,7 +1097,7 @@ erDiagram
 - Lexim me Inventory.View, veprime me Inventory.Manage.
 - Pa konsum automatik dhe pa vlerësim stoku.
 
-**Statusi:** Implementuar (2026-12-19), në pritje të miratimit. Migrimi `20261219221030_AddInventoryMovements` (tabela `inventory.inventory_movements`, çelësi alternativ `AK_material_batches_Id_MaterialId`, trigger-a SQL për pandryshueshmërinë e ledger-it, stokun jo-negativ, gjurmimin e batch-it, decimalet dhe ndryshimet e materialit; verifikuar vetëm me Testcontainers). Pa leje të reja (`Inventory.View`, `Inventory.Manage`), pa UI (T30). Endpoint-et: `GET/POST /api/inventory/movements`, `GET /api/inventory/movements/{id}`, `GET /api/inventory/stock`, `GET /api/inventory/stock/{materialId}`. Stoku nuk ruhet: është shuma e lëvizjeve (dalja ruhet negative). Detajet: decision log "Inventory movements (T29)".
+**Statusi:** Miratuar (2026-12-19), përfshirë të dhjetë vendimet e raportuara, trigger-at e databazës dhe ndryshimet e testeve. Rezultatet e pranuara: backend 1 106/1 106, frontend 385/385. Migrimi `20261219221030_AddInventoryMovements` (tabela `inventory.inventory_movements`, çelësi alternativ `AK_material_batches_Id_MaterialId`, trigger-a SQL për pandryshueshmërinë e ledger-it, stokun jo-negativ, gjurmimin e batch-it, decimalet dhe ndryshimet e materialit; verifikuar vetëm me Testcontainers). Pa leje të reja (`Inventory.View`, `Inventory.Manage`), pa UI (T30). Endpoint-et: `GET/POST /api/inventory/movements`, `GET /api/inventory/movements/{id}`, `GET /api/inventory/stock`, `GET /api/inventory/stock/{materialId}`. Stoku nuk ruhet: është shuma e lëvizjeve (dalja ruhet negative). Detajet: decision log "Inventory movements (T29)".
 
 ### Acceptance criteria dhe testet
 
@@ -1129,17 +1129,19 @@ flowchart LR
 - Histori dhe filtra.
 - Pa urdhra blerjeje apo konsum automatik.
 
+**Statusi:** Implementuar (2026-12-20), në pritje të miratimit. Vetëm frontend: pa ndryshim backend-i, pa migrim, pa leje të reja dhe pa varësi të reja. Menuja "Inventari" me katër seksione (Gjendja, Lëvizjet, Materialet, Furnitorët), secili me lejen e vet. Formë e thjeshtë lëvizjeje me saktësi sasie sipas shifrave dhjetore të materialit, me dërgim idempotent (`useIdempotentSubmission`). Nën minimum dhe lotet e skaduara vetëm shënohen (pa njoftime, pa bllokim). Historiku vetëm për lexim. Etiketat e auditimit për pagesat, materialet, furnitorët, lotet dhe lëvizjet. Lëvizjet me datë të kaluar kontrollohen ndaj gjendjes aktuale, jo ndaj gjendjes së rindërtuar në atë datë. Detajet: decision log "Inventory UI (T30)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] E2E lëvizje dhe stok i pamjaftueshëm.
+- [ ] E2E lëvizje dhe stok i pamjaftueshëm. Testet Vitest (API e simuluar me MSW) mbulojnë regjistrimin, `insufficient_stock` me gjendjen e rifreskuar dhe riprovimin me të njëjtin çelës. E2E Playwright kundrejt dy site-ve të vendosura mbetet për T35.
 
-- [ ] Permissions respektohen.
+- [x] Permissions respektohen: menuja, seksionet, rrugët dhe veprimet sipas `Inventory.View`/`Inventory.Manage`/`Materials.View`/`Materials.Manage`/`Materials.ViewCost`; kosto nuk kërkohet dhe nuk shfaqet pa `Materials.ViewCost` (testuar).
 
-- [ ] Gjendja rifreskohet pas veprimit.
+- [x] Gjendja rifreskohet pas veprimit: çdo përpjekje regjistrimi zhvlerëson pyetjet `inventory`; pas suksesit hapet gjendja e materialit me vlerën e re (testuar).
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-20): frontend lint, typecheck, 404/404 (28 skedarë), build (main chunk 1 198,95 kB < 1 200 kB), `verify:dist`. Backend i pandryshuar (1 106/1 106 nga T29).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

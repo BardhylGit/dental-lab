@@ -54,11 +54,46 @@ export const auditActions = [
   'invoice.orders_updated',
   'invoice.issued',
   'invoice.cancelled',
+  'payment.recorded',
+  'payment.reversed',
+  'material_category.created',
+  'material_category.updated',
+  'material_category.deleted',
+  'supplier.created',
+  'supplier.updated',
+  'supplier.deleted',
+  'material.created',
+  'material.updated',
+  'material.deleted',
+  'material.cost_updated',
+  'material_batch.created',
+  'material_batch.updated',
+  'material_batch.deleted',
+  'inventory_movement.recorded',
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];
 
-export const auditEntityTypes = ['user', 'role', 'settings', 'customer', 'dentist', 'product_category', 'product', 'customer_price', 'order', 'order_attachment', 'quotation', 'invoice'] as const;
+export const auditEntityTypes = [
+  'user',
+  'role',
+  'settings',
+  'customer',
+  'dentist',
+  'product_category',
+  'product',
+  'customer_price',
+  'order',
+  'order_attachment',
+  'quotation',
+  'invoice',
+  'payment',
+  'material_category',
+  'supplier',
+  'material',
+  'material_batch',
+  'inventory_movement',
+] as const;
 
 export type AuditEntityType = (typeof auditEntityTypes)[number];
 

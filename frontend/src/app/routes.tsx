@@ -35,6 +35,14 @@ const InvoiceDetailsPage = lazyPage(() => import('../features/invoices/InvoiceDe
 const PaymentsPage = lazyPage(() => import('../features/payments/PaymentsPage'), (module) => module.PaymentsPage);
 const PaymentCreatePage = lazyPage(() => import('../features/payments/PaymentCreatePage'), (module) => module.PaymentCreatePage);
 const PaymentDetailsPage = lazyPage(() => import('../features/payments/PaymentDetailsPage'), (module) => module.PaymentDetailsPage);
+const InventoryIndex = lazyPage(() => import('../features/inventory/InventoryShared'), (module) => module.InventoryIndex);
+const StockPage = lazyPage(() => import('../features/inventory/StockPage'), (module) => module.StockPage);
+const StockDetailsPage = lazyPage(() => import('../features/inventory/StockDetailsPage'), (module) => module.StockDetailsPage);
+const MovementsPage = lazyPage(() => import('../features/inventory/MovementsPage'), (module) => module.MovementsPage);
+const MovementCreatePage = lazyPage(() => import('../features/inventory/MovementCreatePage'), (module) => module.MovementCreatePage);
+const MaterialsPage = lazyPage(() => import('../features/inventory/MaterialsPage'), (module) => module.MaterialsPage);
+const MaterialEditorPage = lazyPage(() => import('../features/inventory/MaterialEditorPage'), (module) => module.MaterialEditorPage);
+const SuppliersPage = lazyPage(() => import('../features/inventory/SuppliersPage'), (module) => module.SuppliersPage);
 const SettingsPage = lazyPage(() => import('../features/settings/SettingsPage'), (module) => module.SettingsPage);
 const AuditPage = lazyPage(() => import('../features/audit/AuditPage'), (module) => module.AuditPage);
 
@@ -106,6 +114,15 @@ export const appRoutes: RouteObject[] = [
               { path: 'payments', element: guarded('Payments.View', <PaymentsPage />) },
               { path: 'payments/new', element: guarded('Payments.Manage', <PaymentCreatePage />) },
               { path: 'payments/:paymentId', element: guarded('Payments.View', <PaymentDetailsPage />) },
+              { path: 'inventory', element: guarded(['Inventory.View', 'Materials.View'], <InventoryIndex />) },
+              { path: 'inventory/stock', element: guarded('Inventory.View', <StockPage />) },
+              { path: 'inventory/stock/:materialId', element: guarded('Inventory.View', <StockDetailsPage />) },
+              { path: 'inventory/movements', element: guarded('Inventory.View', <MovementsPage />) },
+              { path: 'inventory/movements/new', element: guarded('Inventory.Manage', <MovementCreatePage />) },
+              { path: 'inventory/materials', element: guarded('Materials.View', <MaterialsPage />) },
+              { path: 'inventory/materials/new', element: guarded('Materials.Manage', <MaterialEditorPage />) },
+              { path: 'inventory/materials/:materialId', element: guarded('Materials.View', <MaterialEditorPage />) },
+              { path: 'inventory/suppliers', element: guarded('Materials.View', <SuppliersPage />) },
               { path: 'settings', element: guarded('Settings.Manage', <SettingsPage />) },
               { path: 'audit', element: guarded('Audit.View', <AuditPage />) },
               { path: '*', element: <NotFoundPage /> },

@@ -5,6 +5,7 @@ import {
   FileDoneOutlined,
   FileTextOutlined,
   HomeOutlined,
+  InboxOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -56,6 +57,8 @@ export function AppLayout() {
     { path: '/payments', label: t('nav.payments'), icon: <WalletOutlined />, anyOf: ['Payments.View'] },
     { path: '/customers', label: t('nav.customers'), icon: <ContactsOutlined />, anyOf: ['Customers.View'] },
     { path: '/products', label: t('nav.catalog'), icon: <AppstoreOutlined />, anyOf: ['Products.View'] },
+    // Either inventory permission opens the module; each section checks its own (InventoryShared).
+    { path: '/inventory', label: t('nav.inventory'), icon: <InboxOutlined />, anyOf: ['Inventory.View', 'Materials.View'] },
     { path: '/users', label: t('nav.users'), icon: <TeamOutlined />, anyOf: ['Users.Manage'] },
     { path: '/roles', label: t('nav.roles'), icon: <SafetyOutlined />, anyOf: ['Roles.Manage'] },
     { path: '/settings', label: t('nav.settings'), icon: <SettingOutlined />, anyOf: ['Settings.Manage'] },

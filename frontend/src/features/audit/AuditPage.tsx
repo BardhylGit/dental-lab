@@ -32,13 +32,51 @@ const isQuotationStatus = (value: unknown): value is QuotationStatusLabel => typ
 
 const isInvoiceKind = (value: unknown): value is 'Direct' | 'Orders' => value === 'Direct' || value === 'Orders';
 
+const isLabelOf =
+  <T extends Record<string, string>>(labels: T) =>
+  (value: unknown): value is keyof T & string =>
+    typeof value === 'string' && Object.hasOwn(labels, value);
+const isPaymentMethod = isLabelOf(sq.audit.values.paymentMethod);
+const isPaymentStatus = isLabelOf(sq.audit.values.paymentStatus);
+const isMovementType = isLabelOf(sq.audit.values.movementType);
+
 /**
- * A field's value; order, quotation and invoice statuses (`status`, the invoice ones share the quotation
- * labels) and invoice kinds (`kind`) are shown with their Albanian labels.
+ * The label of an `amount` field depends on the action: a payment's amount or a material's cost;
+ * otherwise (catalog and customer prices) the shared "Çmimi".
+ */
+function amountLabel(key: string, action: string | undefined, t: TFunction): string | undefined {
+  if (key !== 'amount' && key !== 'amountChanged') {
+    return undefined;
+  }
+
+  if (action === 'payment.recorded') {
+    return t('audit.amountLabels.payment');
+  }
+
+  return action === 'material.cost_updated' ? t('audit.amountLabels.cost') : undefined;
+}
+
+/**
+ * A field's value; order, quotation, invoice and payment statuses (`status`, the invoice ones share the
+ * quotation labels), invoice kinds (`kind`), payment methods (`method`) and movement types (`type`) are
+ * shown with their Albanian labels (kept in the shared audit strings, so the audit page doesn't load the
+ * modules' translation files).
  */
 function formatFieldValue(key: string, value: unknown, t: TFunction): string {
   if (key === 'status' && isOrderStatus(value)) {
     return t(`orders.status.${value}`);
+  }
+
+  if (key === 'status' && isPaymentStatus(value)) {
+    return t(`audit.values.paymentStatus.${value}`);
+  }
+
+  if (key === 'method' && isPaymentMethod(value)) {
+    return t(`audit.values.paymentMethod.${value}`);
+  }
+
+  if (key === 'type' && isMovementType(value)) {
+    return t(`audit.values.movementType.${value}`);
   }
 
   if (key === 'kind' && isInvoiceKind(value)) {
@@ -87,8 +125,8 @@ function formatValue(value: unknown, t: TFunction): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 }
 
-/** Readable lines for an entry's `changes` JSON: "Field: old → new", flags and lists. */
-export function describeChanges(changes: string | null, t: TFunction): string[] {
+/** Readable lines for an entry's `changes` JSON: "Field: old → new", flags and lists. `action` refines some labels. */
+export function describeChanges(changes: string | null, t: TFunction, action?: string): string[] {
   if (changes === null) {
     return [];
   }
@@ -105,7 +143,7 @@ export function describeChanges(changes: string | null, t: TFunction): string[] 
   }
 
   return Object.entries(parsed as Record<string, unknown>).map(([key, value]) => {
-    const label = isField(key) ? t(`audit.fields.${key}`) : key;
+    const label = amountLabel(key, action, t) ?? (isField(key) ? t(`audit.fields.${key}`) : key);
     if (key.endsWith('Changed') && value === true) {
       return `${label}: ${t('audit.changed')}`;
     }
@@ -240,7 +278,7 @@ export function AuditPage() {
               key: 'changes',
               title: t('audit.columns.changes'),
               render: (_, entry) => {
-                const lines = describeChanges(entry.changes, t);
+                const lines = describeChanges(entry.changes, t, entry.action);
                 return lines.length === 0 ? (
                   t('audit.noChanges')
                 ) : (

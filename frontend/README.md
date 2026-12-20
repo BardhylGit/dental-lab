@@ -173,6 +173,16 @@ scripts/verify-dist.mjs     production output checks
 - **Customer card:** "Kartela financiare" (Payments.View + Prices.View) with ALL and EUR in separate sections, never added together.
 - **Translations:** the `payments.*` strings live in `src/i18n/sq.payments.json` and are registered by `features/payments/translations.ts` (imported by every module that uses them), so they load with the payment chunks and stay out of the main bundle. Keys are typed through `i18next.d.ts`.
 
+## Inventory (T30)
+
+- **Routes:** menu "Inventari" (`/inventory`, Inventory.View or Materials.View) opens the first permitted section. Sections are tabs shown per permission: `/inventory/stock[/:materialId]` and `/inventory/movements` (Inventory.View), `/inventory/movements/new` (Inventory.Manage; the form also needs Inventory.View), `/inventory/materials[/:materialId]` and `/inventory/suppliers` (Materials.View), `/inventory/materials/new` (Materials.Manage). Lazy chunks behind the permission guard.
+- **Quantities:** `features/inventory/quantities.ts` reads typed text exactly against the material's `quantityDecimals` (never rounded, at most 12 whole digits) and formats backend quantities at the unit's decimals. An adjustment's direction is chosen separately; the signed quantity is sent.
+- **Recording:** `useIdempotentSubmission` (the T27 contract): one key per attempt, explicit same-key retry or abandon, no automatic retry, leaving asks first. Every attempt invalidates all `inventory` queries, so a shortage (`insufficient_stock`, `insufficient_batch_stock`) shows the refreshed stock and is never resent. A backdated movement is checked against the current stock (the form says so).
+- **Indicators only:** below minimum and expired lots (from the day after the expiry date) are marked, never alerted or blocked.
+- **History:** read-only; signed quantities as returned.
+- **Cost:** a separate card with Materials.ViewCost (query key carries the cost-visibility state, `gcTime: 0`); changed only with Materials.Manage too.
+- **Translations:** `inventory.*` in `src/i18n/sq.inventory.json`, registered by `features/inventory/translations.ts`. The audit labels for payment, material, supplier, lot and movement actions are shared strings in `sq.json`.
+
 ## Settings and audit (T09)
 
 - `/settings` (Settings.Manage): laboratory data, ALL/EUR bank accounts (IBAN/SWIFT checked), the patient-reference print flags and the logo (PNG/JPEG, max 1 MiB, multipart upload). Saving sends the loaded `version`; a stale version shows `concurrency_conflict`.

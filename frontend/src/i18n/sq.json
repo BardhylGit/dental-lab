@@ -15,6 +15,7 @@
     "payments": "Pagesat",
     "customers": "Klientët",
     "catalog": "Katalogu",
+    "inventory": "Inventari",
     "settings": "Konfigurimet",
     "audit": "Auditimi"
   },
@@ -1070,7 +1071,24 @@
       "orderCount": "Numri i porosive",
       "orderCountChanged": "Numri i porosive",
       "orderNumbers": "Porositë",
-      "releasedOrderCount": "Porosi të liruara"
+      "releasedOrderCount": "Porosi të liruara",
+      "paymentDate": "Data e pagesës",
+      "method": "Mënyra e pagesës",
+      "allocationCount": "Numri i shpërndarjeve",
+      "allocations": "Shpërndarjet",
+      "invoiceNumbers": "Faturat",
+      "supplier": "Furnitori",
+      "quantityDecimals": "Shifrat dhjetore të sasisë",
+      "minimumQuantity": "Sasia minimale",
+      "tracksBatches": "Gjurmon lote",
+      "materialId": "Materiali (ID)",
+      "materialCode": "Kodi i materialit",
+      "lotNumber": "Loti",
+      "expiryDate": "Skadenca",
+      "batchId": "Loti (ID)",
+      "type": "Lloji i lëvizjes",
+      "quantity": "Sasia",
+      "movementDate": "Data e lëvizjes"
     },
     "empty": "Nuk ka regjistrime për këto filtra.",
     "entityTypes": {
@@ -1085,7 +1103,13 @@
       "order": "Porosi",
       "order_attachment": "Bashkëngjitje porosie",
       "quotation": "Preventiv",
-      "invoice": "Faturë"
+      "invoice": "Faturë",
+      "payment": "Pagesë",
+      "material_category": "Kategori materiali",
+      "supplier": "Furnitor",
+      "material": "Material",
+      "material_batch": "Lot materiali",
+      "inventory_movement": "Lëvizje inventari"
     },
     "actions": {
       "auth": {
@@ -1163,6 +1187,54 @@
         "orders_updated": "Porositë e faturës u rifreskuan",
         "issued": "Fatura u lëshua",
         "cancelled": "Fatura u anulua"
+      },
+      "payment": {
+        "recorded": "Pagesa u regjistrua",
+        "reversed": "Pagesa u kthye"
+      },
+      "material_category": {
+        "created": "Krijim kategorie materiali",
+        "updated": "Riemërtim kategorie materiali",
+        "deleted": "Fshirje kategorie materiali"
+      },
+      "supplier": {
+        "created": "Krijim furnitori",
+        "updated": "Ndryshim furnitori",
+        "deleted": "Fshirje furnitori"
+      },
+      "material": {
+        "created": "Krijim materiali",
+        "updated": "Ndryshim materiali",
+        "deleted": "Fshirje materiali",
+        "cost_updated": "Ndryshim kostoje të materialit"
+      },
+      "material_batch": {
+        "created": "Shtim loti",
+        "updated": "Ndryshim loti",
+        "deleted": "Fshirje loti"
+      },
+      "inventory_movement": {
+        "recorded": "Lëvizje inventari u regjistrua"
+      }
+    },
+    "amountLabels": {
+      "payment": "Shuma e pagesës",
+      "cost": "Kosto"
+    },
+    "values": {
+      "paymentMethod": {
+        "Cash": "Para në dorë",
+        "BankTransfer": "Transfertë bankare",
+        "Other": "Tjetër"
+      },
+      "paymentStatus": {
+        "Active": "Aktive",
+        "Reversed": "E kthyer"
+      },
+      "movementType": {
+        "StockIn": "Hyrje",
+        "StockOut": "Dalje",
+        "Adjustment": "Korrigjim"
       }
     }
   },

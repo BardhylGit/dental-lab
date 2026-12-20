@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import { describe, expect, it } from 'vitest';
 import sq from './sq.json';
+import sqInventory from './sq.inventory.json';
 import sqPayments from './sq.payments.json';
 import i18n, { defaultLanguage } from './index';
 import sqAL from 'antd/locale/sq_AL';
@@ -30,6 +31,16 @@ describe('localization', () => {
     expect(Object.keys(sq)).not.toContain('payments');
     await import('../features/payments/translations');
     for (const [key, value] of leaves(sqPayments)) {
+      expect(typeof value, key).toBe('string');
+      expect((value as string).trim().length, key).toBeGreaterThan(0);
+      expect(i18n.exists(key), key).toBe(true);
+    }
+  });
+
+  it('keeps the inventory strings in their own module file, registered by the inventory code', async () => {
+    expect(Object.keys(sq)).not.toContain('inventory');
+    await import('../features/inventory/translations');
+    for (const [key, value] of leaves(sqInventory)) {
       expect(typeof value, key).toBe('string');
       expect((value as string).trim().length, key).toBeGreaterThan(0);
       expect(i18n.exists(key), key).toBe(true);
