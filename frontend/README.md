@@ -181,14 +181,21 @@ scripts/verify-dist.mjs     production output checks
 - **Indicators only:** below minimum and expired lots (from the day after the expiry date) are marked, never alerted or blocked.
 - **History:** read-only; signed quantities as returned.
 - **Cost:** a separate card with Materials.ViewCost (query key carries the cost-visibility state, `gcTime: 0`); changed only with Materials.Manage too.
-- **Translations:** `inventory.*` in `src/i18n/sq.inventory.json`, registered by `features/inventory/translations.ts`. The audit labels for payment, material, supplier, lot and movement actions are shared strings in `sq.json`.
+- **Pickers:** suppliers are searched on the server (`SupplierPicker`, pages of 20); the order picker asks for `excludeCancelled=true`, so nothing is filtered out of a loaded page in the browser.
+- **Translations:** `inventory.*` in `src/i18n/sq.inventory.json`, registered by `features/inventory/translations.ts`.
+
+## Dashboard (T31)
+
+- `/` shows the dashboard to users with Dashboard.View (lazy `features/dashboard/DashboardPage`, never downloaded without the permission); others see the welcome card.
+- `GET /api/dashboard` returns only the sections the user may see: order figures and the deadline list (Orders.View), invoiced (Invoices.View + Prices.View), collected and outstanding (Payments.View + Prices.View). The UI shows the server's numbers for the server's Europe/Tirane `today`; amounts are only formatted, one column per currency, never added together. No charts.
+- Quick links appear per permission (new order, quotation, invoice, payment, inventory movement).
+- Strings: `dashboard.*` in `src/i18n/sq.dashboard.json`, registered by `features/dashboard/translations.ts`.
 
 ## Settings and audit (T09)
 
 - `/settings` (Settings.Manage): laboratory data, ALL/EUR bank accounts (IBAN/SWIFT checked), the patient-reference print flags and the logo (PNG/JPEG, max 1 MiB, multipart upload). Saving sends the loaded `version`; a stale version shows `concurrency_conflict`.
-- `/audit` (Audit.View): read-only, server-filtered and paginated list (date range, action, entity type) with a compact description of the changes.
-- If Vitest reports "failed to find the runner" after a build, clear its cache with `npx vitest --clearCache`.
-
+- `/audit` (Audit.View): read-only, server-filtered and paginated list (date range, action, entity type) with a compact description of the changes. Its strings (`audit.*`, including every action, entity and field label) are in `src/i18n/sq.audit.json`, registered by `features/audit/translations.ts` and loaded with the audit page.
+- If Vitest reports "failed to find the runner", run it with an upper-case drive letter in the path (`npm --prefix D:/…/frontend test`) or from `frontend/`; a lower-case `d:` path loads Vitest twice. Clearing its cache (`npx vitest --clearCache`) helps after a build.
 ## Production output
 
 `dist/` contains `index.html`, `web.config`, `favicon.svg` and content-hashed files under `assets/`. `web.config` (needs the IIS URL Rewrite Module):

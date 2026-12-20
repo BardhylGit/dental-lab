@@ -1,6 +1,8 @@
 import dayjs from 'dayjs';
 import { describe, expect, it } from 'vitest';
 import sq from './sq.json';
+import sqAudit from './sq.audit.json';
+import sqDashboard from './sq.dashboard.json';
 import sqInventory from './sq.inventory.json';
 import sqPayments from './sq.payments.json';
 import i18n, { defaultLanguage } from './index';
@@ -41,6 +43,26 @@ describe('localization', () => {
     expect(Object.keys(sq)).not.toContain('inventory');
     await import('../features/inventory/translations');
     for (const [key, value] of leaves(sqInventory)) {
+      expect(typeof value, key).toBe('string');
+      expect((value as string).trim().length, key).toBeGreaterThan(0);
+      expect(i18n.exists(key), key).toBe(true);
+    }
+  });
+
+  it('keeps the audit strings in their own module file, registered by the audit code', async () => {
+    expect(Object.keys(sq)).not.toContain('audit');
+    await import('../features/audit/translations');
+    for (const [key, value] of leaves(sqAudit)) {
+      expect(typeof value, key).toBe('string');
+      expect((value as string).trim().length, key).toBeGreaterThan(0);
+      expect(i18n.exists(key), key).toBe(true);
+    }
+  });
+
+  it('keeps the dashboard strings in their own module file, registered by the dashboard code', async () => {
+    expect(Object.keys(sq)).not.toContain('dashboard');
+    await import('../features/dashboard/translations');
+    for (const [key, value] of leaves(sqDashboard)) {
       expect(typeof value, key).toBe('string');
       expect((value as string).trim().length, key).toBeGreaterThan(0);
       expect(i18n.exists(key), key).toBe(true);

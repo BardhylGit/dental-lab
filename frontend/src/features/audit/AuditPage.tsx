@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ErrorState } from '../../shared/ui/States';
 import { isPermission } from '../auth/permissions';
 import sq from '../../i18n/sq.json';
+import sqAudit from '../../i18n/sq.audit.json';
 import {
   auditActions,
   auditEntityTypes,
@@ -19,11 +20,11 @@ import {
 
 const defaultPageSize = 20;
 
-type AuditField = keyof typeof sq.audit.fields;
-type AuditReason = keyof typeof sq.audit.reasons;
+type AuditField = keyof typeof sqAudit.audit.fields;
+type AuditReason = keyof typeof sqAudit.audit.reasons;
 
-const isField = (key: string): key is AuditField => Object.hasOwn(sq.audit.fields, key);
-const isReason = (value: unknown): value is AuditReason => typeof value === 'string' && Object.hasOwn(sq.audit.reasons, value);
+const isField = (key: string): key is AuditField => Object.hasOwn(sqAudit.audit.fields, key);
+const isReason = (value: unknown): value is AuditReason => typeof value === 'string' && Object.hasOwn(sqAudit.audit.reasons, value);
 type OrderStatusLabel = keyof typeof sq.orders.status;
 const isOrderStatus = (value: unknown): value is OrderStatusLabel => typeof value === 'string' && Object.hasOwn(sq.orders.status, value);
 
@@ -36,9 +37,9 @@ const isLabelOf =
   <T extends Record<string, string>>(labels: T) =>
   (value: unknown): value is keyof T & string =>
     typeof value === 'string' && Object.hasOwn(labels, value);
-const isPaymentMethod = isLabelOf(sq.audit.values.paymentMethod);
-const isPaymentStatus = isLabelOf(sq.audit.values.paymentStatus);
-const isMovementType = isLabelOf(sq.audit.values.movementType);
+const isPaymentMethod = isLabelOf(sqAudit.audit.values.paymentMethod);
+const isPaymentStatus = isLabelOf(sqAudit.audit.values.paymentStatus);
+const isMovementType = isLabelOf(sqAudit.audit.values.movementType);
 
 /**
  * The label of an `amount` field depends on the action: a payment's amount or a material's cost;

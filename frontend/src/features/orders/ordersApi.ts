@@ -107,6 +107,8 @@ export interface OrderListParams {
   /** Inclusive due-date bounds (yyyy-mm-dd business dates); orders without a due date are left out when set. */
   readonly dueDateFrom?: string | undefined;
   readonly dueDateTo?: string | undefined;
+  /** Leaves cancelled orders out on the server, before paging (inventory order picker). */
+  readonly excludeCancelled?: boolean;
 }
 
 /** A line in a request. `unitPrice` is only an authorized manual price; prices and totals are never sent. */
@@ -190,6 +192,10 @@ export function orderListPath(params: OrderListParams): string {
     if (value !== undefined) {
       query.set(key, value);
     }
+  }
+
+  if (params.excludeCancelled === true) {
+    query.set('excludeCancelled', 'true');
   }
 
   return `/api/orders?${query.toString()}`;

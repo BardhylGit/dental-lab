@@ -1,16 +1,8 @@
 import { Select } from 'antd';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStockQuery, type StockLine } from './inventoryApi';
-
-function useDebounced(value: string, delay = 300): string {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
+import { useDebounced } from './useDebounced';
 
 /**
  * A material chosen from the stock list (Inventory.View), searched on the server one page at a time.

@@ -11,6 +11,7 @@ using DentalLab.Api.Inventory;
 using DentalLab.Api.Logging;
 using DentalLab.Api.Orders;
 using DentalLab.Api.Quotations;
+using DentalLab.Api.Reporting;
 using DentalLab.Api.Validation;
 using DentalLab.Application.Common;
 using DentalLab.Infrastructure.Persistence;
@@ -62,6 +63,9 @@ builder.Services.AddDentalLabBilling();
 
 // Materials, categories, suppliers, optional costs and batches (T28).
 builder.Services.AddDentalLabInventory();
+
+// Dashboard: read-only operational and per-currency financial indicators (T31).
+builder.Services.AddDentalLabReporting();
 
 builder.Services.AddDentalLabProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<PageRequestValidator>();

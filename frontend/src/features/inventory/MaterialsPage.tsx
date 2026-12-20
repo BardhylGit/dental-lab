@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ErrorState } from '../../shared/ui/States';
 import { useCan } from '../auth/AuthProvider';
-import { useMaterialCategoriesQuery, useMaterialsQuery, useSuppliersQuery, type Material, type MaterialListParams } from './inventoryApi';
+import { useMaterialCategoriesQuery, useMaterialsQuery, type Material, type MaterialListParams } from './inventoryApi';
 import { ActiveTag, InventoryPage } from './InventoryShared';
 import { MaterialCategoriesModal } from './MaterialCategoriesModal';
 import { formatQuantity } from './quantities';
+import { SupplierPicker, type SupplierChoice } from './SupplierPicker';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
 
@@ -25,7 +26,7 @@ export function MaterialsPage() {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const materials = useMaterialsQuery(params);
   const categories = useMaterialCategoriesQuery();
-  const suppliers = useSuppliersQuery({ page: 1, pageSize: 100, search: '', isActive: undefined });
+  const [supplier, setSupplier] = useState<SupplierChoice | undefined>(undefined);
   const status: StatusFilter = params.isActive === undefined ? 'all' : params.isActive ? 'active' : 'inactive';
 
   return (
@@ -72,13 +73,16 @@ export function MaterialsPage() {
           onChange={(value) => setParams((current) => ({ ...current, page: 1, categoryId: value === 'all' ? undefined : value }))}
           options={[{ value: 'all', label: t('inventory.filters.allCategories') }, ...(categories.data ?? []).map((category) => ({ value: category.id, label: category.name }))]}
         />
-        <Select<string>
-          aria-label={t('inventory.materials.supplierFilter')}
-          value={params.supplierId ?? 'all'}
+        <SupplierPicker
+          ariaLabel={t('inventory.materials.supplierFilter')}
+          value={supplier}
+          activeOnly={false}
+          emptyLabel={t('inventory.filters.allSuppliers')}
           style={{ width: 220 }}
-          loading={suppliers.isFetching}
-          onChange={(value) => setParams((current) => ({ ...current, page: 1, supplierId: value === 'all' ? undefined : value }))}
-          options={[{ value: 'all', label: t('inventory.filters.allSuppliers') }, ...(suppliers.data?.items ?? []).map((supplier) => ({ value: supplier.id, label: supplier.name }))]}
+          onChange={(choice) => {
+            setSupplier(choice);
+            setParams((current) => ({ ...current, page: 1, supplierId: choice?.id }));
+          }}
         />
       </Flex>
       {materials.isError && materials.data === undefined ? (

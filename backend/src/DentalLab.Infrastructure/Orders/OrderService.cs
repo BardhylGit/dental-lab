@@ -78,6 +78,11 @@ public sealed class OrderService(
             query = query.Where(order => order.Status == status);
         }
 
+        if (filter.ExcludeCancelled)
+        {
+            query = query.Where(order => order.Status != OrderStatuses.Cancelled);
+        }
+
         if (filter.AssigneeId is { } assigneeId)
         {
             query = query.Where(order => order.Assignments.Any(assignment => assignment.UserId == assigneeId));

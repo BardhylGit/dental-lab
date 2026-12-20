@@ -164,7 +164,7 @@ Standard ASP.NET Core configuration (D028). The committed `appsettings*.json` fi
 
 | Endpoint | Permission |
 |---|---|
-| `GET /api/orders` (`search` on number/customer/patient reference, `customerId`, `status`, `assigneeId`, `dueDateFrom`/`dueDateTo` since T17, paging), `GET /api/orders/{id}` | `Orders.View` |
+| `GET /api/orders` (`search` on number/customer/patient reference, `customerId`, `status`, `assigneeId`, `dueDateFrom`/`dueDateTo` since T17, `excludeCancelled=true` since the T30 corrections, paging), `GET /api/orders/{id}` | `Orders.View` |
 | `POST /api/orders` (header `Idempotency-Key`: a UUID) | `Orders.Create` + `Prices.View` (+ `Orders.Assign` for `assigneeIds`) |
 | `PUT /api/orders/{id}` (dentist, patient reference, dates, notes, `version`) | `Orders.Edit` |
 | `PUT /api/orders/{id}/items` (complete line list, `version`) | `Orders.Edit` + `Prices.View` |
@@ -355,6 +355,15 @@ Shared PDF infrastructure for issued quotations and invoices. Quotation issuance
 - **Database guards (raw-SQL triggers, outside the EF model):** movements can't be updated, deleted or truncated; each insert locks its material and rechecks batch tracking, precision and non-negative material and batch stock; `materials` updates that contradict the movements are refused. A migration that touches these tables must keep the triggers.
 - **Audit:** `inventory_movement.recorded` (type, material, batch/lot, signed quantity, date, order number, reason). Movements and stock never carry a cost.
 - Out of scope: UI (T30), automatic consumption, BOM, valuation, purchase orders. Details: decision log "Inventory movements (T29)".
+
+## Dashboard (T31)
+
+`GET /api/dashboard` (`Dashboard.View`), read-only, computed on every request by `Reporting/DashboardService` with database aggregates (no stored, cached or background-computed figures, no migration).
+
+- **`today`:** the Europe/Tirane business date (`BusinessCalendar.Today` with the injected `TimeProvider`) every figure uses.
+- **`orders`** (only with `Orders.View`; no amounts or patient data): `active` (Pending/InProgress/Ready), `dueToday`, `overdue` (open, due before today), `ready`, `deadlineCount` and `deadlines` (open orders due within 7 days including overdue ones, earliest first, at most 10: id, number, customer name, due date, status). Cancelled and delivered orders are never counted.
+- **`finance`** (`periodStart` = first day of the business month, `periodEnd` = today): `invoiced` (issued invoices with an issue date in the period; `Invoices.View` + `Prices.View`), `collected` (active payments dated in the period) and `outstanding` (all issued invoices' totals minus active allocations, now), both with `Payments.View` + `Prices.View`. Each list has ALL then EUR at the currency scale; never converted or added together. Missing permissions omit the list (and the section) instead of returning zeros.
+- Details: decision log "Dashboard (T31)".
 
 ## Audit value protection
 

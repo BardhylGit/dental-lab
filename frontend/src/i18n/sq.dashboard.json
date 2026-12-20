@@ -1,0 +1,47 @@
+{
+  "dashboard": {
+    "title": "Paneli",
+    "today": "Sot: {{date}}",
+    "refresh": "Rifresko",
+    "noIndicators": "Për lejet tuaja paneli nuk ka tregues për të shfaqur.",
+    "orders": {
+      "title": "Porositë",
+      "active": "Porosi aktive",
+      "activeHelp": "Në pritje, në punim ose gati",
+      "dueToday": "Me afat sot",
+      "overdue": "Me vonesë",
+      "ready": "Gati për dorëzim",
+      "openList": "Shiko porositë",
+      "deadlines": "Afatet e ardhshme",
+      "deadlinesHelp": "Porositë e hapura me afat deri në {{days}} ditë, përfshirë ato me vonesë, sipas afatit.",
+      "deadlinesShown": "Shfaqen {{shown}} nga {{total}}.",
+      "noDeadlines": "Nuk ka porosi të hapura me afat në këto ditë.",
+      "columns": {
+        "number": "Numri",
+        "customer": "Klienti",
+        "dueDate": "Afati",
+        "status": "Statusi"
+      }
+    },
+    "finance": {
+      "title": "Financat sipas monedhës",
+      "period": "Muaji aktual: {{from}} – {{to}}",
+      "note": "Shumat llogariten nga serveri dhe nuk mblidhen kurrë mes ALL dhe EUR.",
+      "measure": "Treguesi",
+      "invoiced": "Faturuar këtë muaj",
+      "invoicedHelp": "Fatura të lëshuara këtë muaj (pa të anuluarat)",
+      "collected": "Arkëtuar këtë muaj",
+      "collectedHelp": "Pagesa aktive me datë këtë muaj (pa të kthyerat)",
+      "outstanding": "Detyrime të papaguara",
+      "outstandingHelp": "Gjithë faturat e lëshuara, sot"
+    },
+    "actions": {
+      "title": "Veprime të shpejta",
+      "newOrder": "Porosi e re",
+      "newQuotation": "Preventiv i ri",
+      "newInvoice": "Faturë e re",
+      "newPayment": "Regjistro pagesë",
+      "newMovement": "Regjistro lëvizje inventari"
+    }
+  }
+}

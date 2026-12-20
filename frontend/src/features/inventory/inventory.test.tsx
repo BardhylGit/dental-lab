@@ -10,6 +10,7 @@ import { describeChanges } from '../audit/AuditPage';
 import { permissionCatalog, type Permission } from '../auth/permissions';
 import { formatAmount as format } from '../catalog/money';
 import { businessToday } from '../orders/orderDates';
+import type { OrderSummary } from '../orders/ordersApi';
 import type { BatchStock, Material, MaterialStock, Movement, StockLine, Supplier } from './inventoryApi';
 import { formatQuantity, isExpired, parseQuantity } from './quantities';
 
@@ -452,6 +453,66 @@ describe('materials and suppliers', () => {
     expect(await screen.findByText('Dental Supply')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Furnitor i ri/u })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Fshi furnitorin/u })).not.toBeInTheDocument();
+  });
+});
+
+describe('searchable pickers', () => {
+  it('asks the server for orders without cancelled ones, so an older delivered order can be linked', async () => {
+    const requests: URL[] = [];
+    const delivered: OrderSummary = {
+      id: 'o-1',
+      number: 'ORD-2026-00001',
+      customer: { id: 'c-1', name: 'Klinika Alfa' },
+      dentist: null,
+      patientReference: null,
+      receivedDate: '2026-12-01',
+      dueDate: null,
+      currency: 'ALL',
+      status: 'Delivered',
+      itemCount: 1,
+      createdAt: '2026-12-01T08:00:00Z',
+      assignees: [],
+    };
+    server.use(...stockHandlers({ lines: [gauze], batches: {} }));
+    server.use(
+      http.get(api('/api/orders'), ({ request }) => {
+        requests.push(new URL(request.url));
+        return HttpResponse.json(paged([delivered]));
+      }),
+    );
+    renderRoutes('/inventory/movements/new?materialId=m-1', { user: administrator() });
+
+    await screen.findByTestId('movement-current-stock');
+    await pickRadio('Dalje');
+    await userEvent.click(await screen.findByLabelText('Porosia (opsionale)'));
+    expect(await screen.findByTitle('ORD-2026-00001 · Klinika Alfa')).toBeInTheDocument();
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.every((url) => url.searchParams.get('excludeCancelled') === 'true')).toBe(true);
+  });
+
+  it('searches suppliers on the server instead of loading a fixed first page', async () => {
+    const searches: (string | null)[] = [];
+    const many = Array.from({ length: 20 }, (_, index) => ({ ...supplier, id: `s-${String(index + 1)}`, name: `Furnitor ${String(index + 1).padStart(3, '0')}` }));
+    const late: Supplier = { ...supplier, id: 's-150', name: 'Zirkon Shpk' };
+    server.use(...materialHandlers(material()));
+    server.use(
+      http.get(api('/api/suppliers'), ({ request }) => {
+        const url = new URL(request.url);
+        searches.push(url.searchParams.get('search'));
+        expect(url.searchParams.get('pageSize')).toBe('20');
+        const search = url.searchParams.get('search') ?? '';
+        return HttpResponse.json({ ...paged(search === '' ? many : [late]), totalCount: search === '' ? 150 : 1 });
+      }),
+    );
+    renderRoutes('/inventory/materials', { user: administrator() });
+
+    const filter = await screen.findByLabelText('Furnitori');
+    await userEvent.click(filter);
+    expect(await screen.findByTitle('Furnitor 001')).toBeInTheDocument();
+    expect(screen.queryByTitle('Zirkon Shpk')).not.toBeInTheDocument();
+    await userEvent.type(filter, 'Zirk');
+    expect(await screen.findByTitle('Zirkon Shpk')).toBeInTheDocument();
+    expect(searches).toContain('Zirk');
   });
 });
 

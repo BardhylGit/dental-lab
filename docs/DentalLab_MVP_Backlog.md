@@ -1129,7 +1129,7 @@ flowchart LR
 - Histori dhe filtra.
 - Pa urdhra blerjeje apo konsum automatik.
 
-**Statusi:** Implementuar (2026-12-20), në pritje të miratimit. Vetëm frontend: pa ndryshim backend-i, pa migrim, pa leje të reja dhe pa varësi të reja. Menuja "Inventari" me katër seksione (Gjendja, Lëvizjet, Materialet, Furnitorët), secili me lejen e vet. Formë e thjeshtë lëvizjeje me saktësi sasie sipas shifrave dhjetore të materialit, me dërgim idempotent (`useIdempotentSubmission`). Nën minimum dhe lotet e skaduara vetëm shënohen (pa njoftime, pa bllokim). Historiku vetëm për lexim. Etiketat e auditimit për pagesat, materialet, furnitorët, lotet dhe lëvizjet. Lëvizjet me datë të kaluar kontrollohen ndaj gjendjes aktuale, jo ndaj gjendjes së rindërtuar në atë datë. Detajet: decision log "Inventory UI (T30)".
+**Statusi:** Miratuar (2026-12-20), përfshirë të dhjetë vendimet e raportuara. Rezultatet e pranuara: backend 1 106/1 106 (T29), frontend 404/404, main chunk 1 198,95 kB. Korrigjimet e kërkuara me miratimin u bënë para T31: përkthimet e auditimit në `sq.audit.json` (ngarkohen me faqen e auditimit), kërkim furnitorësh në server (pa kufirin 100) dhe filtri `excludeCancelled` për zgjedhjen e porosisë (pa fshehje në shfletues). Vetëm frontend në T30: pa ndryshim backend-i, pa migrim, pa leje të reja dhe pa varësi të reja. Menuja "Inventari" me katër seksione (Gjendja, Lëvizjet, Materialet, Furnitorët), secili me lejen e vet. Formë e thjeshtë lëvizjeje me saktësi sasie sipas shifrave dhjetore të materialit, me dërgim idempotent (`useIdempotentSubmission`). Nën minimum dhe lotet e skaduara vetëm shënohen (pa njoftime, pa bllokim). Historiku vetëm për lexim. Etiketat e auditimit për pagesat, materialet, furnitorët, lotet dhe lëvizjet. Lëvizjet me datë të kaluar kontrollohen ndaj gjendjes aktuale, jo ndaj gjendjes së rindërtuar në atë datë. Detajet: decision log "Inventory UI (T30)".
 
 ### Acceptance criteria dhe testet
 
@@ -1157,17 +1157,19 @@ flowchart LR
 - Data Europe/Tirane.
 - Permission për financat.
 
+**Statusi:** Implementuar (2026-12-20), në pritje të miratimit. `GET /api/dashboard` (`Dashboard.View`) llogarit çdo herë në databazë, pa ruajtje, cache apo punë në sfond: porosi aktive, me afat sot, me vonesë, gati dhe listën e afateve (7 ditë, deri në 10 rreshta) me `Orders.View`; faturuar dhe arkëtuar këtë muaj dhe detyrimet, veç e veç për ALL dhe EUR, vetëm me `Invoices.View`/`Payments.View` bashkë me `Prices.View`. Të anuluarat (porosi, fatura) dhe pagesat e kthyera përjashtohen. Datat sipas Europe/Tirane. UI: faqja kryesore `/` tregon panelin për përdoruesit me `Dashboard.View` (chunk i veçantë me `sq.dashboard.json`), me lidhje të shpejta sipas lejeve; pa grafikë. Pa leje të reja, pa migrim, pa varësi. Detajet: decision log "Dashboard (T31)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] Teste me data kufitare, pagesa dhe anulime.
+- [x] Teste me data kufitare, pagesa dhe anulime: mesnata dhe fillimi i muajit sipas Europe/Tirane me orë të kontrolluar, pagesë e muajit të kaluar, pagesë e kthyer, faturë e anuluar dhe draft, porosi e anuluar dhe e dorëzuar (testuar në PostgreSQL me Testcontainers).
 
-- [ ] User pa financa nuk merr KPI financiare.
+- [x] User pa financa nuk merr KPI financiare: seksioni financiar mungon pa `Prices.View` dhe pa lejen e faturave/pagesave, dhe nuk llogaritet fare (testuar në API dhe UI).
 
-- [ ] Pa grafikë të panevojshëm.
+- [x] Pa grafikë të panevojshëm: vetëm shifra, një tabelë afatesh dhe një tabelë sipas monedhës.
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-20): backend build 0/0, 1 120/1 120 (Domain 256, Application 307, Architecture 37, Integration 520), 0 skipped; frontend lint, typecheck, 414/414 (29 skedarë), build (main chunk 1 192,50 kB < 1 200 kB), `verify:dist`. E2E e panelit mbetet për T35.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [x] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
 
 ------------------------------------------------------------------------
 

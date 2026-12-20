@@ -143,6 +143,8 @@ describe('mandatory password change', () => {
         changeBody = await request.json();
         return new HttpResponse(null, { status: 204 });
       }),
+      // Since T31 the landing page of a user with Dashboard.View is the dashboard.
+      http.get(api('/api/dashboard'), () => HttpResponse.json({ today: '2026-12-20' })),
     );
     const { router } = renderRoutes('/users');
 
@@ -155,7 +157,7 @@ describe('mandatory password change', () => {
     await userEvent.type(screen.getByLabelText('Përsërit fjalëkalimin e ri'), 'brand-new-secret');
     await userEvent.click(screen.getByRole('button', { name: 'Ruaj fjalëkalimin' }));
 
-    expect(await screen.findByRole('heading', { name: 'Mirë se vini në DentalLab' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Paneli' })).toBeInTheDocument();
     expect(changeBody).toEqual({ currentPassword: 'initial-secret', newPassword: 'brand-new-secret' });
     expect(within(screen.getByRole('navigation', { name: 'Navigimi kryesor' })).getByRole('link', { name: 'Përdoruesit' })).toBeInTheDocument();
   });

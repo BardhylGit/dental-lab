@@ -15,7 +15,6 @@ import {
   useMaterialQuery,
   useSaveMaterialMutation,
   useSetMaterialCostMutation,
-  useSuppliersQuery,
   type Material,
   type SaveMaterialRequest,
 } from './inventoryApi';
@@ -23,6 +22,7 @@ import { describeInventoryError, errorCode } from './inventoryErrors';
 import { ActiveTag } from './InventoryShared';
 import { MaterialBatchesCard } from './MaterialBatchesCard';
 import { maxQuantityDecimals, parseQuantity, quantityText } from './quantities';
+import { SupplierPicker, type SupplierChoice } from './SupplierPicker';
 
 interface MaterialForm {
   code: string;
@@ -94,7 +94,8 @@ function MaterialFormCard({ material, onReload }: { material: Material | undefin
   const can = useCan();
   const canManage = can('Materials.Manage');
   const categories = useMaterialCategoriesQuery();
-  const suppliers = useSuppliersQuery({ page: 1, pageSize: 100, search: '', isActive: true });
+  // The supplier chosen in this form (its name is shown; the form keeps only the id).
+  const [chosenSupplier, setChosenSupplier] = useState<SupplierChoice | undefined>(undefined);
   const save = useSaveMaterialMutation();
   const remove = useDeleteMaterialMutation();
   const [formError, setFormError] = useState<unknown>(undefined);
@@ -191,13 +192,18 @@ function MaterialFormCard({ material, onReload }: { material: Material | undefin
       : []),
     ...(categories.data ?? []).map((category) => ({ value: category.id, label: category.name })),
   ];
-  const supplierOptions = [
-    { value: none, label: t('inventory.materials.none') },
-    ...(material?.supplier !== null && material?.supplier !== undefined && !(suppliers.data?.items ?? []).some((supplier) => supplier.id === material.supplier?.id)
-      ? [{ value: material.supplier.id, label: material.supplier.name }]
-      : []),
-    ...(suppliers.data?.items ?? []).map((supplier) => ({ value: supplier.id, label: supplier.name })),
-  ];
+  // The current supplier stays shown even when it isn't on the searched page (e.g. now inactive).
+  const supplierOf = (supplierId: string): SupplierChoice | undefined => {
+    if (supplierId === none) {
+      return undefined;
+    }
+
+    if (chosenSupplier?.id === supplierId) {
+      return chosenSupplier;
+    }
+
+    return material?.supplier?.id === supplierId ? material.supplier : undefined;
+  };
 
   return (
     <Card>
@@ -290,7 +296,18 @@ function MaterialFormCard({ material, onReload }: { material: Material | undefin
             <Col xs={24} md={8}>
               <FormField control={control} name="supplierId" id="material-supplier" label={t('inventory.materials.fields.supplier')}>
                 {(field) => (
-                  <Select<string> id={field.id} value={field.value} onChange={field.onChange} onBlur={field.onBlur} status={field.status} disabled={readOnly} loading={suppliers.isFetching} options={supplierOptions} />
+                  <SupplierPicker
+                    id={field.id}
+                    value={supplierOf(field.value)}
+                    activeOnly
+                    emptyLabel={t('inventory.materials.none')}
+                    disabled={readOnly}
+                    status={field.status}
+                    onChange={(supplier) => {
+                      setChosenSupplier(supplier);
+                      field.onChange(supplier?.id ?? none);
+                    }}
+                  />
                 )}
               </FormField>
             </Col>

@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useApiClient } from '../../shared/api/ApiClientProvider';
 import type { PagedResult } from '../identity/identityApi';
+import './translations';
 
 /** Contracts of the T09 audit API (read-only; there are no write endpoints). */
 export const auditActions = [

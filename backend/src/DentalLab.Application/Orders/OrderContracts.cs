@@ -116,6 +116,12 @@ public sealed record OrderListFilter
 
     public string? Status { get; init; }
 
+    /// <summary>
+    /// When true, cancelled orders are left out (server-side, before paging; T31 fix for the inventory
+    /// order picker, which may link any order that isn't cancelled).
+    /// </summary>
+    public bool ExcludeCancelled { get; init; }
+
     public Guid? AssigneeId { get; init; }
 
     /// <summary>
