@@ -1189,7 +1189,7 @@ flowchart LR
   - Rishikim i NTFS ACL, firewall-it, aksesit të DB vetëm në localhost dhe ACL të skedarit të sekreteve.
 - **Të dhënat e pacientit:** minimizim të dhënash pacienti dhe procedurë manuale anonimizimi/retention sipas D002.
 
-**Statusi:** Implementuar (2026-12-20), në pritje të miratimit. Rishikim i plotë i aplikacionit; detajet dhe gjetjet sipas rëndësisë: decision log "Security hardening (T32)". Ndryshimet: header-a sigurie në çdo përgjigje të API-së (nosniff, pa framing, pa referrer, CSP që ndalon gjithçka, `no-store`, HSTS 30 ditë jashtë Development); `web.config` i të dy site-ve pa header-at Server/X-Powered-By; site-i i frontend-it vetëm GET/HEAD, me CSP (`connect-src` vetëm për origjinën e API-së) dhe header-a sigurie; `System.Security.Cryptography.Pkcs` (transitive nga PDFsharp) nga 8.0.1 në 8.0.2 për CVE-2026-84008 dhe CVE-2026-70162 (kodi i prekur nuk përdoret); test regresioni për trigger-at dhe constraint-et raw SQL; procedura manuale për referencën e pacientit (`docs/runbooks/patient-reference-minimization.md`). Pa migrim, pa leje të reja, pa varësi të reja. Hardening-u i serverit (TLS, NTFS, firewall, PostgreSQL, vendosja e `connect-src`) kontrollohet në T33. Rrotullimi i fjalëkalimit të ekspozuar në historikun e Git mbetet i hapur deri në konfirmimin e përdoruesit.
+**Statusi:** Miratuar (2026-12-20), me të gjashtë vendimet e raportuara; rate limit sipas IP-së për login nuk kërkohet për MVP-në vetëm në LAN. Rezultatet e pranuara: backend 1 132, frontend 417, main chunk 1 192,50 kB. Rrotullimi i kredencialit të ekspozuar në historikun e Git mbetet veprim manual i hapur dhe bllokues për release në prodhim. Implementuar (2026-12-20). Rishikim i plotë i aplikacionit; detajet dhe gjetjet sipas rëndësisë: decision log "Security hardening (T32)". Ndryshimet: header-a sigurie në çdo përgjigje të API-së (nosniff, pa framing, pa referrer, CSP që ndalon gjithçka, `no-store`, HSTS 30 ditë jashtë Development); `web.config` i të dy site-ve pa header-at Server/X-Powered-By; site-i i frontend-it vetëm GET/HEAD, me CSP (`connect-src` vetëm për origjinën e API-së) dhe header-a sigurie; `System.Security.Cryptography.Pkcs` (transitive nga PDFsharp) nga 8.0.1 në 8.0.2 për CVE-2026-84008 dhe CVE-2026-70162 (kodi i prekur nuk përdoret); test regresioni për trigger-at dhe constraint-et raw SQL; procedura manuale për referencën e pacientit (`docs/runbooks/patient-reference-minimization.md`). Pa migrim, pa leje të reja, pa varësi të reja. Hardening-u i serverit (TLS, NTFS, firewall, PostgreSQL, vendosja e `connect-src`) kontrollohet në T33. Rrotullimi i fjalëkalimit të ekspozuar në historikun e Git mbetet i hapur deri në konfirmimin e përdoruesit.
 
 ### Acceptance criteria dhe testet
 
@@ -1250,6 +1250,10 @@ flowchart LR
 - Pa Docker, Compose, Linux ose Nginx.
 - **Verifikimi i transferuar nga T06** (vendim planifikimi i miratuar, 2026-12-04): smoke test-i i plotë i autentikimit cross-origin mbi dy site-t IIS, sipas `docs/runbooks/t06-windows-verification.md` (Pjesa B, kontrollet 1–21), mbi instalimin real të këtij task-u.
 
+**Statusi:** Në pritje të verifikimit manual. Implementimi dhe verifikimi i automatizuar u miratuan më 2026-12-20 (55 kontrolle deployment-i, 11 kontrolle paketash, 17 kontrolle DB/runtime), së bashku me vendimet e raportuara dhe katër amendamente, të implementuara gjatë T34: rikuperimi i DB me rikrijim + restore (ADR 0005, me konfirmim, validim të target-it, verifikim të backup-it dhe ruajtje të pronësisë); rregullat ekzistuese të firewall-it IIS nuk çaktivizohen automatikisht (zbulohen dhe kërkojnë `-DisableConflictingFirewallRules`); password-et e DB gjenerohen rastësisht (≥ 32 karaktere të mbështetura); `AllowedHosts` në prodhim = hostname i API-së. Edicioni i Windows: Windows Server 2022/2025 Standard (i miratuar). Rrotullimi i kredencialeve mbetet blocker për release në prodhim.
+
+Përgatitja (2026-12-20): skriptet në `deploy/windows/` (instalim i përsëritshëm me `-PreflightOnly`, deployment i veçantë backend/frontend, administratori i parë, paketimi), runbook-et `docs/runbooks/t33-installation.md`, `t33-deployment-and-rollback.md`, `t33-verification-checklist.md`. Verifikimi i automatizuar u krye pa ndryshuar makinën (pa IIS, certifikata, firewall ose PostgreSQL native); kontrollet manuale nuk janë ekzekutuar ende. Edicioni i Windows dhe hardware-i mbeten vendim i hapur. Detajet dhe vendimet për miratim: decision log "IIS deployment (T33)".
+
 ### Acceptance criteria dhe testet
 
 - [ ] Instalim nga zero në makinë/VM test Windows.
@@ -1274,9 +1278,9 @@ flowchart LR
   - kërkesa nga një origjinë e palejuar bllokohet nga CORS;
   - login dhe `me` funksionojnë me internetin të shkëputur (vetëm LAN/hosts).
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-20, vetëm verifikimi i automatizuar): `Test-Deployment.ps1` 55/55; paketat `1.0.0-t33.2` u ndërtuan (`dotnet publish`, migration bundle, `npm run build`, `verify:dist`, main chunk 1 192,50 kB); `Test-ReleasePackages.ps1` 11/11; `Test-DatabaseAndRuntime.ps1` 17/17 në container PostgreSQL 17 të përkohshëm (jo në PostgreSQL native). Kodi i backend-it dhe frontend-it nuk ndryshoi. Kontrollet manuale në IIS: `docs/runbooks/t33-verification-checklist.md`, të gjitha **të paekzekutuara**.
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Runbook-et dhe dokumentet u përditësuan; mbyllet pas rezultateve manuale dhe vendimeve të miratimit.
 
 ------------------------------------------------------------------------
 
@@ -1301,19 +1305,21 @@ flowchart LR
 - Restore në ambient të izoluar Windows.
 - Dokumento UPS, RPO/RTO të propozuara (24 h / 4 h).
 
+**Statusi:** Implementuar (2026-12-20), në pritje të miratimit dhe të verifikimit manual në server. Skriptet në `deploy/windows/` (backup: DB së pari në snapshot të eksportuar, skedarët së dyti në repository restic të enkriptuar me kopje off-site opsionale; mirëmbajtja javore `check` → `forget --prune` 7/4/12 → `check`; mirëmbajtja ditore: log-e, disk, certifikata, skedarë pa referencë; regjistrimi i llogarisë `svc-dentallab-ops` dhe i task-eve; restore në dosje të re; rikrijimi dhe restore i DB; verifikimi i restore-it). Alert për administratorët: `GET /api/settings/operations-status` (`Settings.Manage`) dhe njoftim në UI. Runbook-et `docs/runbooks/t34-backup-and-restore.md` dhe `t34-verification-checklist.md`. Pa migrim, pa permission të ri, pa dependency të re NuGet/npm; mjet i ri në server: restic 0.20.0 (BSD-2-Clause). Asnjë ndryshim në IIS, PostgreSQL native, Task Scheduler, kredenciale ose Windows. Destinacioni fizik i backup-it dhe kopja off-site mbeten vendim i laboratorit (të konfigurueshme). Detajet: decision log "Backup and recovery (T34)".
+
 ### Acceptance criteria dhe testet
 
-- [ ] Restore real i provuar me dokumente dhe skedarë.
+- [x] Restore real i provuar me dokumente dhe skedarë — në ambient të izoluar të përkohshëm (`Test-BackupAndRestore.ps1`: containers PostgreSQL 17, API e publikuar në Kestrel; preventiv me PDF origjinal, porosi, attachments, logo; API niset mbi të dhënat e rikthyera dhe kthen bajtet origjinale). **Restore në VM të izoluar Windows mbetet kontroll manual** (`t34-verification-checklist.md`, B).
 
-- [ ] Checksum dhe counts përputhen; çdo skedar i referencuar ekziston.
+- [x] Checksum dhe counts përputhen; çdo skedar i referencuar ekziston (34 tabela / 125 rreshta, 212 constraints, 144 indekse, 11 trigger-a, 8 funksione; SHA-256 dhe madhësia e çdo attachment-i, PDF-je dhe logoje; PDF-të origjinale ruhen bajt për bajt; pronari `dentallab`; asnjë constraint NOT VALID).
 
-- [ ] Failure i backup evidentohet.
+- [x] Failure i backup evidentohet (kodi në skedarin e statusit, Event Log, alerti i administratorëve; provuar: lock i zënë, password i gabuar i DB, repository mungon, skedar i palexueshëm; suksesi i fundit ruhet). Event Log real dhe task-et e planifikuara: kontroll manual.
 
-- [ ] Procedurë e dokumentuar, përfshirë rilogimin e mundshëm pas restore në makinë tjetër.
+- [x] Procedurë e dokumentuar, përfshirë rilogimin e mundshëm pas restore në makinë tjetër (`t34-backup-and-restore.md` seksionet 6–7; me çelësat e rikthyer sesioni mbeti i vlefshëm në test).
 
-- [ ] Build/test i moduleve të prekura dhe raport i rezultateve reale.
+- [x] Build/test i moduleve të prekura dhe raport i rezultateve reale (2026-12-20): backend 1 153/1 153; frontend 421/421, build (main chunk 1 192,82 kB), `verify:dist`; `Test-Deployment.ps1` 112/112; `Test-ReleasePackages.ps1` 11/11; `Test-DatabaseAndRuntime.ps1` 17/17; `Test-BackupAndRestore.ps1` 29/29 (backup 5,4 s; restore skedarësh 2,4 s; restore DB 1,3 s; verifikim 0,2 s; nisja e API-së 1,1 s, me të dhëna të vogla).
 
-- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it.
+- [ ] Dokumentacioni dhe kontratat përditësohen; nuk ka ndryshime jashtë scope-it. Dokumentet u përditësuan; mbyllet pas miratimit dhe kontrolleve manuale (regjistrimi real, destinacionet, RPO/RTO në hardware-in real).
 
 ------------------------------------------------------------------------
 

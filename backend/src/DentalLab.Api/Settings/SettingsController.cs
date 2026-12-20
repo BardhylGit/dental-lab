@@ -15,8 +15,16 @@ namespace DentalLab.Api.Settings;
 [ApiController]
 [Route("api/settings")]
 [RequirePermission(Permissions.SettingsManage)]
-public sealed class SettingsController(SettingsService settings, LogoStore logos, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
+public sealed class SettingsController(SettingsService settings, LogoStore logos, OperationsStatusReader operationsStatus, ProblemDetailsFactory problemDetailsFactory) : ControllerBase
 {
+    /// <summary>
+    /// The administrators' alert for backups and maintenance (T34, D031): the state of each scheduled task
+    /// from its status file. Codes and times only; never paths, messages or secrets.
+    /// </summary>
+    [HttpGet("operations-status")]
+    public async Task<ActionResult<OperationsStatusResponse>> OperationsStatus(CancellationToken cancellationToken) =>
+        await operationsStatus.ReadAsync(cancellationToken);
+
     [HttpGet]
     public async Task<ActionResult<LaboratorySettingsResponse>> Get(CancellationToken cancellationToken) =>
         await settings.GetAsync(cancellationToken);
@@ -87,7 +95,22 @@ public sealed class SettingsController(SettingsService settings, LogoStore logos
 
 public static class SettingsConfiguration
 {
-    /// <summary>Registers the settings service and the logo store under <c>{DataRoot}/files</c>.</summary>
+    /// <summary>Configuration key that turns the operations alert on (true in Production).</summary>
+    public const string OperationsStatusEnabledKey = "Operations:Status:Enabled";
+
+    /// <summary>Configuration keys of the allowed age of each task's last success, in hours.</summary>
+    public const string BackupMaxAgeKey = "Operations:Status:BackupMaxAgeHours";
+
+    /// <inheritdoc cref="BackupMaxAgeKey"/>
+    public const string RepositoryMaxAgeKey = "Operations:Status:RepositoryMaxAgeHours";
+
+    /// <inheritdoc cref="BackupMaxAgeKey"/>
+    public const string MaintenanceMaxAgeKey = "Operations:Status:MaintenanceMaxAgeHours";
+
+    /// <summary>
+    /// Registers the settings service, the logo store under <c>{DataRoot}/files</c> and the operations
+    /// status reader of <c>{DataRoot}/status</c> (only when enabled and a data root is configured).
+    /// </summary>
     public static IServiceCollection AddDentalLabSettings(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -96,6 +119,22 @@ public static class SettingsConfiguration
         services.AddSingleton(new FileStorageOptions(dataRoot is null ? null : Path.Combine(dataRoot, "files")));
         services.AddSingleton<LogoStore>();
         services.AddScoped<SettingsService>();
+
+        var enabled = configuration.GetValue(OperationsStatusEnabledKey, false);
+        services.AddSingleton(new OperationsStatusOptions(
+            enabled && dataRoot is not null ? Path.Combine(dataRoot, "status") : null,
+            MaxAge(configuration, BackupMaxAgeKey, OperationsStatusOptions.DefaultBackupMaxAge),
+            MaxAge(configuration, RepositoryMaxAgeKey, OperationsStatusOptions.DefaultRepositoryMaxAge),
+            MaxAge(configuration, MaintenanceMaxAgeKey, OperationsStatusOptions.DefaultMaintenanceMaxAge)));
+        services.AddSingleton<OperationsStatusReader>();
         return services;
+    }
+
+    private static TimeSpan MaxAge(IConfiguration configuration, string key, TimeSpan defaultValue)
+    {
+        var hours = configuration.GetValue(key, defaultValue.TotalHours);
+        return hours is >= 1 and <= 24 * 90
+            ? TimeSpan.FromHours(hours)
+            : throw new InvalidOperationException($"'{key}' must be between 1 and {24 * 90} hours.");
     }
 }

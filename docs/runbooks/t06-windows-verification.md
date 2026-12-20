@@ -36,6 +36,8 @@ docker ps -a --filter label=org.testcontainers
 
 The smoke test uses the approved production layout (ADR 0001): a static frontend site and a separate API site, separate app pools, HTTPS with hostnames on one private domain, and native PostgreSQL. Originally an early T06 check, it was moved to T33 (approved planning decision, 2026-12-04). There, steps B2–B4 are replaced by T33's real installation and deployment scripts, and checks 1–21 must all pass with their results reported.
 
+> **T33 (prepared 2026-12-20):** on the T33 installation, do **not** run B2, B3, B4 or B6. Install with `docs/runbooks/t33-installation.md` (database, certificate, `Install-DentalLab.ps1`, both deployment scripts, `New-DentalLabAdministrator.ps1`), then run B1 (or the installer's `-PreflightOnly`) and the browser checks of **B5**, and record each result in `docs/runbooks/t33-verification-checklist.md`, section B3. For check 16, redeploy with `Deploy-DentalLabApi.ps1` instead of `dotnet publish`. The keys folder is `<DataRoot>\keys`.
+
 ### B1. Read-only prerequisite check
 
 ```powershell

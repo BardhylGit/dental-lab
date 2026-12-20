@@ -114,6 +114,11 @@ Inheritance from `Users` is removed on `<DataRoot>`. Administrators keep Full Co
 - No CDN, remote fonts, remote assets or online licence checks at runtime, in either application.
 - Installers (Hosting Bundle, URL Rewrite, PostgreSQL, restic) are kept on offline media.
 
+### Implementation (T33, prepared 2026-12-20)
+- Scripts in `deploy/windows/` (`Install-DentalLab.ps1`, `Deploy-DentalLabApi.ps1`, `Deploy-DentalLabWeb.ps1`, `New-DentalLabAdministrator.ps1`, packaging scripts); each release package carries its own copy.
+- Procedures: `docs/runbooks/t33-installation.md` (including the private CA commands), `t33-deployment-and-rollback.md`, `t33-verification-checklist.md`.
+- The installer applies this ADR's pools, sites, SNI bindings, layout and NTFS table (the frontend pool gets Read on `web`), adds one 443 LAN rule and disables IIS's built-in "World Wide Web Services" rules; TLS 1.0/1.1 are disabled only on request (`-DisableLegacyTls`). Pending decisions: decision log "IIS deployment (T33)".
+
 ## Alternatives considered
 | Alternative | Why rejected |
 |---|---|

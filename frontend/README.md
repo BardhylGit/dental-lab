@@ -192,6 +192,11 @@ scripts/verify-dist.mjs     production output checks
 - Quick links appear per permission (new order, quotation, invoice, payment, inventory movement).
 - Strings: `dashboard.*` in `src/i18n/sq.dashboard.json`, registered by `features/dashboard/translations.ts`.
 
+## Backup and maintenance alert (T34)
+
+- Users with Settings.Manage get `features/settings/OperationsStatusAlert` at the top of every page (lazy chunk, loaded only with the permission). It reads `GET /api/settings/operations-status` (`useOperationsStatusQuery`, refreshed every 10 minutes, no retry) and shows an alert only when the server is monitored and the overall state is not `ok`: failed tasks with their code, overdue, never run, unreadable status, warnings. Times are shown in Europe/Tirane.
+- Strings: `operations.*` in `src/i18n/sq.operations.json`, registered by `features/settings/operationsTranslations.ts`. Tests: the global MSW server answers the endpoint with `monitored: false` (`operationsStatusHandler()` in `src/test/api.ts`).
+
 ## Settings and audit (T09)
 
 - `/settings` (Settings.Manage): laboratory data, ALL/EUR bank accounts (IBAN/SWIFT checked), the patient-reference print flags and the logo (PNG/JPEG, max 1 MiB, multipart upload). Saving sends the loaded `version`; a stale version shows `concurrency_conflict`.
@@ -206,3 +211,5 @@ scripts/verify-dist.mjs     production output checks
 - (T32) accepts only GET and HEAD, removes `Server` and `X-Powered-By`, and sends `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and HSTS (30 days).
 
 **Deployment step (CSP):** `connect-src` in `web.config` names the API origin, by default `https://api.dentallab.lan`. It must equal the origin of `apiBaseUrl` in the deployed `config.json` (scheme://host[:port]); replace it in the deployed `web.config` when the API host name differs. A mismatch fails closed: the browser blocks every API call and the console shows a CSP violation. `src/test/webConfig.test.ts` and `npm run verify:dist` check the policy (scripts only from `'self'`, one HTTPS API origin, no `unsafe-eval`, no wildcard). `style-src 'unsafe-inline'` is needed by Ant Design's runtime styles.
+
+**T33 packaging and deployment:** `deploy\windows\New-WebPackage.ps1 -Version <x.y.z>` builds, runs `verify:dist` and writes `artifacts\DentalLab.Web-<x.y.z>.zip` (never `config.json`). On the server `Deploy-DentalLabWeb.ps1` copies the site, copies `config.json` from `<DataRoot>\config\frontend`, sets `connect-src` to its origin automatically and checks `/`, `/config.json` and a deep link; no database step. See `docs/runbooks/t33-deployment-and-rollback.md`.

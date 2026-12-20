@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { CurrentUser } from '../features/auth/authApi';
 import { permissionCatalog, type Permission } from '../features/auth/permissions';
+import type { OperationsStatus } from '../features/settings/settingsApi';
 
 /** The API base URL used by every test that renders the app (requests are answered by MSW). */
 export const testApiBase = 'https://api.dentallab.test';
@@ -41,6 +42,14 @@ export function meHandler(...users: (CurrentUser | null)[]) {
     return user === null ? problem(401, 'unauthorized') : HttpResponse.json(user);
   });
   return Object.assign(handler, { calls: () => call });
+}
+
+/**
+ * `GET /api/settings/operations-status` (T34): by default not monitored, so the administrators' alert
+ * stays hidden in tests that don't look at it.
+ */
+export function operationsStatusHandler(status: OperationsStatus = { monitored: false, overall: 'ok', tasks: [] }) {
+  return http.get(api('/api/settings/operations-status'), () => HttpResponse.json(status));
 }
 
 /** `GET /api/antiforgery/token`: a new token per call ("token-1", "token-2", ...). */

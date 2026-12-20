@@ -1414,6 +1414,101 @@ Backend: `dotnet restore`, `dotnet build` 0 warnings / 0 errors; `dotnet test De
 ### Checks for T33 (server installation, not done in T32)
 TLS 1.2+ only (Schannel), certificate and SNI bindings for both sites, NTFS ACLs (app pool identities, data root, secrets file, keys), firewall (443 from the LAN only, no 5432), PostgreSQL `listen_addresses='localhost'` and `scram-sha-256`, `ASPNETCORE_ENVIRONMENT=Production`, replacing `connect-src` in the frontend `web.config` when the API host name differs, and checking the response headers of both sites over HTTPS.
 
+### T32 approval (2026-12-20)
+**Approved:** T32, including all six reported decisions. A per-IP login rate limit is **not required** for the LAN-only MVP (the per-account lockout stays the protection; the "No request rate limit on login" risk above is accepted). Accepted results: backend **1,132/1,132**, frontend **417/417**, main production chunk **1,192.50 kB**. The rotation of the credential exposed in the Git history **remains an outstanding manual action and is a production release blocker** (status open until the user confirms the rotation).
+
+## IIS deployment (T33)
+
+Preparation and automated verification only (2026-12-20). Nothing was installed or changed on the machine: no IIS, Windows feature, certificate, firewall, hosts, PostgreSQL service, credential or system setting. The manual checks are in `docs/runbooks/t33-verification-checklist.md`, all **Not run**. No backend or frontend source changed; no migration, permission or dependency was added.
+
+### Deliverables
+- `deploy/windows/` (Windows PowerShell 5.1, ASCII): `DentalLab.Deployment.psm1` (shared helpers), `Install-DentalLab.ps1` (repeatable installation, `-PreflightOnly`), `Deploy-DentalLabApi.ps1` and `Deploy-DentalLabWeb.ps1` (D030 linear steps, stop at the first error, no automatic rollback), `New-DentalLabAdministrator.ps1` (production wrapper of the existing `bootstrap-admin` command), `New-ApiPackage.ps1` and `New-WebPackage.ps1` (release packages with a SHA-256 manifest, git commit, migration list, `.sha256` file and release-notes template), `README.md`, and three test scripts under `tests/`.
+- Runbooks: `docs/runbooks/t33-installation.md` (offline media, PostgreSQL, private CA and certificate, installation, first administrator), `docs/runbooks/t33-deployment-and-rollback.md` (both deployments, "When a deployment stops", frontend rollback, backend app-only rollback, database recovery, coordinated deployment), `docs/runbooks/t33-verification-checklist.md`; `t06-windows-verification.md` Part B now points to them.
+
+### Implementation parameters
+
+| Parameter | Implementation |
+|---|---|
+| Layout | `<AppRoot>\api`, `\web`, `\packages\api`, `\packages\web` (current and previous packages kept, `current.json` records version and previous version); `<DataRoot>\config` (secrets file, `frontend\config.json`), `\keys`, `\files`, `\logs` (`install`, `deploy`), `\backups\predeploy`. The roots must be absolute, not drive roots and not nested |
+| App pools / sites | As ADR 0001/D027; environment variables `ASPNETCORE_ENVIRONMENT=Production` and `Storage__DataRoot` on the API pool; exactly one `https *:443:<host>` SNI binding per site (other bindings on the two sites removed); certificate binding replaced when the thumbprint changes (renewal); preload on the API site; anonymous authentication as the pool identity; directory browsing off. Default Web Site not touched |
+| NTFS | Inheritance removed on both roots; Administrators and SYSTEM full control; Users, Authenticated Users, Everyone removed; `DentalLabApi` RX on `api` and `config` (and on the data root folder itself only), Modify on `keys`/`files`/`logs`; `DentalLabWeb` Read on `web` only |
+| Secrets and config | `appsettings.Secrets.json` created once from a SecureString prompt (`ConnectionStrings:DentalLab` on localhost, `Cors:AllowedOrigins` with the frontend origin), never overwritten, validated without printing values; `config.json` master copy created once, never overwritten |
+| Frontend CSP | The deployment sets `connect-src 'self' <origin>;` in the deployed `web.config` to the origin of `config.json` and checks the served CSP header |
+| Backend deployment | Manifest check → pool stopped and no `w3wp` left → `pg_dump -Fc` + `pg_restore --list` → bundle with `--connection` (application user, `ASPNETCORE_ENVIRONMENT=Production` for that process) → validated `robocopy /MIR` (≥ 8 fails) → start → `/health/ready` → package kept |
+| Database password | Must not contain spaces or `= ; ' "`: the connection string is one argument to the bundle and Windows PowerShell 5.1 can't pass embedded quotes; checked before any step runs |
+
+### Automated verification (2026-12-20)
+Final run on packages `1.0.0-t33.2` (built from a working tree with uncommitted changes, so marked `gitDirty` and not releasable): `Test-Deployment.ps1` **55/55**, `Test-ReleasePackages.ps1` **11/11**, `Test-DatabaseAndRuntime.ps1` **17/17**; frontend build main chunk 1,192.50 kB, `verify:dist` passed. Backend and frontend test suites were not rerun because no source changed (T32 results stand). Scripts: `Test-Deployment.ps1` (unit checks), `Test-ReleasePackages.ps1` (built zips) and `Test-DatabaseAndRuntime.ps1` (disposable `postgres:17-alpine` on port 55433, never the native service; the published API under Kestrel in Production). History: the first unit-test run found three script defects, all fixed before packaging: a drive root normalised to `D:` (drive-relative), `DbConnectionStringBuilder.ConnectionString` hidden by PowerShell's dictionary adapter (`set_`/`get_` accessors now), and connection strings needing quotes that PowerShell 5.1 would corrupt on the bundle's command line (now refused). The first runtime runs failed only in the test itself (history table is in the `migrations` schema; quotes in `docker exec` arguments).
+
+### Decisions requiring approval
+1. **Windows edition and hardware (D022, open):** proposal Windows Server 2022/2025 Standard (Windows 10/11 Pro limits IIS to 10 simultaneous requests), 4+ cores, 16 GB RAM, SSD, separate data volume, UPS, static IP.
+2. **Database recovery wording in ADR 0005:** replace `pg_restore --clean --if-exists` with "recreate the database as `postgres` (`DROP DATABASE ... WITH (FORCE)`, `CREATE DATABASE ... OWNER dentallab`, `REVOKE`), then `pg_restore --exit-on-error` as `dentallab`". Reproduced: `--clean --if-exists` leaves tables and schemas created after the dump while the restored history no longer lists their migration. The runbook already documents the verified procedure; ADR 0005 is **not** changed without approval.
+3. **Root `deploy/windows/` folder** for the scripts shared by both applications; each package carries its own copy, so the deployments stay independent.
+4. **TLS 1.0/1.1:** reported by the preflight; disabled only with `-DisableLegacyTls` (Schannel registry, restart). Recommendation: apply it on the dedicated server.
+5. **Firewall:** the installer disables IIS's built-in "World Wide Web Services" inbound rules (any address) and adds one 443 rule from `LocalSubnet` on Private/Domain.
+6. **Secrets file** created by the installer from a password prompt (instead of a manual file).
+7. **Hosts entries** on the server only with `-HostsFileAddress`; router DNS preferred for clients.
+8. **Default Web Site** left unchanged; stop it or remove its bindings manually.
+9. **Database password character rule** (above).
+10. **`New-DentalLabAdministrator.ps1`**: new server helper around the existing `bootstrap-admin` command (no code change).
+11. **Packages:** semantic version names, never overwritten, `gitDirty` packages not releasable, release notes completed manually.
+12. **Accepted risks:** during the bundle run the connection string is visible in the process list to local administrators; `AllowedHosts` stays `*` (the IIS host-header bindings restrict the host names).
+
+### Outstanding (not verified)
+Every item of `docs/runbooks/t33-verification-checklist.md` section B: installation from zero, reboot, LAN devices without certificate warnings, operation without internet, 5432 unreachable, failing-step deployment, both rollbacks and the database recovery on a test VM, the T06 checks 1–21 and the T32 server checks. Credential rotation (production blocker). T34 (backups, scheduled tasks, restore tests) and T35 (deployed E2E) are not started.
+
+### T33 approval (2026-12-20)
+**Approved:** the T33 implementation and its automated verification. **Status: Awaiting Manual Verification** (checklist section B). Recorded results: `Test-Deployment.ps1` **55/55**, `Test-ReleasePackages.ps1` **11/11**, `Test-DatabaseAndRuntime.ps1` **17/17** (packages `1.0.0-t33.2`). The twelve reported decisions are approved with these amendments (implemented during T34, 2026-12-20):
+1. **Database recovery (item 2):** ADR 0005 now prescribes database recreation followed by restore, with explicit confirmation (typing the database name), target validation, backup verification before any change, and ownership preservation (`CREATE DATABASE ... OWNER dentallab`, restore as `dentallab`, ownership checked after). Implemented by `Restore-DentalLabDatabase.ps1`; the runbook calls it.
+2. **Firewall (item 5):** existing IIS inbound rules are **not** disabled automatically. The installer detects other enabled inbound allow rules that open TCP 80/443 besides the managed rule, lists them and stops; it disables them only with the explicit switch `-DisableConflictingFirewallRules` (administrator approval).
+3. **Database password (item 9):** the PowerShell 5.1 restriction stays for the MVP. Passwords are generated randomly by the installer (40 characters) from the alphabet `A-Z a-z 0-9 - _ . ~ ! @ # * +`; a typed password must be 32–128 characters of that alphabet. `Set-DentalLabDatabasePassword.ps1` sets the role password from the secrets file as a SCRAM-SHA-256 verifier through `psql` standard input (never on a command line or in a log).
+4. **AllowedHosts (item 12):** production `AllowedHosts` is the actual API host name, written into the secrets file by the installer and checked by the deployment (`Assert-AllowedHosts`); other host names get 400.
+Item 1 (Windows Server 2022/2025 Standard, 4+ cores, 16 GB RAM, SSD, separate data volume, UPS, static IP) is approved as the target; the purchase/assignment of the actual server remains a manual step. Items 3, 4, 6, 7, 8, 10 and 11 are approved as reported. The remaining accepted risk of item 12 (connection string visible to local administrators in the process list during the bundle run) stays accepted. Credential rotation remains a **production release blocker**.
+
+## Backup and recovery (T34)
+
+Implementation and automated verification (2026-12-20) in isolated temporary environments only: disposable PostgreSQL containers (ports 55436/55437), temporary folders under `.tmp/`, the published API under Kestrel. Nothing was changed on the machine: no IIS, native PostgreSQL, Task Scheduler task, local account, event log source, firewall, credential or Windows setting. No migration, permission or NuGet/npm dependency was added. New external tool: **restic 0.20.0** (BSD-2-Clause, single `restic.exe`, already named in D024) — server tool on the offline media, not a build dependency.
+
+### Deliverables
+- `deploy/windows/` (Windows PowerShell 5.1, ASCII): `DentalLab.Operations.psm1` (settings, operations lock, status files, event log, `pg_dump` in an exported snapshot, manifest, restic wrapper, orphan classification, inventory comparison), `Backup-DentalLab.ps1`, `Invoke-DentalLabRepositoryMaintenance.ps1`, `Invoke-DentalLabDailyMaintenance.ps1`, `Register-DentalLabOperations.ps1` (one-time set-up, `-PreflightOnly`), `Restore-DentalLabBackup.ps1`, `Restore-DentalLabDatabase.ps1`, `Test-DentalLabRestore.ps1`, `Set-DentalLabDatabasePassword.ps1` (T33 amendment), tests `tests/Test-BackupAndRestore.ps1` (end to end) and new checks in `tests/Test-Deployment.ps1`. The API package carries every script.
+- Backend: `GET /api/settings/operations-status` (`Settings.Manage`): reads the three status files from `<DataRoot>\status` (64 KB limit, codes only, unreadable files reported but never echoed), evaluates ok/warning/failed/overdue/missing/unreadable with configurable maximum ages (`Operations:Status:{Backup,Repository,Maintenance}MaxAgeHours`, defaults 26/192/26, 1–2160) and returns ok/warning/error overall. Enabled by `Operations:Status:Enabled` (true in `appsettings.Production.json`); otherwise `monitored: false`.
+- Frontend: `OperationsStatusAlert` (lazy chunk with its own translations `sq.operations.json`), shown at the top of every page to users with `Settings.Manage` when the overall state is not ok; refreshed every 10 minutes.
+- Docs: ADR 0005 (amended; T34 implementation and destination sections), `docs/runbooks/t34-backup-and-restore.md`, `docs/runbooks/t34-verification-checklist.md`, T33 runbooks updated for the amendments.
+
+### Implementation parameters
+
+| Parameter | Implementation |
+|---|---|
+| Consistency (D024) | Database first: one `psql` session opens `REPEATABLE READ READ ONLY`, exports the snapshot, runs `pg_dump -Fc --snapshot` and computes the manifest (row count per table, constraint/index/trigger/function names, owners, last migration) in that snapshot; the dump is checked with `pg_restore --list` and its SHA-256 before it replaces the previous one. Files second: `restic backup` of `backups\database`, `files`, `config`, `keys`, `backups\predeploy` (relative paths; `*.tmp` excluded). The snapshot must contain the dump and the manifest; restic exit 3 (unreadable file) is a failure |
+| Repositories | Encrypted restic repositories; primary required, secondary (off-site) optional via `restic copy` (failure = warning). Locations are settings; the repository may not be inside the data or application root; on the same volume as the data root = warning `repository_on_data_volume` |
+| Retention and checks | Weekly: `restic check --read-data-subset=10%` → `forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune` → `check` again; prune never runs after a failed check |
+| Schedule (defaults) | Backup daily 01:30; repository maintenance Sunday 04:00; daily maintenance 06:30 (log retention 180 days, free space ≥ 10 GB and 10 %, certificate expiry 30 days, orphan files) |
+| Least privilege (D031) | Local account `svc-dentallab-ops`, no group, random password known only to Task Scheduler, tasks not elevated; read on `files`/`config`/`keys`/`backups\predeploy`, modify only where it writes (`files` only in Delete mode); `pgpass.conf` for the application user (D029) and the restic password file in `<DataRoot>\ops` (Administrators, SYSTEM, the account) |
+| Failure reporting | Exclusive lock `<DataRoot>\ops\operations.lock` (backup, maintenance and cleanup never overlap); status files written atomically (codes, timestamps, last success kept after a failure); event log source `DentalLab` (4100/4101, 4110/4111, 4120/4121/4122); logs in `logs\maintenance`; administrators' alert in the UI |
+| Orphan files | Files listed first, references read after; never deleted: referenced files (attachments including logically removed ones, every PDF, current and snapshot logos), unknown names, reparse points, files changed since listing. Deletable only in `Delete` mode: unreferenced files older than the grace period (7 days) that are in the last successful snapshot, and `*.tmp` older than the grace period. Default `Report` (CSV without content or client file names) |
+| Restore | Snapshot only into a new empty folder not overlapping the data root, `restic restore --verify`, dump checked against the manifest; database recreation per ADR 0005 (amended) with a pre-restore safety dump; `Test-DentalLabRestore.ps1` compares the restored database with the manifest and checks every referenced file's SHA-256 and size (original PDFs byte for byte) |
+| RPO / RTO | RPO ≤ 24 h (alert after 26 h without a successful backup); RTO target 4 h, measured by the restore test |
+
+### Automated verification (2026-12-20)
+- `Test-Deployment.ps1` **112/112** (55 T33 checks plus the T33-amendment and T34 operations checks).
+- `Test-ReleasePackages.ps1` **11/11** (API `1.0.0-t34.2`, Web `1.0.0-t34.1`; `gitDirty`, not releasable).
+- `Test-DatabaseAndRuntime.ps1` **17/17** (T33 regression on `1.0.0-t34.2`).
+- `Test-BackupAndRestore.ps1` **29/29** on `1.0.0-t34.2`: real data through the API (quotation with its original PDF, conversion, attachments including a logically removed one, two logos); two backups with an off-site copy; failures with their codes (lock held, wrong database password, missing repository, unreadable file) keep the last success and appear in the alert endpoint; RPO evidence (data after the last backup is the loss); orphan Report and Delete modes and the lock; restore refusals; restic restore `--verify`; database recreation on a second server with refusals (corrupted dump, wrong confirmation, owner mismatch); inventory, ownership, constraint and file-checksum verification; database guards after restore; the API on the restored data (original bytes, session kept with the restored keys); repository maintenance; no secret in any output. Timings on this workstation with a small data set: backup 5.4 s, file restore 2.4 s, database restore 1.3 s, verification 0.2 s, API start 1.1 s (RTO portion ≈ 5 s); dump 174,706 bytes, files 50,830 bytes, repository 126,663 bytes.
+- Backend `dotnet build` 0 warnings / 0 errors; `dotnet test` **1,153/1,153** (Architecture 39, Application 318, Domain 256, Integration 540). Frontend lint, typecheck, `npm test` **421/421** (30 files), build (main chunk **1,192.82 kB**, alert chunk 2.03 kB), `verify:dist` passed.
+- History: the tests found four script defects, all fixed: `File.Replace` with `$null` fails in PowerShell 5.1 (`[NullString]::Value` now); `restic ls` without `--recursive` listed only the top level (orphan Delete never deleted and the snapshot check of `/` failed); the pre-restore safety dump of an empty database has no TOC entries (`-AllowEmpty`); `Restore-DentalLabDatabase.ps1` removed an existing `-WorkDirectory` (now only a folder it created). Test-harness fixes: native stderr in PowerShell 5.1, leftover API process, shared log reads.
+
+### Decisions requiring approval
+1. **Backup destination and off-site copy (D024, open):** primary on a separate disk or NAS share (not the data volume), off-site copy on a rotated disk or a second-building NAS; configurable, decided by the laboratory.
+2. **restic 0.20.0** (BSD-2-Clause) as the backup tool on the offline media, checked by SHA-256 (the GPG signature was not checked here).
+3. **Orphan cleanup:** default `Report`; `Delete` only after approval, with the 7-day grace period and the "in the last successful snapshot" rule. Logically removed attachments are kept forever (they stay referenced).
+4. **Administrators' alert:** new endpoint `GET /api/settings/operations-status` (`Settings.Manage`, no new permission) and the alert in the UI.
+5. **Schedule and parameters:** 01:30 / Sunday 04:00 / 06:30; retention 7/4/12; check subset 10 %; maximum ages 26 h / 8 days / 26 h; log retention 180 days; free space 10 GB and 10 %; certificate warning 30 days.
+6. **Account hardening:** grant "Log on as a batch job" if a policy restricts it, and deny interactive and remote-desktop logon for `svc-dentallab-ops` (manual Local Security Policy step).
+7. **Repository password custody:** at least 20 characters, two offline copies held by the laboratory; loss makes every backup unreadable.
+
+### Outstanding (not verified)
+Every item of `docs/runbooks/t34-verification-checklist.md` section B: registration on the real server (account, ACLs, tasks, event source), scheduled runs, real destinations and off-site rotation, a restore on an isolated Windows VM, RPO/RTO with the real data size and hardware, the alert in a browser, disk and certificate warnings. T33 manual verification. Credential rotation (production blocker). T35 (deployed E2E) is not started.
+
 ## Engineering requirements (approved with T01)
 
 ### Financial integrity
@@ -1449,10 +1544,10 @@ The client sends an idempotency key, which is stored with the result. A repeat r
 
 | Decision | Resolve during | Blocks | Does not block |
 |---|---|---|---|
-| Exact Windows edition (D022) | T33 | T33 | T02–T32 |
-| Physical server hardware (D022) | T33 | T33 | T02–T32 |
-| Physical backup destination (D024) | T34 | T34 | T02–T33 |
-| Off-site backup availability (D024) | T34 | T34 | T02–T33 |
+| Exact Windows edition (D022) | ✅ Resolved 2026-12-20 (T33 approval): Windows Server 2022/2025 Standard | — | — |
+| Physical server hardware (D022) | ✅ Target approved 2026-12-20 (4+ cores, 16 GB, SSD, data volume, UPS); the actual machine is a manual step | Production installation | — |
+| Physical backup destination (D024) | Before production (T34 implemented it as a setting; proposal in the T34 section) | Production backups (`Register-DentalLabOperations.ps1`) | T02–T34 |
+| Off-site backup availability (D024) | Before production (optional secondary repository) | Off-site protection | T02–T34 |
 | Docker Desktop licence verification (D032) | Before adopting Docker Desktop | **Running the PostgreSQL integration tests** (Testcontainers only) | Development, build, unit and architecture tests |
 | Accounting and non-fiscal document compliance (D008) | Before production use | Production go-live (T35 UAT) | All development tasks |
 | Upgrade from .NET 9 (out of support since 2026-11-10) to a supported LTS release (D019) | Recommended as soon as practical, ideally before production; a separate approved change | Nothing (accepted risk) | All tasks |

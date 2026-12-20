@@ -58,6 +58,44 @@ export function useLogoQuery(sha256: string | undefined) {
   });
 }
 
+/** States of a scheduled operation (T34, `GET /api/settings/operations-status`). */
+export type OperationsState = 'ok' | 'warning' | 'failed' | 'overdue' | 'missing' | 'unreadable';
+
+export interface OperationsTaskStatus {
+  readonly task: 'backup' | 'repository' | 'maintenance';
+  readonly state: OperationsState;
+  /** Failure code of the last run (only when it failed). */
+  readonly code: string | null;
+  readonly warnings: readonly string[];
+  readonly lastRunAtUtc: string | null;
+  readonly lastSuccessAtUtc: string | null;
+}
+
+export interface OperationsStatus {
+  /** False where the server doesn't monitor backups (development); then `tasks` is empty. */
+  readonly monitored: boolean;
+  readonly overall: 'ok' | 'warning' | 'error';
+  readonly tasks: readonly OperationsTaskStatus[];
+}
+
+export const operationsStatusPath = '/api/settings/operations-status';
+
+/**
+ * The backup and maintenance status for the administrators' alert (Settings.Manage only; the server
+ * enforces it). Re-read every 10 minutes while the app is open; no other polling.
+ */
+export function useOperationsStatusQuery(enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...settingsKey, 'operations-status'],
+    queryFn: ({ signal }) => api.get<OperationsStatus>(operationsStatusPath, { signal }),
+    enabled,
+    staleTime: 60_000,
+    refetchInterval: 10 * 60_000,
+    retry: false,
+  });
+}
+
 export function useUpdateSettingsMutation() {
   const api = useApiClient();
   const queryClient = useQueryClient();

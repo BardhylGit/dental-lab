@@ -17,12 +17,15 @@ import {
 } from '@ant-design/icons';
 import { App, Button, Flex, Layout, Menu, Typography } from 'antd';
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useLogoutMutation } from '../features/auth/authApi';
 import { useAuth, useCan } from '../features/auth/AuthProvider';
 import type { Permission } from '../features/auth/permissions';
+
+// The administrators' backup/maintenance alert (T34): its own chunk, loaded only for Settings.Manage.
+const OperationsStatusAlert = lazy(() => import('../features/settings/OperationsStatusAlert').then((m) => ({ default: m.OperationsStatusAlert })));
 import { describeError } from '../shared/ui/errorMessages';
 
 interface NavigationItem {
@@ -142,6 +145,11 @@ export function AppLayout() {
         </Layout.Header>
         {/* Layout.Content renders the page's single <main> landmark. */}
         <Layout.Content style={{ margin: 16 }}>
+          {can(['Settings.Manage']) && (
+            <Suspense fallback={null}>
+              <OperationsStatusAlert />
+            </Suspense>
+          )}
           <Outlet />
         </Layout.Content>
       </Layout>

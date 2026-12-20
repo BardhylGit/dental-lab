@@ -1,6 +1,8 @@
 # ADR 0005 — Deployment, backup and recovery
 
 - **Status:** Accepted (2026-11-29, T01). **Amended 2026-11-30:** separate backend and frontend deployment and rollback (backlog v1.3). The physical backup destination and off-site availability are deferred to T34; the server edition and hardware to T33.
+- **Amended 2026-12-20 (T33 approval):** database recovery recreates the database and restores into it, with target validation, backup verification, explicit confirmation and ownership preservation (replaces `pg_restore --clean --if-exists`, see "Manual rollback and recovery").
+- **T34 implementation (2026-12-20, awaiting approval):** the backup, maintenance, alert and restore-test details below marked *(T34)*. The physical backup destination and the off-site copy remain configurable and are decisions for the administrator (see "Backup destination").
 - **Decisions:** D024, D028, D029, D030, D031
 
 ## Context
@@ -70,8 +72,17 @@ flowchart TD
 |---|---|---|
 | **Frontend rollback** | The new frontend misbehaves | Stop the frontend site → copy the previous frontend package → copy `config.json` → start → verify. No database action. Check that the previous frontend is compatible with the deployed backend (release notes) |
 | **Backend app-only rollback** | The new API misbehaves, and the release notes say app-only rollback is supported | Stop the API app pool → copy the previous backend package into the backend directory → start → verify health. Check frontend compatibility |
-| **Database recovery** | A failed or incompatible migration, or data damage | Stop the API app pool → restore the pre-deploy dump with `pg_restore` (`--clean --if-exists`, as the application user) → copy the previous package → start → verify health and spot-check counts. **Data entered after the deployment is lost**, so deploy outside working hours |
-| **Full disaster recovery** | Server lost | Install prerequisites (T33) → restore the latest restic snapshot (database dump + files + keys + config, including the frontend `config.json`) → re-create the database user and database (`init-database.sql`) → restore the dump → deploy the matching backend and frontend packages → set NTFS permissions → bind the certificate on both sites → verify. Users may need to log in again (D028) |
+| **Database recovery** | A failed or incompatible migration, or data damage | Stop the API app pool → recreate the database and restore the pre-deploy dump (or a backup dump) with `Restore-DentalLabDatabase.ps1` (procedure below) → copy the previous package → start → verify health and spot-check counts. **Data entered after the dump is lost**, so deploy outside working hours |
+| **Full disaster recovery** | Server lost | Install prerequisites (T33) → restore the latest restic snapshot into a new folder (`Restore-DentalLabBackup.ps1`: database dump + manifest, files, keys, config including the frontend `config.json`) → copy `files`, `keys` and `config` into the new data root → create the database user and database (`init-database.sql`) and apply the password from the restored secrets file (`Set-DentalLabDatabasePassword.ps1`) → recreate and restore the database (`Restore-DentalLabDatabase.ps1`) → verify database and files together (`Test-DentalLabRestore.ps1`) → deploy the matching backend and frontend packages → set NTFS permissions → bind the certificate on both sites → verify. With the restored keys, sessions usually stay valid; otherwise users log in again (D028) |
+
+**Database recreation and restore (amended 2026-12-20).** `pg_restore --clean --if-exists` is not used: it drops only the objects that are in the dump, so objects created by a later migration survive and a redeployment then fails (shown by the T33 evidence test). Instead, `Restore-DentalLabDatabase.ps1` (run by an administrator, never by another script or task) does, stopping at the first failure:
+1. **Validate the target:** local server only (D029); valid names; never a system database; the owner role exists, can log in and is not a superuser; an existing database must already be owned by that role (ownership mismatch stops); no other session is connected (the API app pool must be stopped).
+2. **Verify the backup:** SHA-256 and size against the backup manifest (when one exists), `pg_restore --list` readable, migration history present.
+3. **Explicit confirmation:** the administrator types the exact database name; anything else stops with nothing changed.
+4. **Safety copy** of the current database (`pg_dump` to `<DataRoot>\backups\prerestore\`), unless it doesn't exist or `-SkipSafetyDump` is given deliberately.
+5. **Recreate** as the superuser: `DROP DATABASE ... WITH (FORCE)`, `CREATE DATABASE ... OWNER dentallab TEMPLATE template0`, `REVOKE ALL ... FROM PUBLIC`.
+6. **Restore as the owner** (`pg_restore --exit-on-error --single-transaction`, without `--no-owner`), so every object keeps the application role as owner; then `ANALYZE`.
+7. **Verify:** database owner, every object owned by it, no `NOT VALID` constraint and, with a manifest, the same last migration, row count per table and constraint, index, trigger and function names as the backup.
 
 ### Backup (D024)
 ```mermaid
@@ -99,17 +110,32 @@ sequenceDiagram
   - Therefore every file referenced by the dump is present in the same snapshot. Files created after the dump are harmless extras.
 - **Restore testing (T34):** restore into an isolated environment, then verify that row counts match, that every referenced file exists and that file checksums match the stored values.
 - **Visibility:** each run writes a Windows Event Log entry and a status file. Administrators see backup failures (for example, as a banner for users with administration permissions).
-- **Deferred to T34:** the physical destination (USB disk, NAS share or other) and whether an off-site copy is available. No destination is assumed before then.
+
+### Backup implementation (T34)
+- **One consistent dump** *(T34)*: a `psql` session opens a `REPEATABLE READ, READ ONLY` transaction, exports its snapshot, runs `pg_dump --snapshot` on it and computes the **manifest inventory** (row count per table; constraint, index, trigger and function names; last migration; ownership and validation state) in the same snapshot. The dump replaces `<DataRoot>\backups\database\dentallab.dump` only after it is complete and readable; `manifest.json` adds its size, SHA-256 and TOC entry count.
+- **Then the files** *(T34)*: `restic backup` (tag `dentallab`) of `backups\database`, `files`, `config`, `keys` and `backups\predeploy`, with paths relative to the data root (a snapshot restores into any folder). Temporary `*.tmp` upload/render files are excluded. A file restic cannot read makes the snapshot incomplete (exit code 3) and the **backup fails**. The new snapshot must contain the dump and its manifest.
+- **Off-site copy** *(T34)*: an optional secondary repository receives `restic copy` of each new snapshot; a failure there is a warning, not a failed backup. Repository maintenance runs on both.
+- **Encryption** *(T34)*: restic's repository encryption (AES-256, keyed by the repository password). The password file sits in `<DataRoot>\ops\` (NTFS: the operations account and Administrators); a copy is kept offline. Without it no backup can be restored.
+- **One operation at a time** *(T34)*: backup, repository maintenance, file cleanup (and, by convention, manual restores) take an exclusive lock file `<DataRoot>\ops\operations.lock`. A backup never waits (it fails with `operations_locked`); maintenance waits up to two hours.
+- **Retention and integrity** *(T34)*: weekly `restic check --read-data-subset=10%` first (a failing repository is never pruned), then `forget --tag dentallab --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune`, then `restic check` again.
+- **Unreferenced files** *(T34)*: the daily maintenance lists the stored files **first**, then reads every reference from the database (attachments including logically removed ones, every PDF row's file, the logo of the settings and of every document snapshot). Only a file that is unreferenced, older than the grace period (default 7 days, minimum 1) and **present in the last successful snapshot** can be deleted, plus `*.tmp` files older than the grace period. Unknown names, reparse points and files changed since listing are never deleted. The default mode is **Report** (CSV report, warning); **Delete** is a setting.
+- **Status and alert** *(T34)*: each task writes `<DataRoot>\status\<backup|repository|maintenance>.json` atomically (outcome, times, error code, warning codes, last success; never messages, paths or secrets) and an Event Log entry (source `DentalLab`: 4100/4101 backup, 4110/4111 repository, 4120/4121/4122 daily). `GET /api/settings/operations-status` (`Settings.Manage`) evaluates them: failed, overdue (no success within 26 h for the backup and the daily maintenance, 8 days for the repository), missing, unreadable, or warnings. The SPA shows an alert to administrators.
+- **Accounts** *(T34)*: `Register-DentalLabOperations.ps1` (administrator, run once) creates the local account `svc-dentallab-ops` (no group membership, random password not shown), the event source, the operations folder and the three tasks (`\DentalLab\Backup`, `Repository maintenance`, `Daily maintenance`; not elevated). The account reads the data root, modifies `files`, `backups\database`, `status`, `logs\maintenance` and `ops`, and uses the application user through `pgpass.conf`.
+
+### Backup destination
+The repository location (local disk, USB disk or NAS share) and the optional off-site repository are **settings**, not assumptions. Choosing them, the rotation of an off-site disk and the safekeeping of the repository password are decisions of the laboratory and its administrator (still open; see the decision log). A repository on the same drive as the data root produces the warning `repository_on_data_volume`, because it doesn't survive a disk failure.
 
 ### Scheduled maintenance (D031)
 | Task | Frequency |
 |---|---|
 | Backup (above) | Nightly |
-| `restic check` + `forget --prune` (retention) | Weekly |
-| Log cleanup | Daily |
-| Deferred file deletion (after grace period, outside backup window) | Daily |
-| Disk space check | Daily |
+| `restic check` + `forget --prune` (retention) | Weekly (T34 default: Sunday 04:00) |
+| Log cleanup (operations logs, 180 days; the API's own logs rotate in Serilog) | Daily (T34 default: 06:30) |
+| Deferred file deletion (after grace period, outside backup window; Report mode by default) | Daily |
+| Disk space check (10 GB and 10 % by default) | Daily |
 | Certificate expiry check (warn 30 days ahead) | Daily |
+
+The nightly backup defaults to 01:30 *(T34)*.
 
 Every task writes to the Event Log (source `DentalLab`). There is no external scheduler or monitoring stack. A UPS with graceful shutdown is recommended.
 
@@ -122,6 +148,9 @@ Every task writes to the Event Log (source `DentalLab`). There is no external sc
 | Migrations at app startup | Uncontrolled schema changes; excluded |
 | Additive-only migrations | Too restrictive; backward compatibility is preferred, not mandated |
 | VSS snapshots for consistency | Unneeded given write-once files and dump-then-files ordering |
+| `pg_restore --clean --if-exists` into the existing database | Leaves objects created after the dump (T33 evidence); replaced on 2026-12-20 by recreation and restore |
+| Restoring with `--no-owner` or as the superuser | Objects would belong to the wrong role; ownership must be preserved |
+| Deleting unreferenced files immediately or on a backup day without a snapshot check | A file could be removed before any backup holds a copy |
 | File copy without encryption | Backups contain patient references, secrets and keys |
 | An external job scheduler or monitoring | Not justified; Task Scheduler + Event Log are enough |
 

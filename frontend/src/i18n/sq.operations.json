@@ -1,0 +1,24 @@
+{
+  "operations": {
+    "titleError": "Kopjet rezervë ose mirëmbajtja e serverit kërkojnë vëmendje",
+    "titleWarning": "Paralajmërim nga mirëmbajtja e serverit",
+    "task": {
+      "backup": "Kopja rezervë e natës",
+      "repository": "Kontrolli javor i arkivit të kopjeve",
+      "maintenance": "Mirëmbajtja ditore"
+    },
+    "state": {
+      "ok": "në rregull",
+      "warning": "me paralajmërime",
+      "failed": "dështoi",
+      "overdue": "nuk është kryer me sukses në kohë",
+      "missing": "nuk është ekzekutuar ende",
+      "unreadable": "gjendja nuk mund të lexohet"
+    },
+    "code": "kodi {{code}}",
+    "warnings": "paralajmërime: {{codes}}",
+    "lastSuccess": "suksesi i fundit {{time}}",
+    "neverSucceeded": "asnjë sukses i regjistruar",
+    "hint": "Detajet janë në Event Log të serverit (burimi DentalLab) dhe në regjistrat e mirëmbajtjes; ndiqni udhëzuesin e kopjeve rezervë."
+  }
+}
