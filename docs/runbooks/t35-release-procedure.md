@@ -1,7 +1,9 @@
 # T35 — Release procedure (reproducible build, release sequence)
 
 For the maintainer and the administrator. Nothing here is automated: each step is run by a person, and every
-step stops on error. The project is **not production-ready** until the gates G1–G7 of
+step stops on error. Release sequence **approved 2026-12-20**. Feature freeze: only defects found in acceptance
+are fixed (decision log "T35 approval and feature freeze"). CI and Playwright are deferred until after the MVP
+release; dependency upgrades only for security fixes until then. The project is **not production-ready** until the gates G1–G7 of
 `t35-release-acceptance-checklist.md` are passed.
 
 ## 1. Compatible versions (DentalLab 1.0.0)
@@ -90,6 +92,7 @@ Complete `<package>.release-notes.md` next to each zip from `docs/release/Dental
 | 6 | UAT with the laboratory; accountant confirmation of the non-fiscal PDFs (C4) | G5, G6 |
 | 7 | Fixes, if any: new commit → `v1.0.0-rc.2` → repeat from step 2 for what the fix touches | — |
 | 8 | Tag the accepted commit `v1.0.0`; build `1.0.0` packages from it; compare with the accepted candidate (same file list; only the DentalLab assemblies, the bundle and the manifest differ); rerun the automated package checks (section 4) on the `1.0.0` zips; complete the release notes | G7 |
+| 8a | **Smoke test of the exact final packages** (approved 2026-12-20): on the test VM, deploy the `1.0.0` zips whose SHA-256 is recorded in the release notes (backend, then frontend); T33 smoke test 1–21, one quotation → order → invoice → payment flow with a PDF, a backup with status ok. The same zips (same SHA-256) go to production | G7 |
 | 9 | Owner signs the release decision | U4 |
 | 10 | Production server: installation (`t33-installation.md`), backend deployment, then frontend deployment, first administrator | — |
 | 11 | Operations registration (`t34-backup-and-restore.md` section 3), first backup checked | — |

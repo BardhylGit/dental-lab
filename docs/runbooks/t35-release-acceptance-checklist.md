@@ -6,7 +6,10 @@ to production. The detailed steps stay in the task checklists; this list points 
 Rules: an item is **Passed** only with the date, the operator and the evidence written next to it. Until every
 gate in section B is passed, the project is **not production-ready**, and no package is a final release.
 
-Status on 2026-12-20: **T33 and T34 Awaiting Manual Verification; T35 prepared (automated verification only).**
+Status on 2026-12-20: **T33, T34 and T35 Awaiting Manual Acceptance** (implementation and automated verification
+approved). Feature freeze: only defects found here are fixed. **Deferred, not completed:** GitHub Actions CI and
+Playwright browser E2E (after the MVP release). Accepted limitation: the backend assemblies are not bit-for-bit
+reproducible; the immutable, versioned zip with its SHA-256 and manifest is the release artifact.
 
 ## A. Verified (automated, development machine, isolated environments)
 
@@ -40,7 +43,7 @@ the critical user flows in a browser against the deployed sites, and UAT.
 | G4 | **Deployed end-to-end acceptance**: section C3 below on both deployed IIS sites | This document | **Open — blocker** |
 | G5 | **UAT** with the laboratory, signed | Section C4 | Open |
 | G6 | **Accountant confirmation** that the non-fiscal documents are acceptable (D008) | Section C4 | Open |
-| G7 | Release packages built from a clean **tag**, release notes completed | `t35-release-procedure.md` | Open |
+| G7 | Release packages built from a clean **tag**, release notes completed, **smoke test of the exact final packages** (same SHA-256) on the test VM | `t35-release-procedure.md` (steps 8, 8a) | Open |
 | G8 | .NET 9 out of support since 2026-11-10 — accepted risk, recorded | Decision log (D019) | Accepted (not a gate) |
 
 ## C. Outstanding manual checks

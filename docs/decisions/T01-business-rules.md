@@ -1570,6 +1570,17 @@ confirmation; G7 packages built from a clean tag with completed release notes.
 4. Dependency maintenance after release (patch updates; xunit.v3) as separate changes.
 5. The release sequence in `t35-release-procedure.md` section 6.
 
+### T35 approval and feature freeze (2026-12-20)
+**Approved:** the T35 preparation and automated verification. **T33, T34 and T35 remain Awaiting Manual Acceptance**; no outstanding check is passed and the application is **not production-ready**. The five decisions:
+1. **CI (GitHub Actions): deferred** until after the MVP release. Not completed; no workflow exists.
+2. **Playwright browser E2E: deferred** until after the MVP release. Not completed; deployed end-to-end acceptance for 1.0.0 is manual (checklist C3).
+3. **Backend binary reproducibility: limitation accepted.** `DentalLab.Api.dll` (+ `.pdb`) and `efbundle.exe` are not bit-for-bit reproducible. Release packages are immutable and versioned, identified by their SHA-256 and `manifest.json`; a version is never rebuilt or replaced.
+4. **Dependency upgrades: deferred** to separate post-release tasks, unless a security fix requires one (then a separate approved change with the full verification).
+5. **Release sequence: approved** (`t35-release-procedure.md` section 6), including a **smoke test of the exact final packages** (the `1.0.0` zips by SHA-256) on the test VM before the production deployment.
+The finalized backup policy (T34 approval) is unchanged.
+
+**MVP implementation phase closed; feature freeze from 2026-12-20.** Only defects found during acceptance testing (T33/T34/T35 manual checks, UAT, accountant review) are fixed, each as a separate change with its verification; no new features, dependencies or infrastructure. Handover: `docs/release/handover.md`.
+
 ## Engineering requirements (approved with T01)
 
 ### Financial integrity

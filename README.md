@@ -10,8 +10,9 @@ The repository holds two independent applications:
 | [`frontend/`](frontend/README.md) | React + TypeScript + Vite SPA | MVP implemented (T05–T34) |
 | [`deploy/windows/`](deploy/windows/README.md) | Installation, deployment, backup and recovery scripts (PowerShell 5.1) | T33, T34 |
 
-**Release status (2026-12-20):** release 1.0.0 is prepared but **not released and not production-ready**. T33 and
-T34 await manual verification; the open release gates are in
+**Release status (2026-12-20):** release 1.0.0 is prepared but **not released and not production-ready**. Feature
+freeze: only defects found in acceptance testing are fixed. T33, T34 and T35 await manual acceptance; start with
+the [handover](docs/release/handover.md) and the open release gates in
 [`docs/runbooks/t35-release-acceptance-checklist.md`](docs/runbooks/t35-release-acceptance-checklist.md).
 
 Shared documentation:

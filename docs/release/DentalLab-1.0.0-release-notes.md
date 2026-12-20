@@ -68,4 +68,9 @@ They seed only the permission catalog and the empty laboratory settings row.
 - Backups: RPO 24 h (no point-in-time recovery); a same-disk repository does not survive a disk failure;
   orphan-file deletion is report-only; logically removed attachments are kept.
 - PDFs are non-fiscal; accountant confirmation is a release gate.
-- E2E browser tests run manually on the deployed sites (no automated browser test suite in 1.0.0).
+- E2E browser tests run manually on the deployed sites; automated browser tests (Playwright) and CI are deferred
+  until after the MVP release.
+- The backend assemblies and the migration bundle are not bit-for-bit reproducible (accepted 2026-12-20): the
+  deployed package is the exact zip identified by its SHA-256 and manifest, smoke-tested on the test VM before
+  production.
+- Dependency upgrades are deferred to separate post-release changes unless needed for security.
